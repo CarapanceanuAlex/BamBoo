@@ -1,6 +1,25 @@
-import React, { createContext, useContext, useMemo, useState } from "react";
+import { vars } from "nativewind";
+import * as SplashScreen from "expo-splash-screen";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { Appearance, Platform, useColorScheme, View } from "react-native";
 
-export type ThemeColors = {
+import { loadPreferences, savePreferences } from "./storage/preferences";
+import type { ThemeMode } from "./types";
+
+// Keep the splash up until saved prefs load, so the first visible frame already uses the saved theme.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+const subscribeNever = () => () => {};
+
+type ThemeColors = {
   background: string;
   card: string;
   primary: string;
@@ -14,6 +33,9 @@ export type ThemeColors = {
   border: string;
   danger: string;
   cardOverlay: string;
+  shadow: string;
+  shadowDeep: string;
+  lanternGlyph: string;
 };
 
 const lightTheme: ThemeColors = {
@@ -30,6 +52,9 @@ const lightTheme: ThemeColors = {
   border: "#c7d4b8",
   danger: "#b23e32",
   cardOverlay: "rgba(255,254,251,0.97)",
+  shadow: "#293b2b",
+  shadowDeep: "#000000",
+  lanternGlyph: "#fff4d4",
 };
 
 const darkTheme: ThemeColors = {
@@ -46,32 +71,93 @@ const darkTheme: ThemeColors = {
   border: "#536354",
   danger: "#ed8578",
   cardOverlay: "rgba(34,42,36,0.97)",
+  shadow: "#000000",
+  shadowDeep: "#000000",
+  lanternGlyph: "#fff4d4",
 };
 
 type ThemeContextValue = {
   isDark: boolean;
   colors: ThemeColors;
-  setDarkMode: (enabled: boolean) => void;
+  // CSS variables for the palette; re-apply inside portals (web Modal) that sit outside this provider.
+  cssVars: ReturnType<typeof toCssVars>;
+  themeMode: ThemeMode;
+  setThemeMode: (mode: ThemeMode) => void;
 };
+
+// Exposes the palette as CSS variables so Tailwind classes (bg-primary, text-ink …) follow the theme.
+function toCssVars(colors: ThemeColors) {
+  return vars(
+    Object.fromEntries(
+      Object.entries(colors).map(([key, value]) => [
+        `--color-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`,
+        value,
+      ]),
+    ),
+  );
+}
+
+const lightVars = toCssVars(lightTheme);
+const darkVars = toCssVars(darkTheme);
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [isDark, setIsDark] = useState(false);
+  const systemScheme = useColorScheme();
+  const [themeMode, setThemeModeState] = useState<ThemeMode>("system");
+  // Hydration-safe "mounted": false in the web static pre-render and first hydration pass, true afterwards.
+  const mounted = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+
+  useEffect(() => {
+    let active = true;
+    loadPreferences().then((prefs) => {
+      if (!active) return;
+      setThemeModeState(prefs.themeMode);
+      SplashScreen.hideAsync().catch(() => {});
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    setThemeModeState(mode);
+    void savePreferences({ themeMode: mode });
+  }, []);
+
+  // Tell native UI (keyboard, Switch, Modal) about an explicit choice; "unspecified" follows the phone again.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    Appearance.setColorScheme(
+      themeMode === "system" ? "unspecified" : themeMode,
+    );
+  }, [themeMode]);
+
+  const isDark =
+    mounted &&
+    (themeMode === "system" ? systemScheme === "dark" : themeMode === "dark");
 
   const value = useMemo<ThemeContextValue>(
     () => ({
       isDark,
       colors: isDark ? darkTheme : lightTheme,
-      setDarkMode: (enabled) => {
-        setIsDark(enabled);
-      },
+      cssVars: isDark ? darkVars : lightVars,
+      themeMode,
+      setThemeMode,
     }),
-    [isDark],
+    [isDark, themeMode, setThemeMode],
   );
 
   return (
-    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+    <ThemeContext.Provider value={value}>
+      <View className="flex-1" style={isDark ? darkVars : lightVars}>
+        {children}
+      </View>
+    </ThemeContext.Provider>
   );
 }
 

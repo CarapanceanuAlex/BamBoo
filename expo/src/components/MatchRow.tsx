@@ -1,0 +1,59 @@
+import { Link } from "expo-router";
+import { Image, Pressable, Text, View } from "react-native";
+
+import { getPandaById } from "../data";
+import { customEmojis, splitEmojiTokens } from "../emojis";
+import type { Match } from "../types";
+import { Card } from "./Card";
+import { decorativeA11y, InkSeal } from "./Decor";
+
+export function MatchRow({ match }: { match: Match }) {
+  const name = getPandaById(match.pandaId)?.name ?? "Unknown panda";
+  return (
+    // Push (not replace) so back returns to Matches.
+    <Link href={{ pathname: "/chat/[id]", params: { id: match.id } }} asChild>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          match.unreadCount > 0
+            ? `Chat with ${name}, ${match.unreadCount} unread`
+            : `Chat with ${name}`
+        }
+        className="active:opacity-80"
+      >
+        <Card className="flex-row items-center gap-3 rounded-[7px] p-3">
+          <InkSeal glyph={name.charAt(0)} />
+          <View className="min-w-0 flex-1">
+            <Text className="text-[16px] font-extrabold text-ink">{name}</Text>
+            <Text numberOfLines={1} className="text-[13px] text-muted">
+              {match.lastMessage
+                ? splitEmojiTokens(match.lastMessage).map((part, i) =>
+                    part.type === "emoji" ? (
+                      <Image
+                        key={i}
+                        accessibilityLabel={`${part.name} emoji`}
+                        source={customEmojis[part.name]}
+                        style={{ width: 16, height: 16 }}
+                      />
+                    ) : (
+                      part.value
+                    ),
+                  )
+                : "Say hello!"}
+            </Text>
+          </View>
+          {match.unreadCount > 0 ? (
+            <View
+              {...decorativeA11y}
+              className="min-w-[22px] items-center rounded-full bg-primary px-[6px] py-[2px]"
+            >
+              <Text className="text-[12px] font-bold text-on-primary">
+                {match.unreadCount}
+              </Text>
+            </View>
+          ) : null}
+        </Card>
+      </Pressable>
+    </Link>
+  );
+}

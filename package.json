@@ -1,0 +1,23 @@
+{
+  "name": "bamboo",
+  "private": true,
+  "scripts": {
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.3",
+    "@commitlint/config-conventional": "^21.2.3",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.0"
+  },
+  "lint-staged": {
+    "expo/**/*.{js,jsx,ts,tsx}": [
+      "bun --cwd=expo run eslint --fix",
+      "bun --cwd=expo run prettier --write"
+    ],
+    "expo/**/*.{json,md,css}": [
+      "bun --cwd=expo run prettier --write"
+    ]
+  },
+  "packageManager": "bun@1.4.2"
+}

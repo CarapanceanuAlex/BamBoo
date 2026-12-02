@@ -1,19 +1,20 @@
 {
-  "name": "expomaster",
+  "name": "bamboo-expo",
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
-    "@expo/ui": "~57.0.21",
+    "@expo/ui": "~57.0.26",
     "@expo/vector-icons": "^15.0.2",
-    "expo": "~57.0.26",
-    "expo-constants": "~57.0.20",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "expo": "~57.0.34",
+    "expo-constants": "~57.0.25",
     "expo-device": "~57.0.2",
     "expo-font": "~57.0.4",
-    "expo-glass-effect": "~57.0.4",
+    "expo-glass-effect": "~57.0.5",
     "expo-image": "~57.0.5",
-    "expo-linking": "~57.0.11",
-    "expo-router": "~57.0.24",
-    "expo-splash-screen": "~57.0.9",
+    "expo-linking": "~57.0.14",
+    "expo-router": "~57.0.32",
+    "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",
     "expo-symbols": "~57.0.3",
     "expo-system-ui": "~57.0.4",
@@ -31,38 +32,23 @@
     "tailwindcss": "^3.4.17"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.3",
-    "@commitlint/config-conventional": "^21.2.3",
     "@types/react": "~19.2.2",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~57.0.2",
     "eslint-config-prettier": "^10.1.8",
-    "husky": "^9.1.7",
-    "lint-staged": "^17.6.0",
     "prettier": "^3.9.9",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
-    "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
     "format": "prettier --write .",
-    "prepare": "husky",
-    "check": "expo lint && tsc --noEmit && expo-doctor"
+    "check": "expo lint && tsc --noEmit && bunx expo-doctor"
   },
   "private": true,
-  "lint-staged": {
-    "*.{js,jsx,ts,tsx}": [
-      "eslint --fix",
-      "prettier --write"
-    ],
-    "*.{json,md,css}": [
-      "prettier --write"
-    ]
-  },
   "engines": {
     "node": ">=20"
   },

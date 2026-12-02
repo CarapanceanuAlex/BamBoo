@@ -1,0 +1,74 @@
+import { Modal, Pressable, Text, View } from "react-native";
+
+import { Button } from "./Button";
+import { useAppTheme } from "../theme";
+import { Card } from "./Card";
+
+type ModalAction = { label: string; onPress: () => void };
+
+type AppModalProps = {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  children?: React.ReactNode;
+  primaryAction?: ModalAction;
+  secondaryAction?: ModalAction;
+};
+
+export function AppModal({
+  visible,
+  onClose,
+  title,
+  children,
+  primaryAction,
+  secondaryAction,
+}: AppModalProps) {
+  const { cssVars } = useAppTheme();
+  return (
+    // onRequestClose handles the Android back button.
+    <Modal
+      transparent
+      animationType="fade"
+      visible={visible}
+      onRequestClose={onClose}
+    >
+      {/* On web the Modal is portalled outside ThemeProvider, so re-apply the colour variables. */}
+      <View
+        className="flex-1 items-center justify-center px-[18px]"
+        style={cssVars}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={onClose}
+          className="absolute inset-0 bg-ink opacity-50"
+        />
+        <View className="w-full max-w-[400px]">
+          <Card>
+            <Text className="mb-3 text-[22px] font-extrabold text-primary">
+              {title}
+            </Text>
+            {children}
+            {primaryAction || secondaryAction ? (
+              <View className="mt-5 gap-3">
+                {primaryAction ? (
+                  <Button
+                    label={primaryAction.label}
+                    onPress={primaryAction.onPress}
+                  />
+                ) : null}
+                {secondaryAction ? (
+                  <Button
+                    variant="secondary"
+                    label={secondaryAction.label}
+                    onPress={secondaryAction.onPress}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+          </Card>
+        </View>
+      </View>
+    </Modal>
+  );
+}

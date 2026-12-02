@@ -1,0 +1,42 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import type { ThemeMode, UserPreferences } from "../types";
+
+// Versioned key so a future shape change can migrate instead of crashing.
+const STORAGE_KEY = "bamboo.preferences.v1";
+
+const defaultPreferences: UserPreferences = { themeMode: "system" };
+
+function isThemeMode(value: unknown): value is ThemeMode {
+  return value === "light" || value === "dark" || value === "system";
+}
+
+// Never throws: missing, corrupt or unreadable data falls back to defaults.
+export async function loadPreferences(): Promise<UserPreferences> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultPreferences;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null)
+      return defaultPreferences;
+    const { themeMode } = parsed as Record<string, unknown>;
+    return {
+      themeMode: isThemeMode(themeMode)
+        ? themeMode
+        : defaultPreferences.themeMode,
+    };
+  } catch {
+    return defaultPreferences;
+  }
+}
+
+// Never throws: a failed write only loses persistence, not the in-memory setting.
+export async function savePreferences(
+  preferences: UserPreferences,
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+  } catch {
+    // ignore
+  }
+}

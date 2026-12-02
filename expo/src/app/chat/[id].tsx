@@ -1,158 +1,162 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useAppTheme } from "../../theme";
+import { ChatComposer } from "../../components/ChatComposer";
+import { ChatHeader } from "../../components/ChatHeader";
+import { ChatOptionsModal } from "../../components/ChatOptionsModal";
+import { EmptyState } from "../../components/EmptyState";
+import { ErrorState } from "../../components/ErrorState";
+import { MessageBubble } from "../../components/MessageBubble";
+import { getMatchById, getMessagesForMatch, getPandaById } from "../../data";
+import type { Message } from "../../types";
 
 export default function ChatScreen() {
   const router = useRouter();
-  const { colors } = useAppTheme();
-  const styles = createStyles(colors);
+  const params = useLocalSearchParams<{ id: string }>();
+  // Params can arrive as string[] or be missing; normalise to one string.
+  const chatId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+
+  const match = chatId ? getMatchById(chatId) : undefined;
+  const panda = match ? getPandaById(match.pandaId) : undefined;
+  const name = panda?.name ?? "this panda";
+  // Seeded from mock data; the backend will own this later.
+  const [messages, setMessages] = useState<Message[]>(() =>
+    match ? getMessagesForMatch(match.id) : [],
+  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  // KeyboardAvoidingView already lifts the composer above the keyboard, so the
+  // home-indicator inset must go while the keyboard covers it.
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const show = Keyboard.addListener(
+      ios ? "keyboardWillShow" : "keyboardDidShow",
+      () => setKeyboardVisible(true),
+    );
+    const hide = Keyboard.addListener(
+      ios ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardVisible(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  const bottomInset = keyboardVisible ? 0 : insets.bottom;
+
+  // Deep links have no history, so fall back to the matches tab.
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.replace("/matches");
+
+  const send = (text: string) => {
+    if (!match) return;
+    const now = new Date().toISOString();
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `local-${now}-${prev.length}`,
+        matchId: match.id,
+        sender: "me",
+        text,
+        sentAt: now,
+        read: false,
+      },
+    ]);
+  };
+
+  const lastMineId = [...messages].reverse().find((m) => m.sender === "me")?.id;
 
   return (
-    <View style={styles.screenContainer}>
-      <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => router.replace("/matches")}>
-          <MaterialCommunityIcons
-            name="arrow-left"
-            size={22}
-            color={colors.primary}
+    <KeyboardAvoidingView
+      className="flex-1"
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <View
+        className="flex-1"
+        style={{ paddingBottom: match ? 0 : bottomInset }}
+      >
+        {/* Dims the backdrop so messages sit on a calmer surface. */}
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          className="absolute inset-0 bg-background opacity-75"
+        />
+        <View className="px-[18px]">
+          <ChatHeader
+            name={panda?.name}
+            onBack={goBack}
+            onMore={match ? () => setMenuOpen(true) : undefined}
           />
-        </TouchableOpacity>
-        <Text style={styles.pageTitle}>Chat</Text>
-        <View style={styles.placeholder} />
+        </View>
+        {!match ? (
+          <ErrorState
+            className="mx-[18px] flex-1 justify-center rounded-lg p-7"
+            title="Chat not found"
+            message="This conversation does not exist or was removed."
+            action={{ label: "Back to Matches", onPress: goBack }}
+          />
+        ) : (
+          <>
+            {messages.length === 0 ? (
+              <EmptyState
+                className="mx-[18px] flex-1 justify-center rounded-lg p-7"
+                title="No messages yet"
+                message={`Your conversation with ${name} will appear here.`}
+              />
+            ) : (
+              <ScrollView
+                ref={scrollRef}
+                className="flex-1"
+                contentContainerClassName="gap-2 px-[18px] py-2"
+                onContentSizeChange={() =>
+                  scrollRef.current?.scrollToEnd({ animated: true })
+                }
+              >
+                <Text className="mb-2 text-center text-[13px] text-muted">
+                  You matched with {name} on{" "}
+                  {new Date(match.matchedAt).toLocaleDateString()}
+                </Text>
+                {messages.map((message) => (
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
+                    pandaInitial={name.charAt(0)}
+                    showStatus={message.id === lastMineId}
+                  />
+                ))}
+              </ScrollView>
+            )}
+            <ChatComposer onSend={send} bottomInset={bottomInset} />
+            <ChatOptionsModal
+              visible={menuOpen}
+              name={name}
+              onClose={() => setMenuOpen(false)}
+              onViewProfile={() => {
+                setMenuOpen(false);
+                router.push("/profile");
+              }}
+              onUnmatch={() => {
+                // The backend will handle the actual unmatch.
+                setMenuOpen(false);
+                goBack();
+              }}
+            />
+          </>
+        )}
       </View>
-      <View style={styles.emptyState}>
-        <Text style={styles.emptyStateTitle}>No conversation yet</Text>
-        <Text style={styles.emptyStateText}>
-          Chats will be available after profiles and matches are connected.
-        </Text>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.replace("/matches")}
-        >
-          <Text style={styles.backButtonText}>Back to Matches</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+    </KeyboardAvoidingView>
   );
-}
-
-function createStyles(colors: ReturnType<typeof useAppTheme>["colors"]) {
-  return StyleSheet.create({
-    screenContainer: {
-      flex: 1,
-      backgroundColor: "transparent",
-      paddingHorizontal: 18,
-      paddingTop: 18,
-      paddingBottom: 110,
-    },
-    headerRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      marginBottom: 12,
-    },
-    pageTitle: {
-      flex: 1,
-      textAlign: "center",
-      fontSize: 28,
-      fontWeight: "800",
-      color: colors.ink,
-    },
-    placeholder: {
-      width: 22,
-      height: 22,
-    },
-    emptyState: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.card,
-      borderRadius: 8,
-      borderWidth: 2,
-      borderColor: colors.primary,
-      padding: 28,
-    },
-    emptyStateTitle: {
-      color: colors.primary,
-      fontSize: 22,
-      fontWeight: "800",
-      marginBottom: 8,
-      textAlign: "center",
-    },
-    emptyStateText: {
-      color: colors.muted,
-      fontSize: 15,
-      textAlign: "center",
-      lineHeight: 22,
-    },
-    backButton: {
-      marginTop: 20,
-      backgroundColor: colors.primary,
-      borderRadius: 999,
-      paddingHorizontal: 20,
-      paddingVertical: 12,
-    },
-    backButtonText: {
-      color: colors.onPrimary,
-      fontWeight: "700",
-    },
-    chatList: {
-      flex: 1,
-    },
-    chatListContent: {
-      gap: 10,
-      paddingBottom: 18,
-    },
-    bubble: {
-      maxWidth: "80%",
-      borderRadius: 18,
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-    },
-    pandaBubble: {
-      alignSelf: "flex-start",
-      backgroundColor: colors.card,
-      borderTopLeftRadius: 4,
-      borderWidth: 1,
-      borderColor: `${colors.ink}33`,
-    },
-    myBubble: {
-      alignSelf: "flex-end",
-      backgroundColor: colors.primaryDark,
-      borderTopRightRadius: 4,
-    },
-    bubbleText: {
-      color: colors.ink,
-      fontSize: 15,
-      lineHeight: 22,
-    },
-    myBubbleText: {
-      color: colors.background,
-    },
-    chatInputRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      marginTop: 12,
-    },
-    chatInput: {
-      flex: 1,
-      backgroundColor: colors.card,
-      borderRadius: 18,
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-      fontSize: 15,
-      color: colors.ink,
-    },
-    sendButton: {
-      width: 48,
-      height: 48,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: 16,
-      backgroundColor: colors.lucky,
-    },
-  });
 }

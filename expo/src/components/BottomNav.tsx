@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { usePathname, useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import type { BottomTabBarProps } from "expo-router/tabs";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppTheme } from "../theme";
@@ -10,44 +10,67 @@ const tabs = [
   {
     key: "discover",
     label: "Discover",
-    href: "/discover",
     icon: "compass-outline",
   },
-  { key: "matches", label: "Matches", href: "/matches", icon: "heart-outline" },
-  { key: "mood", label: "Mood", href: "/mood", icon: "fire" },
+  { key: "matches", label: "Matches", icon: "heart-outline" },
+  { key: "mood", label: "Mood", icon: "fire" },
   {
     key: "account",
     label: "Account",
-    href: "/account",
     icon: "account-outline",
   },
 ] as const;
 
-export function BottomNav() {
-  const router = useRouter();
-  const pathname = usePathname();
+// Shadows stay on style: no Tailwind class maps to this exact shadow.
+const tabButtonsShadow = {
+  shadowOpacity: 0.12,
+  shadowRadius: 12,
+  shadowOffset: { width: 0, height: -4 },
+  elevation: 12,
+} as const;
+
+export function BottomNav({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const styles = createStyles(colors);
 
-  if (pathname === "/") {
-    return null;
-  }
-
+  const activeKey = state.routes[state.index]?.name;
   const safeBottom = Math.max(insets.bottom, 12);
 
   return (
-    <View style={[styles.tabBar, { height: 83 + safeBottom }]}>
-      <View style={[styles.tabButtons, { bottom: safeBottom }]}>
+    <View
+      className="absolute inset-x-0 bottom-0 z-10 border-t border-border bg-card"
+      style={{ height: 83 + safeBottom }}
+    >
+      <View
+        accessibilityRole="tablist"
+        className="absolute inset-x-0 h-[83px] flex-row items-center justify-around px-1 pt-2"
+        style={[
+          { bottom: safeBottom },
+          tabButtonsShadow,
+          { shadowColor: colors.shadow },
+        ]}
+      >
         {tabs.map((tab) => {
-          const isActive =
-            pathname === tab.href ||
-            (tab.href === "/discover" && pathname === "/profile");
+          const isActive = activeKey === tab.key;
           return (
             <Pressable
               key={tab.key}
-              onPress={() => router.push(tab.href)}
-              style={[styles.tabButton, isActive && styles.tabButtonActive]}
+              accessibilityRole="tab"
+              accessibilityLabel={tab.label}
+              accessibilityState={{ selected: isActive }}
+              onPress={() => {
+                const route = state.routes.find((r) => r.name === tab.key);
+                if (!route) return;
+                const event = navigation.emit({
+                  type: "tabPress",
+                  target: route.key,
+                  canPreventDefault: true,
+                });
+                if (!isActive && !event.defaultPrevented) {
+                  navigation.navigate(route.name);
+                }
+              }}
+              className={`h-[54px] min-w-0 flex-1 items-center justify-center gap-[3px] rounded-md active:opacity-80 ${isActive ? "bg-secondary" : ""}`}
             >
               <MaterialCommunityIcons
                 name={tab.icon}
@@ -55,7 +78,7 @@ export function BottomNav() {
                 color={isActive ? colors.primary : colors.muted}
               />
               <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
+                className={`text-[12px] font-bold ${isActive ? "text-primary" : "text-muted"}`}
               >
                 {tab.label}
               </Text>
@@ -66,55 +89,4 @@ export function BottomNav() {
       <BambooTabStripe />
     </View>
   );
-}
-
-function createStyles(colors: ReturnType<typeof useAppTheme>["colors"]) {
-  return StyleSheet.create({
-    tabBar: {
-      position: "absolute",
-      left: 0,
-      right: 0,
-      bottom: 0,
-      backgroundColor: colors.card,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-      zIndex: 10,
-    },
-    tabButtons: {
-      position: "absolute",
-      left: 0,
-      right: 0,
-      height: 83,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-around",
-      paddingHorizontal: 4,
-      paddingTop: 8,
-      shadowColor: "#293b2b",
-      shadowOpacity: 0.12,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: -4 },
-      elevation: 12,
-    },
-    tabButton: {
-      alignItems: "center",
-      justifyContent: "center",
-      height: 54,
-      flex: 1,
-      minWidth: 0,
-      borderRadius: 6,
-      gap: 3,
-    },
-    tabButtonActive: {
-      backgroundColor: colors.secondary,
-    },
-    tabLabel: {
-      fontSize: 12,
-      color: colors.muted,
-      fontWeight: "700",
-    },
-    tabLabelActive: {
-      color: colors.primary,
-    },
-  });
 }
