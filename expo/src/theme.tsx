@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -105,6 +106,8 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [themeMode, setThemeModeState] = useState<ThemeMode>("system");
+  // Set once the user picks a mode, so a slow preferences load can't overwrite that choice.
+  const userChose = useRef(false);
   // Hydration-safe "mounted": false in the web static pre-render and first hydration pass, true afterwards.
   const mounted = useSyncExternalStore(
     subscribeNever,
@@ -116,7 +119,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     loadPreferences().then((prefs) => {
       if (!active) return;
-      setThemeModeState(prefs.themeMode);
+      if (!userChose.current) setThemeModeState(prefs.themeMode);
       SplashScreen.hideAsync().catch(() => {});
     });
     return () => {
@@ -125,6 +128,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setThemeMode = useCallback((mode: ThemeMode) => {
+    userChose.current = true;
     setThemeModeState(mode);
     void savePreferences({ themeMode: mode });
   }, []);

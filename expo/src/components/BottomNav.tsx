@@ -29,23 +29,36 @@ const tabButtonsShadow = {
   elevation: 12,
 } as const;
 
+// Height of the tab row itself, above the safe-area padding.
+const navBaseHeight = 83;
+
+// Safe-area padding under the tab row (at least 12 on devices without an inset).
+function useNavSafeBottom() {
+  return Math.max(useSafeAreaInsets().bottom, 12);
+}
+
+// Tab screens pad their bottom by this so content clears the absolutely positioned nav.
+export function useBottomNavHeight() {
+  return navBaseHeight + useNavSafeBottom();
+}
+
 export function BottomNav({ state, navigation }: BottomTabBarProps) {
-  const insets = useSafeAreaInsets();
+  const navHeight = useBottomNavHeight();
+  const safeBottom = useNavSafeBottom();
   const { colors } = useAppTheme();
 
   const activeKey = state.routes[state.index]?.name;
-  const safeBottom = Math.max(insets.bottom, 12);
 
   return (
     <View
       className="absolute inset-x-0 bottom-0 z-10 border-t border-border bg-card"
-      style={{ height: 83 + safeBottom }}
+      style={{ height: navHeight }}
     >
       <View
         accessibilityRole="tablist"
-        className="absolute inset-x-0 h-[83px] flex-row items-center justify-around px-1 pt-2"
+        className="absolute inset-x-0 flex-row items-center justify-around px-1 pt-2"
         style={[
-          { bottom: safeBottom },
+          { bottom: safeBottom, height: navBaseHeight },
           tabButtonsShadow,
           { shadowColor: colors.shadow },
         ]}
@@ -67,7 +80,7 @@ export function BottomNav({ state, navigation }: BottomTabBarProps) {
                   canPreventDefault: true,
                 });
                 if (!isActive && !event.defaultPrevented) {
-                  navigation.navigate(route.name);
+                  navigation.navigate(route.name, route.params);
                 }
               }}
               className={`h-[54px] min-w-0 flex-1 items-center justify-center gap-[3px] rounded-md active:opacity-80 ${isActive ? "bg-secondary" : ""}`}

@@ -16,7 +16,8 @@ import { ChatOptionsModal } from "../../components/ChatOptionsModal";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { MessageBubble } from "../../components/MessageBubble";
-import { getMatchById, getMessagesForMatch, getPandaById } from "../../data";
+import { getMessagesForMatch, getPandaById } from "../../data";
+import { useMatches } from "../../state/matches";
 import type { Message } from "../../types";
 
 export default function ChatScreen() {
@@ -24,10 +25,11 @@ export default function ChatScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   // Params can arrive as string[] or be missing; normalise to one string.
   const chatId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const { getMatch, removeMatch } = useMatches();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
 
-  const match = chatId ? getMatchById(chatId) : undefined;
+  const match = chatId ? getMatch(chatId) : undefined;
   const panda = match ? getPandaById(match.pandaId) : undefined;
   const name = panda?.name ?? "this panda";
   // Seeded from mock data; the backend will own this later.
@@ -55,6 +57,15 @@ export default function ChatScreen() {
     };
   }, []);
   const bottomInset = keyboardVisible ? 0 : insets.bottom;
+
+  // Unmatch removes the match only after this screen is gone, so it never flashes "Chat not found".
+  const pendingUnmatchId = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      if (pendingUnmatchId.current) removeMatch(pendingUnmatchId.current);
+    },
+    [removeMatch],
+  );
 
   // Deep links have no history, so fall back to the matches tab.
   const goBack = () =>
@@ -146,11 +157,17 @@ export default function ChatScreen() {
               onClose={() => setMenuOpen(false)}
               onViewProfile={() => {
                 setMenuOpen(false);
-                router.push("/profile");
+                if (panda) {
+                  router.push({
+                    pathname: "/profile",
+                    params: { id: panda.id },
+                  });
+                }
               }}
               onUnmatch={() => {
-                // The backend will handle the actual unmatch.
+                // Local store only for now; the backend will own unmatching later.
                 setMenuOpen(false);
+                pendingUnmatchId.current = match.id;
                 goBack();
               }}
             />

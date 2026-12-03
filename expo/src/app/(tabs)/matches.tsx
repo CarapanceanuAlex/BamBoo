@@ -1,16 +1,21 @@
-import { Link } from "expo-router";
+import { useRouter } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { decorativeA11y, InkSeal } from "../../components/Decor";
 import { EmptyState } from "../../components/EmptyState";
 import { MatchRow } from "../../components/MatchRow";
-import { matches } from "../../data";
+import { useMatches } from "../../state/matches";
+import { useBottomNavHeight } from "../../components/BottomNav";
 
 export default function MatchesScreen() {
+  const router = useRouter();
+  // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
+  const navHeight = useBottomNavHeight();
+  const { matches } = useMatches();
   return (
     <ScrollView
       className="flex-1 px-[18px]"
-      contentContainerClassName="pb-[120px]"
+      contentContainerStyle={{ paddingBottom: navHeight + 24 }}
     >
       <View className="mt-3 h-11 flex-row items-center justify-center gap-3">
         <InkSeal glyph="囍" />
@@ -45,18 +50,17 @@ export default function MatchesScreen() {
         </View>
       )}
 
-      {/* Link does not take className; the Pressable child carries it and gives a 44px target. */}
-      <Link href="/discover" asChild>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="Back to Discover"
-          className="mt-[9px] min-h-[44px] items-center justify-center active:opacity-80"
-        >
-          <Text className="text-center text-[15px] font-bold text-primary">
-            Back to Discover
-          </Text>
-        </Pressable>
-      </Link>
+      {/* Not Link asChild: on web NativeWind turns active: classes into a style array, which Link rejects. */}
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel="Back to Discover"
+        className="mt-[9px] min-h-[44px] items-center justify-center active:opacity-80"
+        onPress={() => router.navigate("/discover")}
+      >
+        <Text className="text-center text-[15px] font-bold text-primary">
+          Back to Discover
+        </Text>
+      </Pressable>
     </ScrollView>
   );
 }

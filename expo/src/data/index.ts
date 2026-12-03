@@ -1,7 +1,7 @@
 import type { Match, Message, Mood, Panda } from "../types";
 
 // Photos are left empty: no new image files were added yet.
-const pandas = [
+export const pandas = [
   {
     id: "p1",
     name: "Mei",
@@ -92,7 +92,7 @@ const pandas = [
   },
 ] satisfies Panda[];
 
-export const matches = [
+export const initialMatches = [
   {
     id: "m1",
     pandaId: "p1",
@@ -234,10 +234,6 @@ export const moods = [
 
 export function getPandaById(id: string): Panda | undefined {
   return pandas.find((p) => p.id === id);
-}
-
-export function getMatchById(id: string): Match | undefined {
-  return matches.find((m) => m.id === id);
 }
 
 export function getMessagesForMatch(matchId: string): Message[] {

@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { InkSeal } from "../../components/Decor";
 import { useAppTheme } from "../../theme";
 import type { ThemeMode } from "../../types";
+import { useBottomNavHeight } from "../../components/BottomNav";
 
 // Shadows stay on style: no Tailwind class maps to this exact shadow.
 const sectionShadow = {
@@ -25,11 +26,14 @@ const themeOptions: {
 
 export default function AccountScreen() {
   const { colors, themeMode, setThemeMode } = useAppTheme();
+  // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
+  const navHeight = useBottomNavHeight();
 
   return (
     <ScrollView
       className="flex-1"
-      contentContainerClassName="px-6 pb-[135px] gap-[18px]"
+      contentContainerClassName="px-6 gap-[18px]"
+      contentContainerStyle={{ paddingBottom: navHeight + 24 }}
     >
       <View>
         <View className="mt-3 h-11 flex-row items-center justify-center gap-3">
@@ -71,7 +75,7 @@ export default function AccountScreen() {
                 key={option.mode}
                 accessibilityRole="radio"
                 accessibilityLabel={option.label}
-                accessibilityState={{ selected }}
+                accessibilityState={{ checked: selected }}
                 onPress={() => setThemeMode(option.mode)}
                 className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-[6px] rounded-md border border-primary px-2 active:opacity-80 ${selected ? "bg-primary" : ""}`}
               >
