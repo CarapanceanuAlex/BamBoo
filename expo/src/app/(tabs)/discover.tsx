@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { AppModal } from "../../components/AppModal";
-import { InkSeal } from "../../components/Decor";
 import { EmptyState } from "../../components/EmptyState";
 import { SwipeDeck } from "../../components/SwipeDeck";
 import type { SwipeDirection } from "../../components/SwipeCard";
@@ -16,7 +15,7 @@ export default function DiscoverScreen() {
   const router = useRouter();
   // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
-  const { addMatch, matchedPandaIds } = useMatches();
+  const { addMatch, seenPandaIds } = useMatches();
   // Passes last for this session only.
   const [passedIds, setPassedIds] = useState<string[]>([]);
   const [justMatched, setJustMatched] = useState<{
@@ -27,7 +26,7 @@ export default function DiscoverScreen() {
   const [modalOpen, setModalOpen] = useState(false);
 
   const deck = pandas.filter(
-    (p) => !matchedPandaIds.has(p.id) && !passedIds.includes(p.id),
+    (p) => !seenPandaIds.has(p.id) && !passedIds.includes(p.id),
   );
 
   const handleSwiped = (panda: Panda, direction: SwipeDirection) => {
@@ -41,23 +40,14 @@ export default function DiscoverScreen() {
 
   return (
     <View className="flex-1 px-6" style={{ paddingBottom: navHeight + 16 }}>
-      <View className="mt-3 h-11 flex-row items-center justify-center gap-3">
-        <InkSeal glyph="竹" />
-        <Text
-          accessibilityRole="header"
-          className="text-center text-[29px] font-extrabold text-ink"
-        >
-          Discover
-        </Text>
-        <InkSeal glyph="竹" />
-      </View>
-      <View className="mt-4 flex-1">
+      <View className="mt-3 flex-1">
         {deck.length === 0 ? (
           <EmptyState
-            className="flex-1 justify-center rounded-lg p-7"
+            className="flex-1 justify-center p-7"
+            emoji="concerned_sad"
             title="No more pandas nearby"
             message="Check back later for new profiles."
-            // Matched pandas never come back, so only offer this when something was passed.
+            // Matched and unmatched pandas never come back, so only offer this when something was passed.
             action={
               passedIds.length > 0
                 ? { label: "Start over", onPress: () => setPassedIds([]) }

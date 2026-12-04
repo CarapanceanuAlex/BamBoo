@@ -5,24 +5,17 @@ import {
   DefaultTheme,
   Stack,
   ThemeProvider as NavigationThemeProvider,
-  usePathname,
 } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import {
-  SafeAreaProvider,
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import {
-  BambooCanopy,
-  decorativeA11y,
-  SumiBackdrop,
-} from "../components/Decor";
-import { PushedScene, shellTopSpacer } from "../components/PushedScene";
+import { useNativePageViews } from "../analytics";
+import { BambooCanopy, SumiBackdrop } from "../components/Decor";
+import { PushedScene, useSceneTop } from "../components/PushedScene";
 import { MatchesProvider } from "../state/matches";
+import { StatusProvider } from "../state/status";
 import { ThemeProvider, useAppTheme } from "../theme";
 
 const rootStyle = { flex: 1 } as const;
@@ -45,7 +38,9 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider>
           <MatchesProvider>
-            <AppShell />
+            <StatusProvider>
+              <AppShell />
+            </StatusProvider>
           </MatchesProvider>
         </ThemeProvider>
       </SafeAreaProvider>
@@ -53,38 +48,51 @@ export default function RootLayout() {
   );
 }
 
+// Landing and tabs: transparent, so the shell backdrop shows through.
+function RootScene({
+  children,
+  canopy,
+}: {
+  children: React.ReactNode;
+  canopy: boolean;
+}) {
+  const sceneTop = useSceneTop();
+  return (
+    <View className="flex-1">
+      <View className="flex-1" style={{ paddingTop: sceneTop }}>
+        {children}
+      </View>
+      {canopy && <BambooCanopy />}
+    </View>
+  );
+}
+
 function AppShell() {
-  const pathname = usePathname();
   const { isDark } = useAppTheme();
-  const insets = useSafeAreaInsets();
-  const isChat = pathname.startsWith("/chat/");
-  const showCanopy = pathname !== "/" && !isChat;
+  useNativePageViews();
 
   return (
     <View className="w-full max-w-[448px] flex-1 self-center overflow-hidden bg-background">
       <StatusBar style={isDark ? "light" : "dark"} />
       <SumiBackdrop />
-      {showCanopy && <BambooCanopy />}
-      {/* Chat dims its backdrop; dim the shell strip above the scene too, or it shows as a band. */}
-      {isChat && (
-        <View
-          pointerEvents="none"
-          {...decorativeA11y}
-          className="absolute inset-x-0 top-0 bg-background opacity-75"
-          style={{ height: insets.top + shellTopSpacer }}
-        />
-      )}
-      <SafeAreaView style={safeContentStyle} edges={["top", "left", "right"]}>
-        <View style={{ height: shellTopSpacer }} />
+      {/* No top edge: each scene reserves the status bar itself (see PushedScene). */}
+      <SafeAreaView style={safeContentStyle} edges={["left", "right"]}>
         <NavigationThemeProvider
           value={isDark ? darkNavigationTheme : lightNavigationTheme}
         >
           <Stack
             screenLayout={({ route, children }) =>
               route.name === "index" || route.name === "(tabs)" ? (
-                children
+                <RootScene canopy={route.name === "(tabs)"}>
+                  {children}
+                </RootScene>
               ) : (
-                <PushedScene>{children}</PushedScene>
+                <PushedScene
+                  dimmed={route.name === "chat/[id]"}
+                  canopy={route.name !== "chat/[id]"}
+                >
+                  {children}
+                </PushedScene>
               )
             }
             screenOptions={{

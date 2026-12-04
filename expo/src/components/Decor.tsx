@@ -1,4 +1,4 @@
-import { Image, Text, useWindowDimensions, View } from "react-native";
+import { Image, Text, View } from "react-native";
 
 import { useAppTheme } from "../theme";
 
@@ -31,20 +31,11 @@ const fill = { width: "100%", height: "100%" } as const;
 const sumiLight = require("../../../assets/sumi-backdrop.png");
 const sumiDark = require("../../../assets/sumi-backdrop-dark.png");
 
-// offsetTop: pass the distance from the shell's top edge when this backdrop sits inside a nested
-// view, so the image lines up with the shell's own backdrop instead of showing a seam.
-export function SumiBackdrop({ offsetTop }: { offsetTop?: number }) {
+// Fills its parent; scenes and the shell all start at the screen top, so their backdrops line up.
+export function SumiBackdrop() {
   const { isDark } = useAppTheme();
-  const { height } = useWindowDimensions();
   return (
-    <View
-      pointerEvents="none"
-      className={
-        offsetTop === undefined ? "absolute inset-0" : "absolute inset-x-0"
-      }
-      style={offsetTop === undefined ? undefined : { top: -offsetTop, height }}
-      {...decorativeA11y}
-    >
+    <View pointerEvents="none" className="absolute inset-0" {...decorativeA11y}>
       <Image
         source={isDark ? sumiDark : sumiLight}
         resizeMode="cover"

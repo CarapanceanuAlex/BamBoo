@@ -1,18 +1,35 @@
 // Plain, JSON-serialisable shapes so the backend can return them unchanged.
 // All ids are strings; all dates are ISO-8601 strings.
 
+// Hotlinked Unsplash photo; credit must be shown with it.
+export type Photo = {
+  id: string;
+  url: string;
+  thumbUrl: string;
+  alt: string;
+  author: string;
+  authorUrl: string;
+  unsplashUrl: string;
+};
+
 export type Panda = {
   id: string;
   name: string;
+  // Which animal; drives photo search, card tag and the AI prompt.
+  species: "giant" | "red";
   age: number;
   bio: string;
-  // Photo URIs or asset ids; no images are bundled yet, so it may be empty.
-  photos: string[];
+  // May be empty; screens then fall back to the ink initial.
+  photos: Photo[];
   interests: string[];
   location: string;
   distanceKm: number;
   // Short trait line shown on profile cards, e.g. "Bamboo sommelier".
   trait?: string;
+  // Short Notes-style status, at most 60 characters; may hold :emoji: tokens.
+  status?: { text: string; updatedAt: string };
+  // How this panda talks in chat; drives AI replies.
+  personality: string;
 };
 
 export type Match = {

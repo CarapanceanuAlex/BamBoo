@@ -102,12 +102,22 @@ export function SwipeCard({ panda, onSwiped, ref }: SwipeCardProps) {
           const action = e.nativeEvent.actionName;
           if (action === "like" || action === "pass") flyOff(action);
         }}
+        // The card itself takes the pointer, so the gesture never captures the photo or text inside;
+        // on web a native image drag there cancelled the pointer and threw "Invalid pointer id".
+        pointerEvents="box-only"
         style={[
-          { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+          {
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            userSelect: "none",
+          },
           cardStyle,
         ]}
       >
-        <PandaCard panda={panda} />
+        <PandaCard panda={panda} bioLines={3} />
         <Animated.View
           pointerEvents="none"
           {...decorativeA11y}

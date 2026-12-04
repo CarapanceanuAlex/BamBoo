@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "../components/Button";
@@ -33,10 +33,13 @@ export default function ProfileScreen() {
         </Text>
       </View>
       {panda ? (
-        <PandaCard panda={panda} />
+        // Scrolls so a long bio is never cut off.
+        <ScrollView className="flex-1" contentContainerClassName="flex-grow">
+          <PandaCard panda={panda} />
+        </ScrollView>
       ) : (
         <EmptyState
-          className="rounded-[7px] p-7"
+          emoji="confused"
           title="Profile not found"
           message="This panda's profile is not available."
         />

@@ -1,7 +1,7 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-/* Web only: the rounded pill around text inputs is the focus cue, so drop the browser focus ring. */
+/* Web only: inputs show focus with their own border color (see ChatComposer), so drop the browser ring. */
 textarea:focus,
 input:focus {
   outline: none;

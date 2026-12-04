@@ -33,7 +33,7 @@ TODO:
   - Backdrop seam on pushed screens (Android).
   - Keyboard gap.
   - Landing logo.
-- Composer input shows raw :smiley: while typing.
-- Sent messages and likes aren't saved; needs the mock DB or backend.
+- Composer input shows raw :inlove: tokens while typing.
+- Matches and messages reset on app reload, message likes when leaving the chat; needs the mock DB or backend.
 - Plan the DB mockup with your colleague.
 - Decide on tests (jest-expo).

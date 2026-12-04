@@ -2,7 +2,7 @@ import { Pressable, Text, View } from "react-native";
 
 import type { Panda } from "../types";
 import { Card } from "./Card";
-import { InkSeal } from "./Decor";
+import { PandaAvatar } from "./PandaAvatar";
 
 export function PandaRow({
   panda,
@@ -19,7 +19,7 @@ export function PandaRow({
       onPress={onPress}
     >
       <Card className="flex-row items-center gap-3 rounded-[7px] p-3">
-        <InkSeal glyph={panda.name.charAt(0)} />
+        <PandaAvatar panda={panda} />
         <View className="min-w-0 flex-1">
           <Text className="text-[16px] font-extrabold text-ink">
             {panda.name}, {panda.age}

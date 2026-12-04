@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
-import { decorativeA11y, InkSeal } from "../../components/Decor";
+import { decorativeA11y } from "../../components/Decor";
 import { EmptyState } from "../../components/EmptyState";
 import { PandaRow } from "../../components/PandaRow";
 import { getPandaById, moods } from "../../data";
@@ -28,19 +28,7 @@ export default function MoodScreen() {
       contentContainerClassName="px-6"
       contentContainerStyle={{ paddingBottom: navHeight + 24 }}
     >
-      <View className="mt-3 h-11 flex-row items-center justify-center gap-3">
-        <Lantern />
-        <Text
-          accessibilityRole="header"
-          className="text-[29px] font-extrabold text-ink"
-        >
-          Mood Lounge
-        </Text>
-        <Lantern />
-      </View>
-
-      <View className="mt-[10px] flex-row items-center justify-center gap-2">
-        <InkSeal glyph="春" />
+      <View className="mt-3 flex-row items-center justify-center gap-2">
         <MaterialCommunityIcons
           name="eye-off-outline"
           size={17}
@@ -96,6 +84,7 @@ export default function MoodScreen() {
 
       {pandas.length === 0 ? (
         <EmptyState
+          emoji="expressionless"
           title="Nothing here yet"
           message={`No pandas are feeling ${mood.name.toLowerCase()} right now.`}
         />
@@ -113,29 +102,5 @@ export default function MoodScreen() {
         </View>
       )}
     </ScrollView>
-  );
-}
-
-function Lantern() {
-  const { colors } = useAppTheme();
-  // The shadow uses the theme's lucky color, so it stays on style.
-  return (
-    <View
-      {...decorativeA11y}
-      className="h-8 w-8 items-center justify-center rounded-full bg-lucky"
-      style={{
-        shadowColor: colors.lucky,
-        shadowOpacity: 0.28,
-        shadowRadius: 9,
-        shadowOffset: { width: 0, height: 3 },
-        elevation: 3,
-      }}
-    >
-      <MaterialCommunityIcons
-        name="lamp"
-        size={18}
-        color={colors.lanternGlyph}
-      />
-    </View>
   );
 }

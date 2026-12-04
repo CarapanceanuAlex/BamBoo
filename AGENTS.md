@@ -21,6 +21,8 @@ A colleague builds the backend and database. Data in the frontend is local/mock 
   - Install: `bun install`; add packages with `bunx expo install <pkg>`
   - Dev: `bun start`
   - Full check: `bun run check` (lint + `tsc --noEmit` + expo-doctor)
+  - Chat replies need `expo/.env.local` (copy `.env.example`, add the key).
+  - Photos: `bun run photos` — fetches Unsplash photos into `src/data/photos.json` only for pandas that have none (key `UNSPLASH_ACCESS_KEY` in `expo/.env.local`); the app never calls the API.
   - No tests exist yet.
 
 ## Commits
@@ -29,15 +31,17 @@ Conventional Commits (`feat:`, `fix:`, `chore:` …), enforced by the commit-msg
 
 ## App structure (`expo/src/`)
 
-- `app/_layout.tsx` — root `Stack` inside the app shell (backdrop, canopy, safe area, 448px max width).
+- `app/_layout.tsx` — root `Stack` inside the app shell (backdrop, side safe areas, 448px max width).
 - Tab scenes are transparent so the backdrop shows through. `Tabs` wraps them in `components/FocusedScene.tsx` (`screenLayout`), which hides unfocused tabs; without it, old tabs show through the current one. The navigation theme's background is transparent for the same reason.
-- Pushed stack screens (everything except `index` and `(tabs)`) are wrapped in `components/PushedScene.tsx`: opaque, with its own backdrop offset by `insets.top + shellTopSpacer` to line up with the shell's. That keeps the screen underneath visible during iOS swipe-back.
+- Every scene starts at the screen top and reserves the status bar itself (`useSceneTop()` in `components/PushedScene.tsx`); the shell has no top inset. The top strip, chat dim and canopy then belong to the scene and slide with it on iOS swipe-back. `index` and `(tabs)` use the transparent `RootScene` in `_layout.tsx`; every other stack screen uses `PushedScene`: opaque, with its own backdrop, so the screen underneath stays visible during swipe-back.
 - `app/index.tsx` — landing; "get swiping" replaces into the tabs.
 - `app/(tabs)/` — `discover` (swipe deck: `SwipeDeck`/`SwipeCard`/`PandaCard`, right = match), `matches`, `mood` (pandas by mood), `account` under Expo Router `Tabs`; `components/BottomNav.tsx` is the `tabBar`. Tab screens pad their bottom with `useBottomNavHeight()` + a margin, never a fixed number.
 - `app/chat/[id].tsx`, `app/profile.tsx` (`?id=<pandaId>`) — pushed on the stack, no bottom nav. Back = `router.back()`, falling back to `router.replace` for deep links.
-- `components/` — shared UI (`Button`, `Card`, `EmptyState`, `ErrorState`, `LoadingState`, `AppModal`) and `Decor.tsx` (`SumiBackdrop`, `BambooCanopy`, `BambooFrame`, `InkSeal` …). Reuse these before writing new markup.
-- `types/` — data models; `data/` — mock data and lookups (`getPandaById`, `getMessagesForMatch`) until the colleague's backend exists.
-- `state/matches.tsx` — in-memory matches store (`useMatches()`: `matches`, `getMatch`, `addMatch`, `removeMatch`), seeded from `initialMatches`, reset on reload. Read matches from here, not from `data/`.
+- `components/` — shared UI (`Button`, `Card`, `EmptyState`, `ErrorState`, `LoadingState`, `AppModal`, `PandaAvatar`) and `Decor.tsx` (`SumiBackdrop`, `BambooCanopy`, `BambooFrame`, `InkSeal` …). Reuse these before writing new markup.
+- `types/` — data models (`Panda.species` is `giant` or `red`; red pandas show a "Red panda" tag and talk as red pandas in chat); `data/` — mock data and lookups (`getPandaById`, `getMessagesForMatch`) until the colleague's backend exists.
+- `state/matches.tsx` — in-memory store for matches and messages (`useMatches()`: `matches`, `seenPandaIds`, `getMatch`, `addMatch`, `removeMatch`, `getMessages`, `sendMessage`, `typingMatchIds`, `replyFailed`, `retryReply`), seeded from mock data, reset on reload. Read matches and messages from here, not from `data/`. Panda replies come from the server route `src/app/api/chat+api.ts` (Paralon, key in `expo/.env.local`, see `.env.example`). Unmatched pandas stay in `seenPandaIds`, so Discover never shows them again.
+- Panda photos are hotlinked Unsplash images (`Panda.photos`, from `data/photos.json`); anywhere they show, the "Photo by <author> on Unsplash" credit must stay with them.
+- `state/status.tsx` — the user's Notes-style status in memory (`useMyStatus()`: `myStatus`, `setMyStatus`), edited on Account; pandas carry theirs in `Panda.status`. `components/NotesRow.tsx` (top of Matches) shows both; `time.ts` has `timeAgo`.
 - `emojis.ts` — custom emoji registry. Messages store emojis as `:name:` tokens; `splitEmojiTokens` turns them into inline images. New emoji = PNG in `assets/emojis/` + one line in `customEmojis`.
 - `storage/preferences.ts` — preferences saved with AsyncStorage; `theme.tsx` loads them and holds the splash until then.
 - `theme.tsx` — `ThemeProvider` + `useAppTheme()` returning `{ isDark, colors, cssVars, themeMode, setThemeMode }`. `themeMode` is `system | light | dark`, picked on Account. `cssVars` re-applies the palette inside portals (web `Modal`).
@@ -52,6 +56,7 @@ Conventional Commits (`feat:`, `fix:`, `chore:` …), enforced by the commit-msg
 - Use `useAppTheme().colors` only where a raw value is required (shadow colors, icon `color` props, `StatusBar`).
 - Navigate with `useRouter()` in `onPress`, not `Link asChild`: on web NativeWind turns `className` + `style` (or `active:` classes) into a style array, and `Link asChild` throws on it.
 - Icons: `@expo/vector-icons` `MaterialCommunityIcons`. `expo-symbols` is installed but iOS-only.
-- Screen titles sit in a header row `mt-3 h-11 flex-row items-center` with `text-[29px] font-extrabold text-ink`, and no top padding on the screen container, so every title lands at the same height. Subtitles go below that row, never inside it.
+- Tab pages have no title row (the bottom nav names them); their content starts at `mt-3`. Pushed screens with a title (Profile) use a header row `mt-3 h-11 flex-row items-center` with `text-[29px] font-extrabold text-ink`.
+- `EmptyState` / `ErrorState` are borderless and take an `emoji` (a custom emoji name) shown above the title.
 - Imports are relative (`../theme`).
 - Images load with `require("../../../assets/<file>.png")`. Metro watches `../assets` via `metro.config.js`.

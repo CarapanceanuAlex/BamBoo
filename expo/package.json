@@ -46,6 +46,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "format": "prettier --write .",
+    "photos": "bun scripts/fetch-photos.ts",
     "check": "expo lint && tsc --noEmit && bunx expo-doctor"
   },
   "private": true,

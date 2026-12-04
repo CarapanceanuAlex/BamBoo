@@ -1,19 +1,42 @@
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { SumiBackdrop } from "./Decor";
+import { BambooCanopy, decorativeA11y, SumiBackdrop } from "./Decor";
 
-// Must match the spacer above the navigator in app/_layout.tsx.
-export const shellTopSpacer = 42;
+// Space between the status bar and every screen's content.
+const shellTopSpacer = 42;
 
-// Opaque scene for stack-pushed screens: covers the tabs underneath once on top, while the tabs
-// stay visible during the slide / swipe-back. Its backdrop is offset to line up with the shell's.
-export function PushedScene({ children }: { children: React.ReactNode }) {
-  const insets = useSafeAreaInsets();
+// Scenes start at the very top of the screen, so each one reserves the status bar and spacer itself.
+// That keeps the top strip part of the scene: it slides with the screen instead of jumping after a swipe-back.
+export function useSceneTop() {
+  return useSafeAreaInsets().top + shellTopSpacer;
+}
+
+type PushedSceneProps = {
+  children: React.ReactNode;
+  // Calmer surface behind chat messages, top strip included.
+  dimmed?: boolean;
+  canopy?: boolean;
+};
+
+// Opaque scene for stack-pushed screens: covers the screen underneath once on top, while that
+// screen stays visible during the slide / swipe-back.
+export function PushedScene({ children, dimmed, canopy }: PushedSceneProps) {
+  const sceneTop = useSceneTop();
   return (
     <View className="flex-1 overflow-hidden bg-background">
-      <SumiBackdrop offsetTop={insets.top + shellTopSpacer} />
-      {children}
+      <SumiBackdrop />
+      {dimmed && (
+        <View
+          pointerEvents="none"
+          {...decorativeA11y}
+          className="absolute inset-0 bg-background opacity-75"
+        />
+      )}
+      <View className="flex-1" style={{ paddingTop: sceneTop }}>
+        {children}
+      </View>
+      {canopy && <BambooCanopy />}
     </View>
   );
 }

@@ -1,9 +1,10 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   View,
@@ -13,29 +14,37 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatComposer } from "../../components/ChatComposer";
 import { ChatHeader } from "../../components/ChatHeader";
 import { ChatOptionsModal } from "../../components/ChatOptionsModal";
-import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { MessageBubble } from "../../components/MessageBubble";
-import { getMessagesForMatch, getPandaById } from "../../data";
+import { PandaAvatar } from "../../components/PandaAvatar";
+import { getPandaById } from "../../data";
 import { useMatches } from "../../state/matches";
-import type { Message } from "../../types";
 
 export default function ChatScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
   // Params can arrive as string[] or be missing; normalise to one string.
   const chatId = Array.isArray(params.id) ? params.id[0] : params.id;
-  const { getMatch, removeMatch } = useMatches();
+  const {
+    getMatch,
+    removeMatch,
+    getMessages,
+    sendMessage,
+    typingMatchIds,
+    replyFailed,
+    retryReply,
+    setOpenChat,
+    clearOpenChat,
+  } = useMatches();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
 
   const match = chatId ? getMatch(chatId) : undefined;
   const panda = match ? getPandaById(match.pandaId) : undefined;
   const name = panda?.name ?? "this panda";
-  // Seeded from mock data; the backend will own this later.
-  const [messages, setMessages] = useState<Message[]>(() =>
-    match ? getMessagesForMatch(match.id) : [],
-  );
+  const messages = match ? getMessages(match.id) : [];
+  const typing = match ? typingMatchIds.has(match.id) : false;
+  const failed = match ? replyFailed(match.id) : false;
   const [menuOpen, setMenuOpen] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
@@ -58,6 +67,15 @@ export default function ChatScreen() {
   }, []);
   const bottomInset = keyboardVisible ? 0 : insets.bottom;
 
+  // While this chat is focused, replies count as read; leaving (or pushing Profile) stops that.
+  const matchId = match?.id;
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused || !matchId) return;
+    setOpenChat(matchId);
+    return () => clearOpenChat(matchId);
+  }, [focused, matchId, setOpenChat, clearOpenChat]);
+
   // Unmatch removes the match only after this screen is gone, so it never flashes "Chat not found".
   const pendingUnmatchId = useRef<string | null>(null);
   useEffect(
@@ -72,21 +90,32 @@ export default function ChatScreen() {
     router.canGoBack() ? router.back() : router.replace("/matches");
 
   const send = (text: string) => {
-    if (!match) return;
-    const now = new Date().toISOString();
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `local-${now}-${prev.length}`,
-        matchId: match.id,
-        sender: "me",
-        text,
-        sentAt: now,
-        read: false,
-      },
-    ]);
+    if (match) sendMessage(match.id, text);
   };
 
+  const status = typing ? (
+    <Text
+      accessibilityLiveRegion="polite"
+      className="text-[13px] italic text-muted"
+    >
+      {name} is typing…
+    </Text>
+  ) : failed ? (
+    <View className="flex-row items-center gap-2">
+      <Text className="text-[13px] text-muted">
+        Couldn&apos;t reach {name}.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        className="min-h-11 justify-center px-2"
+        onPress={() => match && retryReply(match.id)}
+      >
+        <Text className="text-[13px] font-bold text-primary">Retry</Text>
+      </Pressable>
+    </View>
+  ) : null;
+
+  const pandaForAvatar = panda ?? { name, photos: [] };
   const lastMineId = [...messages].reverse().find((m) => m.sender === "me")?.id;
 
   return (
@@ -98,58 +127,64 @@ export default function ChatScreen() {
         className="flex-1"
         style={{ paddingBottom: match ? 0 : bottomInset }}
       >
-        {/* Dims the backdrop so messages sit on a calmer surface. */}
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          className="absolute inset-0 bg-background opacity-75"
-        />
         <View className="px-[18px]">
           <ChatHeader
-            name={panda?.name}
+            panda={panda}
             onBack={goBack}
             onMore={match ? () => setMenuOpen(true) : undefined}
           />
         </View>
         {!match ? (
           <ErrorState
-            className="mx-[18px] flex-1 justify-center rounded-lg p-7"
+            className="mx-[18px] flex-1 justify-center p-7"
+            emoji="giga_sad"
             title="Chat not found"
             message="This conversation does not exist or was removed."
             action={{ label: "Back to Matches", onPress: goBack }}
           />
         ) : (
           <>
-            {messages.length === 0 ? (
-              <EmptyState
-                className="mx-[18px] flex-1 justify-center rounded-lg p-7"
-                title="No messages yet"
-                message={`Your conversation with ${name} will appear here.`}
-              />
-            ) : (
-              <ScrollView
-                ref={scrollRef}
-                className="flex-1"
-                contentContainerClassName="gap-2 px-[18px] py-2"
-                onContentSizeChange={() =>
-                  scrollRef.current?.scrollToEnd({ animated: true })
-                }
-              >
-                <Text className="mb-2 text-center text-[13px] text-muted">
-                  You matched with {name} on{" "}
-                  {new Date(match.matchedAt).toLocaleDateString()}
-                </Text>
-                {messages.map((message) => (
-                  <MessageBubble
-                    key={message.id}
-                    message={message}
-                    pandaInitial={name.charAt(0)}
-                    showStatus={message.id === lastMineId}
-                  />
-                ))}
-              </ScrollView>
-            )}
+            <ScrollView
+              ref={scrollRef}
+              className="flex-1"
+              contentContainerClassName="flex-grow gap-2 px-[18px] py-2"
+              onContentSizeChange={() =>
+                scrollRef.current?.scrollToEnd({ animated: true })
+              }
+            >
+              {messages.length === 0 ? (
+                // Empty thread: a quiet intro like messaging apps, not a boxed empty state.
+                <View className="flex-1 items-center justify-center gap-2 py-8">
+                  <PandaAvatar panda={pandaForAvatar} size={88} />
+                  <Text className="mt-2 text-[20px] font-extrabold text-ink">
+                    {name}
+                  </Text>
+                  <Text className="text-[13px] text-muted">
+                    You matched on{" "}
+                    {new Date(match.matchedAt).toLocaleDateString()}
+                  </Text>
+                  <Text className="text-[13px] text-muted">
+                    Say hi to start the conversation.
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  <Text className="mb-2 text-center text-[13px] text-muted">
+                    You matched with {name} on{" "}
+                    {new Date(match.matchedAt).toLocaleDateString()}
+                  </Text>
+                  {messages.map((message) => (
+                    <MessageBubble
+                      key={message.id}
+                      message={message}
+                      panda={pandaForAvatar}
+                      showStatus={message.id === lastMineId}
+                    />
+                  ))}
+                </>
+              )}
+              {status}
+            </ScrollView>
             <ChatComposer onSend={send} bottomInset={bottomInset} />
             <ChatOptionsModal
               visible={menuOpen}
@@ -157,12 +192,11 @@ export default function ChatScreen() {
               onClose={() => setMenuOpen(false)}
               onViewProfile={() => {
                 setMenuOpen(false);
-                if (panda) {
-                  router.push({
-                    pathname: "/profile",
-                    params: { id: panda.id },
-                  });
-                }
+                // Push even without panda data, so the profile shows its "not found" state.
+                router.push({
+                  pathname: "/profile",
+                  params: { id: match.pandaId },
+                });
               }}
               onUnmatch={() => {
                 // Local store only for now; the backend will own unmatching later.

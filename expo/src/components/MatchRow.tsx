@@ -5,11 +5,16 @@ import { getPandaById } from "../data";
 import { customEmojis, splitEmojiTokens } from "../emojis";
 import type { Match } from "../types";
 import { Card } from "./Card";
-import { decorativeA11y, InkSeal } from "./Decor";
+import { decorativeA11y } from "./Decor";
+import { PandaAvatar } from "./PandaAvatar";
 
 export function MatchRow({ match }: { match: Match }) {
   const router = useRouter();
-  const name = getPandaById(match.pandaId)?.name ?? "Unknown panda";
+  const panda = getPandaById(match.pandaId) ?? {
+    name: "Unknown panda",
+    photos: [],
+  };
+  const name = panda.name;
   return (
     // Not Link asChild: on web NativeWind turns active: classes into a style array, which Link rejects.
     <Pressable
@@ -26,7 +31,7 @@ export function MatchRow({ match }: { match: Match }) {
       }
     >
       <Card className="flex-row items-center gap-3 rounded-[7px] p-3">
-        <InkSeal glyph={name.charAt(0)} />
+        <PandaAvatar panda={panda} />
         <View className="min-w-0 flex-1">
           <Text className="text-[16px] font-extrabold text-ink">{name}</Text>
           <Text numberOfLines={1} className="text-[13px] text-muted">

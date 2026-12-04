@@ -2,16 +2,17 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
 
 import { useAppTheme } from "../theme";
-import { InkSeal } from "./Decor";
+import type { Panda } from "../types";
+import { PandaAvatar } from "./PandaAvatar";
 
 type ChatHeaderProps = {
-  name?: string;
+  panda?: Panda;
   onBack: () => void;
   // Omitted when the chat does not exist.
   onMore?: () => void;
 };
 
-export function ChatHeader({ name, onBack, onMore }: ChatHeaderProps) {
+export function ChatHeader({ panda, onBack, onMore }: ChatHeaderProps) {
   const { colors } = useAppTheme();
   return (
     <View className="mb-3 mt-3 h-11 flex-row items-center justify-between gap-2">
@@ -29,13 +30,13 @@ export function ChatHeader({ name, onBack, onMore }: ChatHeaderProps) {
         />
       </Pressable>
       <View className="flex-1 flex-row items-center justify-center gap-2">
-        {name ? <InkSeal glyph={name.charAt(0)} /> : null}
+        {panda ? <PandaAvatar panda={panda} /> : null}
         <Text
           accessibilityRole="header"
           numberOfLines={1}
           className="shrink text-[22px] font-extrabold text-ink"
         >
-          {name ?? "Chat"}
+          {panda?.name ?? "Chat"}
         </Text>
       </View>
       {onMore ? (

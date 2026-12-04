@@ -4,20 +4,19 @@ import { Image, Pressable, Text, View } from "react-native";
 
 import { customEmojis, splitEmojiTokens } from "../emojis";
 import { useAppTheme } from "../theme";
-import type { Message } from "../types";
-import { InkSeal } from "./Decor";
+import type { Message, Panda } from "../types";
+import { PandaAvatar } from "./PandaAvatar";
 
 type MessageBubbleProps = {
   message: Message;
-  // First letter of the panda's name, shown as the avatar seal.
-  pandaInitial: string;
+  panda: Pick<Panda, "name" | "photos">;
   // True on the last message sent by "me": shows Sent / Read.
   showStatus?: boolean;
 };
 
 export function MessageBubble({
   message,
-  pandaInitial,
+  panda,
   showStatus = false,
 }: MessageBubbleProps) {
   const { colors } = useAppTheme();
@@ -83,7 +82,7 @@ export function MessageBubble({
 
   return (
     <View className="flex-row items-end gap-2">
-      <InkSeal glyph={pandaInitial} />
+      <PandaAvatar panda={panda} />
       <View className="max-w-[70%]">{content}</View>
       <Pressable
         accessibilityRole="button"

@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Platform, Pressable, TextInput, View } from "react-native";
 
 import type { EmojiName } from "../emojis";
 import { useAppTheme } from "../theme";
@@ -16,6 +16,8 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
   const { colors } = useAppTheme();
   const [text, setText] = useState("");
   const [trayOpen, setTrayOpen] = useState(false);
+  // Web has no focus ring on inputs (global.css), so the pill border shows focus instead.
+  const [focused, setFocused] = useState(false);
   // Grows with the text from one line (40) up to ~4 lines (104), then scrolls inside.
   const [contentHeight, setContentHeight] = useState(0);
   const inputHeight = Math.min(Math.max(contentHeight, 40), 104);
@@ -53,7 +55,11 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
             color={colors.ink}
           />
         </Pressable>
-        <View className="min-h-11 flex-1 justify-center rounded-3xl border border-border bg-background px-4">
+        <View
+          className={`min-h-11 flex-1 justify-center rounded-3xl border bg-background px-4 ${
+            focused ? "border-primary" : "border-border"
+          }`}
+        >
           <TextInput
             accessibilityLabel="Message"
             multiline
@@ -61,9 +67,26 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
             value={text}
             onChangeText={(next) => {
               // Web never reports a smaller content height, so re-measure from one line when text shrinks.
-              if (next.length < text.length) setContentHeight(0);
+              if (Platform.OS === "web" && next.length < text.length) {
+                setContentHeight(0);
+              }
               setText(next);
             }}
+            // Return sends instead of adding a line (native); the keyboard shows "Send".
+            submitBehavior="submit"
+            returnKeyType="send"
+            onSubmitEditing={send}
+            // Web: Enter sends, Shift+Enter still adds a line (skipped while an IME is composing).
+            onKeyPress={(e) => {
+              if (Platform.OS !== "web") return;
+              const key = e.nativeEvent as unknown as KeyboardEvent;
+              if (key.key === "Enter" && !key.shiftKey && !key.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             onContentSizeChange={(e) =>
               setContentHeight(e.nativeEvent.contentSize.height)
             }

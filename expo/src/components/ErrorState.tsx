@@ -1,7 +1,8 @@
-import { Text } from "react-native";
+import { Image, Text, View } from "react-native";
 
 import { Button } from "./Button";
-import { Card } from "./Card";
+import { customEmojis, type EmojiName } from "../emojis";
+import { decorativeA11y } from "./Decor";
 import type { StateAction } from "./EmptyState";
 
 type ErrorStateProps = {
@@ -10,7 +11,9 @@ type ErrorStateProps = {
   onRetry?: () => void;
   // A custom action (e.g. "Back to Matches") wins over the generic retry.
   action?: StateAction;
-  // Replaces the Card default (rounded-[7px] p-7); items-center is always applied.
+  // A custom panda emoji shown above the title.
+  emoji?: EmojiName;
+  // No card or border: the message sits straight on the backdrop. Replaces the p-7 default.
   className?: string;
 };
 
@@ -19,11 +22,21 @@ export function ErrorState({
   title = "Something went wrong",
   onRetry,
   action,
+  emoji,
   className,
 }: ErrorStateProps) {
   const handler = action?.onPress ?? onRetry;
   return (
-    <Card className={`items-center ${className ?? "rounded-[7px] p-7"}`}>
+    <View className={`items-center ${className ?? "p-7"}`}>
+      {emoji ? (
+        <Image
+          {...decorativeA11y}
+          source={customEmojis[emoji]}
+          resizeMode="contain"
+          className="mb-3"
+          style={{ width: 72, height: 72 }}
+        />
+      ) : null}
       <Text
         accessibilityRole="alert"
         className="mb-2 text-center text-[22px] font-extrabold text-danger"
@@ -40,6 +53,6 @@ export function ErrorState({
           className="mt-5 min-h-[52px] flex-row items-center justify-center gap-2 px-6 py-4"
         />
       ) : null}
-    </Card>
+    </View>
   );
 }

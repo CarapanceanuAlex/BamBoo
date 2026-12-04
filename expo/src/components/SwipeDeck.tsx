@@ -33,7 +33,7 @@ export function SwipeDeck({ pandas, onSwiped }: SwipeDeckProps) {
             {...decorativeA11y}
             className="absolute inset-0 scale-[0.95]"
           >
-            <PandaCard panda={next} />
+            <PandaCard panda={next} bioLines={3} />
           </View>
         ) : null}
         <SwipeCard

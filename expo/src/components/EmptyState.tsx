@@ -1,8 +1,8 @@
-import { Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
 
 import { Button } from "./Button";
-import { Card } from "./Card";
-import { InkSeal } from "./Decor";
+import { customEmojis, type EmojiName } from "../emojis";
+import { decorativeA11y, InkSeal } from "./Decor";
 
 export type StateAction = { label: string; onPress: () => void };
 
@@ -10,8 +10,10 @@ type EmptyStateProps = {
   title: string;
   message: string;
   glyph?: string;
+  // A custom panda emoji shown above the title, in place of the ink seal.
+  emoji?: EmojiName;
   action?: StateAction;
-  // Replaces the Card default (rounded-[7px] p-7); items-center is always applied.
+  // No card or border: the message sits straight on the backdrop. Replaces the p-7 default.
   className?: string;
 };
 
@@ -19,12 +21,21 @@ export function EmptyState({
   title,
   message,
   glyph,
+  emoji,
   action,
   className,
 }: EmptyStateProps) {
   return (
-    <Card className={`items-center ${className ?? "rounded-[7px] p-7"}`}>
-      {glyph ? (
+    <View className={`items-center ${className ?? "p-7"}`}>
+      {emoji ? (
+        <Image
+          {...decorativeA11y}
+          source={customEmojis[emoji]}
+          resizeMode="contain"
+          className="mb-3"
+          style={{ width: 72, height: 72 }}
+        />
+      ) : glyph ? (
         <View className="mb-3">
           <InkSeal glyph={glyph} />
         </View>
@@ -42,6 +53,6 @@ export function EmptyState({
           className="mt-5 min-h-[52px] flex-row items-center justify-center gap-2 px-6 py-4"
         />
       ) : null}
-    </Card>
+    </View>
   );
 }

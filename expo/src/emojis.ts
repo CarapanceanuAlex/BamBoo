@@ -1,6 +1,26 @@
 // Add a PNG to assets/emojis/ and one line here (Metro needs static requires).
 export const customEmojis = {
-  smiley: require("../../assets/emojis/smiley.png"),
+  angry: require("../../assets/emojis/angry.png"),
+  awkward: require("../../assets/emojis/awkward.png"),
+  awkward_smile: require("../../assets/emojis/awkward_smile.png"),
+  bleh: require("../../assets/emojis/bleh.png"),
+  concerned_sad: require("../../assets/emojis/concerned_sad.png"),
+  confused: require("../../assets/emojis/confused.png"),
+  cry_laugh: require("../../assets/emojis/cry_laugh.png"),
+  crying: require("../../assets/emojis/crying.png"),
+  drool: require("../../assets/emojis/drool.png"),
+  expressionless: require("../../assets/emojis/expressionless.png"),
+  giga_sad: require("../../assets/emojis/giga_sad.png"),
+  happy: require("../../assets/emojis/happy.png"),
+  inlove: require("../../assets/emojis/inlove.png"),
+  kissy: require("../../assets/emojis/kissy.png"),
+  kissy_with_love: require("../../assets/emojis/kissy_with_love.png"),
+  neutral: require("../../assets/emojis/neutral.png"),
+  pleading: require("../../assets/emojis/pleading.png"),
+  sad: require("../../assets/emojis/sad.png"),
+  scared_surprised: require("../../assets/emojis/scared_surprised.png"),
+  slight_smile: require("../../assets/emojis/slight_smile.png"),
+  surprised: require("../../assets/emojis/surprised.png"),
 } as const;
 
 export type EmojiName = keyof typeof customEmojis;
@@ -12,6 +32,18 @@ export function isEmojiName(name: string): name is EmojiName {
   return Object.prototype.hasOwnProperty.call(customEmojis, name);
 }
 
+// The AI sometimes drops the closing colon (":kissy") or capitalises (":Happy:"); fix both for known
+// names only, and only when the token starts a word so "plan:happy hour" stays text.
+export function closeEmojiTokens(text: string): string {
+  return text.replace(
+    /(^|\s):([a-z0-9_]+)\b:?/gi,
+    (whole, lead: string, name: string) => {
+      const lower = name.toLowerCase();
+      return isEmojiName(lower) ? `${lead}:${lower}:` : whole;
+    },
+  );
+}
+
 // Messages store emojis as ":name:" tokens; unknown tokens stay as plain text.
 export function splitEmojiTokens(text: string): TextPart[] {
   const parts: TextPart[] = [];
@@ -20,7 +52,7 @@ export function splitEmojiTokens(text: string): TextPart[] {
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     if (!isEmojiName(m[1])) {
-      // Retry from the closing colon so ":p:smiley:" still finds ":smiley:".
+      // Retry from the closing colon so ":p:inlove:" still finds ":inlove:".
       re.lastIndex = m.index + 1;
       continue;
     }

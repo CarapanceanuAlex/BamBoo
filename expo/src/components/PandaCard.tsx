@@ -1,13 +1,60 @@
-import { Text, View } from "react-native";
+import { useState } from "react";
+import {
+  Image,
+  Linking,
+  ScrollView,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 
-import type { Panda } from "../types";
+import type { Panda, Photo } from "../types";
+import { timeAgo } from "../time";
 import { Card } from "./Card";
 import { decorativeA11y } from "./Decor";
+import { EmojiText } from "./EmojiText";
 
-export function PandaCard({ panda }: { panda: Panda }) {
+const creditClass = "text-[12px] text-muted";
+
+// Swipe cards show plain text so no pressable fights the pan gesture; the gallery's links open Unsplash.
+function PhotoCredit({ photo, links }: { photo: Photo; links: boolean }) {
+  if (!links) {
+    return (
+      <Text className={creditClass}>Photo by {photo.author} on Unsplash</Text>
+    );
+  }
   return (
-    <Card className="flex-1 gap-3 overflow-hidden rounded-lg p-4">
-      {/* No photos exist yet, so a big ink initial stands in for one. */}
+    <Text className={creditClass}>
+      Photo by{" "}
+      <Text
+        accessibilityRole="link"
+        className="underline"
+        onPress={() => Linking.openURL(photo.authorUrl)}
+      >
+        {photo.author}
+      </Text>{" "}
+      on{" "}
+      <Text
+        accessibilityRole="link"
+        className="underline"
+        onPress={() => Linking.openURL(photo.unsplashUrl)}
+      >
+        Unsplash
+      </Text>
+    </Text>
+  );
+}
+
+// gallery: the profile page pages through every photo; swipe cards show only the first.
+function PandaPhotos({ panda, gallery }: { panda: Panda; gallery: boolean }) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [index, setIndex] = useState(0);
+  const photos = gallery ? panda.photos : panda.photos.slice(0, 1);
+  const current = photos[index] ?? photos[0];
+
+  // No photo yet: keep the big ink initial.
+  if (!current) {
+    return (
       <View
         {...decorativeA11y}
         className="min-h-[100px] flex-1 items-center justify-center rounded-md bg-ink"
@@ -16,6 +63,85 @@ export function PandaCard({ panda }: { panda: Panda }) {
           {panda.name.charAt(0)}
         </Text>
       </View>
+    );
+  }
+
+  const onLayout = (e: LayoutChangeEvent) =>
+    setSize({
+      width: e.nativeEvent.layout.width,
+      height: e.nativeEvent.layout.height,
+    });
+
+  return (
+    // The profile scrolls, where flex-1 would shrink the photo as the bio grows, so it gets a fixed ratio.
+    <View className={gallery ? "gap-1" : "min-h-[100px] flex-1 gap-1"}>
+      <View
+        className={`overflow-hidden rounded-md bg-ink ${gallery ? "" : "min-h-[100px] flex-1"}`}
+        style={gallery ? { aspectRatio: 3 / 4 } : undefined}
+        onLayout={onLayout}
+      >
+        {gallery ? (
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={(e) => {
+              // Before layout the width is 0, so any index would be garbage.
+              if (size.width === 0) return;
+              const page = Math.round(
+                e.nativeEvent.contentOffset.x / size.width,
+              );
+              setIndex(Math.min(Math.max(page, 0), photos.length - 1));
+            }}
+          >
+            {photos.map((photo) => (
+              <Image
+                key={photo.id}
+                accessibilityLabel={`Photo of ${panda.name}`}
+                source={{ uri: photo.url }}
+                resizeMode="cover"
+                style={{ width: size.width, height: size.height }}
+              />
+            ))}
+          </ScrollView>
+        ) : (
+          <Image
+            accessibilityLabel={`Photo of ${panda.name}`}
+            source={{ uri: current.url }}
+            resizeMode="cover"
+            style={{ width: size.width, height: size.height }}
+          />
+        )}
+        {gallery && photos.length > 1 ? (
+          <View
+            {...decorativeA11y}
+            className="absolute right-2 top-2 rounded-full bg-ink px-2 py-[2px]"
+          >
+            <Text className="text-[12px] font-bold text-card">
+              {index + 1}/{photos.length}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      <PhotoCredit photo={current} links={gallery} />
+    </View>
+  );
+}
+
+// bioLines: cap the bio on swipe cards; the profile page leaves it out to show it all.
+export function PandaCard({
+  panda,
+  bioLines,
+}: {
+  panda: Panda;
+  bioLines?: number;
+}) {
+  // Only the profile page (no bio cap) shows the note; swipe cards stay compact.
+  const status = bioLines === undefined ? panda.status : undefined;
+  return (
+    <Card className="flex-1 gap-3 overflow-hidden rounded-lg p-4">
+      <PandaPhotos panda={panda} gallery={bioLines === undefined} />
       <View className="gap-1">
         <Text className="text-[28px] font-extrabold text-ink">
           {panda.name}, {panda.age}
@@ -23,12 +149,32 @@ export function PandaCard({ panda }: { panda: Panda }) {
         <Text className="text-[14px] text-muted">
           {panda.distanceKm} km away · {panda.location}
         </Text>
+        {status ? (
+          <View className="flex-row items-center gap-2 self-start rounded-2xl border border-border bg-background px-3 py-1">
+            <EmojiText
+              text={status.text}
+              emojiSize={16}
+              className="shrink text-[14px] italic text-ink"
+            />
+            <Text className="text-[12px] text-muted">
+              · {timeAgo(status.updatedAt)}
+            </Text>
+          </View>
+        ) : null}
         {panda.trait ? (
           <Text className="text-[15px] font-bold text-primary">
             {panda.trait}
           </Text>
         ) : null}
-        <Text numberOfLines={3} className="text-[15px] leading-[22px] text-ink">
+        {panda.species === "red" ? (
+          <View className="self-start rounded-full bg-ink px-2 py-[2px]">
+            <Text className="text-[12px] font-bold text-card">Red panda</Text>
+          </View>
+        ) : null}
+        <Text
+          numberOfLines={bioLines}
+          className="text-[15px] leading-[22px] text-ink"
+        >
           {panda.bio}
         </Text>
       </View>
