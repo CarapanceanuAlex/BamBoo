@@ -28,6 +28,8 @@ export default function ChatScreen() {
   const {
     getMatch,
     removeMatch,
+    blockPanda,
+    reportPanda,
     getMessages,
     sendMessage,
     typingMatchIds,
@@ -39,7 +41,12 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
 
-  const match = chatId ? getMatch(chatId) : undefined;
+  const liveMatch = chatId ? getMatch(chatId) : undefined;
+  // Blocking from the profile on top removes the match while this screen is still mounted underneath.
+  const [lastMatch, setLastMatch] = useState(liveMatch);
+  if (liveMatch && liveMatch !== lastMatch) setLastMatch(liveMatch);
+  const focused = useIsFocused();
+  const match = liveMatch ?? (focused ? undefined : lastMatch);
   const panda = match ? getPandaById(match.pandaId) : undefined;
   const name = panda?.name ?? "this panda";
   const messages = match ? getMessages(match.id) : [];
@@ -69,21 +76,15 @@ export default function ChatScreen() {
 
   // While this chat is focused, replies count as read; leaving (or pushing Profile) stops that.
   const matchId = match?.id;
-  const focused = useIsFocused();
   useEffect(() => {
     if (!focused || !matchId) return;
     setOpenChat(matchId);
     return () => clearOpenChat(matchId);
   }, [focused, matchId, setOpenChat, clearOpenChat]);
 
-  // Unmatch removes the match only after this screen is gone, so it never flashes "Chat not found".
-  const pendingUnmatchId = useRef<string | null>(null);
-  useEffect(
-    () => () => {
-      if (pendingUnmatchId.current) removeMatch(pendingUnmatchId.current);
-    },
-    [removeMatch],
-  );
+  // Unmatch, block and report remove the match only after this screen is gone, so it never flashes "Chat not found".
+  const pendingRemoval = useRef<(() => void) | null>(null);
+  useEffect(() => () => pendingRemoval.current?.(), []);
 
   // Deep links have no history, so fall back to the matches tab.
   const goBack = () =>
@@ -195,13 +196,24 @@ export default function ChatScreen() {
                 // Push even without panda data, so the profile shows its "not found" state.
                 router.push({
                   pathname: "/profile",
-                  params: { id: match.pandaId },
+                  params: { id: match.pandaId, from: "chat" },
                 });
               }}
               onUnmatch={() => {
                 // Local store only for now; the backend will own unmatching later.
                 setMenuOpen(false);
-                pendingUnmatchId.current = match.id;
+                pendingRemoval.current = () => removeMatch(match.id);
+                goBack();
+              }}
+              onReport={(reason) => {
+                setMenuOpen(false);
+                pendingRemoval.current = () =>
+                  reportPanda(match.pandaId, reason);
+                goBack();
+              }}
+              onBlock={() => {
+                setMenuOpen(false);
+                pendingRemoval.current = () => blockPanda(match.pandaId);
                 goBack();
               }}
             />

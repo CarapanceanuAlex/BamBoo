@@ -9,6 +9,7 @@ import { PandaRow } from "../../components/PandaRow";
 import { getPandaById, moods } from "../../data";
 import type { Panda } from "../../types";
 import { useAppTheme } from "../../theme";
+import { useMatches } from "../../state/matches";
 import { useBottomNavHeight } from "../../components/BottomNav";
 
 export default function MoodScreen() {
@@ -16,11 +17,12 @@ export default function MoodScreen() {
   const router = useRouter();
   // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
+  const { blockedPandaIds } = useMatches();
   const [moodId, setMoodId] = useState(moods[0].id);
   const mood = moods.find((m) => m.id === moodId) ?? moods[0];
   const pandas = mood.pandaIds
     .map(getPandaById)
-    .filter((p): p is Panda => p !== undefined);
+    .filter((p): p is Panda => p !== undefined && !blockedPandaIds.has(p.id));
 
   return (
     <ScrollView

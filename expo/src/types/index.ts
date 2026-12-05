@@ -40,6 +40,16 @@ export type Match = {
   lastMessage?: string;
   lastMessageAt?: string;
   unreadCount: number;
+  // Matched by a super-like.
+  superLike?: boolean;
+};
+
+export type SwipeDirection = "like" | "pass" | "superlike";
+
+export type Report = {
+  pandaId: string;
+  reason: string;
+  reportedAt: string;
 };
 
 export type Message = {

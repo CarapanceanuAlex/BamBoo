@@ -16,6 +16,7 @@ import { BambooCanopy, SumiBackdrop } from "../components/Decor";
 import { PushedScene, useSceneTop } from "../components/PushedScene";
 import { MatchesProvider } from "../state/matches";
 import { StatusProvider } from "../state/status";
+import { SwipeRequestProvider } from "../state/swipeRequest";
 import { ThemeProvider, useAppTheme } from "../theme";
 
 const rootStyle = { flex: 1 } as const;
@@ -39,7 +40,9 @@ export default function RootLayout() {
         <ThemeProvider>
           <MatchesProvider>
             <StatusProvider>
-              <AppShell />
+              <SwipeRequestProvider>
+                <AppShell />
+              </SwipeRequestProvider>
             </StatusProvider>
           </MatchesProvider>
         </ThemeProvider>

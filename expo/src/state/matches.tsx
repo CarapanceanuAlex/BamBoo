@@ -9,17 +9,26 @@ import {
 
 import { fetchPandaReply } from "../api/chat";
 import { getMessagesForMatch, initialMatches } from "../data";
-import type { Match, Message } from "../types";
+import type { Match, Message, Report } from "../types";
 
 type MatchesValue = {
   // Newest first.
   matches: Match[];
-  // Matched or unmatched: pandas Discover should never show again.
+  // Matched, unmatched or blocked: pandas Discover should never show again.
   seenPandaIds: Set<string>;
+  // Hidden everywhere: Discover, Mood, Matches.
+  blockedPandaIds: Set<string>;
+  reports: Report[];
   getMatch: (id: string) => Match | undefined;
   // Returns the existing match if this panda is already matched.
-  addMatch: (pandaId: string) => Match;
+  addMatch: (pandaId: string, options?: { superLike?: boolean }) => Match;
   removeMatch: (id: string) => void;
+  // Removes a match without marking the panda as unmatched, so Discover can show it again.
+  undoMatch: (id: string) => void;
+  // Removes the match and chat with this panda and hides it everywhere.
+  blockPanda: (pandaId: string) => void;
+  // Stores the report, then blocks.
+  reportPanda: (pandaId: string, reason: string) => void;
   getMessages: (matchId: string) => Message[];
   // Adds a message from "me" and updates the match's last-message preview.
   sendMessage: (matchId: string, text: string) => void;
@@ -40,6 +49,8 @@ const MatchesContext = createContext<MatchesValue | null>(null);
 export function MatchesProvider({ children }: { children: React.ReactNode }) {
   const [matches, setMatches] = useState<Match[]>(initialMatches);
   const [unmatchedPandaIds, setUnmatchedPandaIds] = useState<string[]>([]);
+  const [blockedIds, setBlockedIds] = useState<string[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
   // Only chats that were changed; the rest still come from mock data.
   const [sentMessages, setSentMessages] = useState<Record<string, Message[]>>(
     {},
@@ -138,7 +149,7 @@ export function MatchesProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addMatch = useCallback(
-    (pandaId: string) => {
+    (pandaId: string, options?: { superLike?: boolean }) => {
       const existing = matchesRef.current.find((m) => m.pandaId === pandaId);
       if (existing) return existing;
       const created: Match = {
@@ -146,6 +157,7 @@ export function MatchesProvider({ children }: { children: React.ReactNode }) {
         pandaId,
         matchedAt: new Date().toISOString(),
         unreadCount: 0,
+        ...(options?.superLike ? { superLike: true } : {}),
       };
       commitMatches([created, ...matchesRef.current]);
       return created;
@@ -153,17 +165,48 @@ export function MatchesProvider({ children }: { children: React.ReactNode }) {
     [commitMatches],
   );
 
-  const removeMatch = useCallback(
+  // Drops the match and its chat; callers decide whether the panda counts as seen.
+  const dropMatch = useCallback(
     (id: string) => {
       const removed = matchesRef.current.find((m) => m.id === id);
-      if (!removed) return;
+      if (!removed) return undefined;
       commitMatches(matchesRef.current.filter((m) => m.id !== id));
-      setUnmatchedPandaIds((prev) => [...prev, removed.pandaId]);
       const { [id]: _dropped, ...rest } = sentMessagesRef.current;
       sentMessagesRef.current = rest;
       setSentMessages(rest);
+      return removed;
     },
     [commitMatches],
+  );
+
+  const removeMatch = useCallback(
+    (id: string) => {
+      const removed = dropMatch(id);
+      if (removed) setUnmatchedPandaIds((prev) => [...prev, removed.pandaId]);
+    },
+    [dropMatch],
+  );
+
+  const blockPanda = useCallback(
+    (pandaId: string) => {
+      const match = matchesRef.current.find((m) => m.pandaId === pandaId);
+      if (match) dropMatch(match.id);
+      setBlockedIds((prev) =>
+        prev.includes(pandaId) ? prev : [...prev, pandaId],
+      );
+    },
+    [dropMatch],
+  );
+
+  const reportPanda = useCallback(
+    (pandaId: string, reason: string) => {
+      setReports((prev) => [
+        ...prev,
+        { pandaId, reason, reportedAt: new Date().toISOString() },
+      ]);
+      blockPanda(pandaId);
+    },
+    [blockPanda],
   );
 
   const getMessages = useCallback(
@@ -229,10 +272,16 @@ export function MatchesProvider({ children }: { children: React.ReactNode }) {
       seenPandaIds: new Set([
         ...matches.map((m) => m.pandaId),
         ...unmatchedPandaIds,
+        ...blockedIds,
       ]),
+      blockedPandaIds: new Set(blockedIds),
+      reports,
       getMatch,
       addMatch,
       removeMatch,
+      undoMatch: dropMatch,
+      blockPanda,
+      reportPanda,
       getMessages,
       sendMessage,
       typingMatchIds,
@@ -244,9 +293,14 @@ export function MatchesProvider({ children }: { children: React.ReactNode }) {
     [
       matches,
       unmatchedPandaIds,
+      blockedIds,
+      reports,
       getMatch,
       addMatch,
       removeMatch,
+      dropMatch,
+      blockPanda,
+      reportPanda,
       getMessages,
       sendMessage,
       typingMatchIds,

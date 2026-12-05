@@ -1,21 +1,42 @@
-import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Text, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useIsFocused, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
 
-import { AppModal } from "../../components/AppModal";
 import { EmptyState } from "../../components/EmptyState";
+import { FilterModal } from "../../components/FilterModal";
+import { MatchModal } from "../../components/MatchModal";
 import { SwipeDeck } from "../../components/SwipeDeck";
-import type { SwipeDirection } from "../../components/SwipeCard";
+import type { SwipeCardHandle } from "../../components/SwipeCard";
 import { pandas } from "../../data";
+import {
+  defaultFilters,
+  filtersActive,
+  matchesFilters,
+  type DiscoverFilters,
+} from "../../filters";
 import { useMatches } from "../../state/matches";
-import type { Match, Panda } from "../../types";
+import { useSwipeRequest } from "../../state/swipeRequest";
+import { useAppTheme } from "../../theme";
+import type { Match, Panda, SwipeDirection } from "../../types";
 import { useBottomNavHeight } from "../../components/BottomNav";
 
 export default function DiscoverScreen() {
   const router = useRouter();
+  const { colors } = useAppTheme();
   // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
-  const { addMatch, seenPandaIds } = useMatches();
+  const {
+    addMatch,
+    undoMatch,
+    getMatch,
+    getMessages,
+    seenPandaIds,
+    blockedPandaIds,
+  } = useMatches();
+  const { pendingSwipe, clearPendingSwipe } = useSwipeRequest();
+  const focused = useIsFocused();
+  const deckRef = useRef<SwipeCardHandle>(null);
   // Passes last for this session only.
   const [passedIds, setPassedIds] = useState<string[]>([]);
   const [justMatched, setJustMatched] = useState<{
@@ -24,64 +45,173 @@ export default function DiscoverScreen() {
   } | null>(null);
   // Separate from justMatched so the name stays in the modal while it fades out.
   const [modalOpen, setModalOpen] = useState(false);
+  const [filters, setFilters] = useState<DiscoverFilters>(defaultFilters);
+  const [filterOpen, setFilterOpen] = useState(false);
+  // One step back only: the last swipe, and the match it created if any.
+  const [lastSwipe, setLastSwipe] = useState<{
+    pandaId: string;
+    matchId?: string;
+  } | null>(null);
+  // The undone panda goes back on top of the deck.
+  const [returnedId, setReturnedId] = useState<string | null>(null);
 
-  const deck = pandas.filter(
+  const available = pandas.filter(
     (p) => !seenPandaIds.has(p.id) && !passedIds.includes(p.id),
   );
+  const deck = available
+    .filter((p) => p.id === returnedId || matchesFilters(p, filters))
+    .sort((a, b) => Number(b.id === returnedId) - Number(a.id === returnedId));
+  const filtersActiveNow = filtersActive(filters);
 
-  const handleSwiped = (panda: Panda, direction: SwipeDirection) => {
-    if (direction === "like") {
-      setJustMatched({ match: addMatch(panda.id), panda });
+  // Undo needs the match to still exist and no message sent in it.
+  const lastMatch = lastSwipe?.matchId
+    ? getMatch(lastSwipe.matchId)
+    : undefined;
+  // A pass is undoable only while it still stands: Start over and blocking both void it.
+  const canUndo =
+    lastSwipe !== null &&
+    !blockedPandaIds.has(lastSwipe.pandaId) &&
+    (lastSwipe.matchId
+      ? lastMatch !== undefined &&
+        !getMessages(lastMatch.id).some((m) => m.sender === "me")
+      : passedIds.includes(lastSwipe.pandaId));
+
+  const handleSwiped = useCallback(
+    (panda: Panda, direction: SwipeDirection) => {
+      setReturnedId(null);
+      if (direction === "pass") {
+        setPassedIds((prev) => [...prev, panda.id]);
+        setLastSwipe({ pandaId: panda.id });
+        return;
+      }
+      const match = addMatch(panda.id, {
+        superLike: direction === "superlike",
+      });
+      setLastSwipe({ pandaId: panda.id, matchId: match.id });
+      setJustMatched({ match, panda });
       setModalOpen(true);
-    } else {
-      setPassedIds((prev) => [...prev, panda.id]);
-    }
+    },
+    [addMatch],
+  );
+
+  const handleUndo = () => {
+    if (!lastSwipe || !canUndo) return;
+    if (lastSwipe.matchId) undoMatch(lastSwipe.matchId);
+    else setPassedIds((prev) => prev.filter((id) => id !== lastSwipe.pandaId));
+    setReturnedId(lastSwipe.pandaId);
+    setLastSwipe(null);
   };
+
+  // A choice made on the profile page runs once this screen is back in front.
+  const pendingPanda = pendingSwipe
+    ? deck.find((p) => p.id === pendingSwipe.pandaId)
+    : undefined;
+  const topId = deck[0]?.id;
+  useEffect(() => {
+    if (!focused || !pendingSwipe) return;
+    // Only a panda gone from the deck drops the request; the top card animates, others commit directly.
+    if (pendingPanda?.id === topId) {
+      deckRef.current?.swipe(pendingSwipe.direction);
+    } else if (pendingPanda) {
+      // Deferred: the lint rule bans setState straight in an effect body.
+      const { direction } = pendingSwipe;
+      queueMicrotask(() => handleSwiped(pendingPanda, direction));
+    }
+    clearPendingSwipe();
+  }, [
+    focused,
+    pendingSwipe,
+    pendingPanda,
+    topId,
+    handleSwiped,
+    clearPendingSwipe,
+  ]);
 
   return (
     <View className="flex-1 px-6" style={{ paddingBottom: navHeight + 16 }}>
-      <View className="mt-3 flex-1">
-        {deck.length === 0 ? (
-          <EmptyState
-            className="flex-1 justify-center p-7"
-            emoji="concerned_sad"
-            title="No more pandas nearby"
-            message="Check back later for new profiles."
-            // Matched and unmatched pandas never come back, so only offer this when something was passed.
-            action={
-              passedIds.length > 0
-                ? { label: "Start over", onPress: () => setPassedIds([]) }
-                : undefined
-            }
+      <View className="mt-3 flex-row justify-end">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={filtersActiveNow ? "Filters, active" : "Filters"}
+          onPress={() => setFilterOpen(true)}
+          className="h-11 w-11 items-center justify-center rounded-full border-2 border-primary bg-card active:opacity-80"
+        >
+          <MaterialCommunityIcons
+            name="tune-variant"
+            size={22}
+            color={colors.primary}
           />
+          {filtersActiveNow ? (
+            <View className="absolute right-0 top-0 h-3 w-3 rounded-full bg-danger" />
+          ) : null}
+        </Pressable>
+      </View>
+      <View className="mt-2 flex-1">
+        {deck.length === 0 ? (
+          available.length > 0 ? (
+            <EmptyState
+              className="flex-1 justify-center p-7"
+              emoji="pleading"
+              title="No pandas match your filters"
+              message="Try widening your filters to see more profiles."
+              action={{
+                label: "Clear filters",
+                onPress: () => setFilters(defaultFilters),
+              }}
+            />
+          ) : (
+            <EmptyState
+              className="flex-1 justify-center p-7"
+              emoji="concerned_sad"
+              title="No more pandas nearby"
+              message="Check back later for new profiles."
+              // Matched and unmatched pandas never come back, so only offer this when something was passed.
+              action={
+                passedIds.length > 0
+                  ? { label: "Start over", onPress: () => setPassedIds([]) }
+                  : undefined
+              }
+            />
+          )
         ) : (
-          <SwipeDeck pandas={deck} onSwiped={handleSwiped} />
+          <SwipeDeck
+            ref={deckRef}
+            pandas={deck}
+            onSwiped={handleSwiped}
+            onOpenProfile={(panda) =>
+              router.push({
+                pathname: "/profile",
+                params: { id: panda.id, from: "discover" },
+              })
+            }
+            onUndo={handleUndo}
+            canUndo={canUndo}
+          />
         )}
       </View>
-      <AppModal
+      <FilterModal
+        visible={filterOpen}
+        filters={filters}
+        onClose={() => setFilterOpen(false)}
+        onApply={(next) => {
+          setFilters(next);
+          setFilterOpen(false);
+        }}
+      />
+      <MatchModal
         visible={modalOpen}
+        panda={justMatched?.panda ?? null}
+        superLike={justMatched?.match.superLike === true}
         onClose={() => setModalOpen(false)}
-        title="It's a match!"
-        primaryAction={{
-          label: "Send a message",
-          onPress: () => {
-            if (!justMatched) return;
-            setModalOpen(false);
-            router.push({
-              pathname: "/chat/[id]",
-              params: { id: justMatched.match.id },
-            });
-          },
+        onSendMessage={() => {
+          if (!justMatched) return;
+          setModalOpen(false);
+          router.push({
+            pathname: "/chat/[id]",
+            params: { id: justMatched.match.id },
+          });
         }}
-        secondaryAction={{
-          label: "Keep swiping",
-          onPress: () => setModalOpen(false),
-        }}
-      >
-        <Text className="text-[15px] leading-[22px] text-ink">
-          You and {justMatched?.panda.name} like each other.
-        </Text>
-      </AppModal>
+      />
     </View>
   );
 }

@@ -1,8 +1,10 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Image, Pressable, Text, View } from "react-native";
 
 import { getPandaById } from "../data";
 import { customEmojis, splitEmojiTokens } from "../emojis";
+import { useAppTheme } from "../theme";
 import type { Match } from "../types";
 import { Card } from "./Card";
 import { decorativeA11y } from "./Decor";
@@ -10,6 +12,7 @@ import { PandaAvatar } from "./PandaAvatar";
 
 export function MatchRow({ match }: { match: Match }) {
   const router = useRouter();
+  const { colors } = useAppTheme();
   const panda = getPandaById(match.pandaId) ?? {
     name: "Unknown panda",
     photos: [],
@@ -33,7 +36,17 @@ export function MatchRow({ match }: { match: Match }) {
       <Card className="flex-row items-center gap-3 rounded-[7px] p-3">
         <PandaAvatar panda={panda} />
         <View className="min-w-0 flex-1">
-          <Text className="text-[16px] font-extrabold text-ink">{name}</Text>
+          <View className="flex-row items-center gap-1">
+            <Text className="text-[16px] font-extrabold text-ink">{name}</Text>
+            {match.superLike ? (
+              <MaterialCommunityIcons
+                accessibilityLabel="Super-liked"
+                name="star"
+                size={16}
+                color={colors.accent}
+              />
+            ) : null}
+          </View>
           <Text numberOfLines={1} className="text-[13px] text-muted">
             {match.lastMessage
               ? splitEmojiTokens(match.lastMessage).map((part, i) =>

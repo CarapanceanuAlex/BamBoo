@@ -2,13 +2,17 @@ import { useState } from "react";
 import { Text } from "react-native";
 
 import { AppModal } from "./AppModal";
+import { BlockModal, ReportModal } from "./ReportBlockModals";
 
 type ChatOptionsModalProps = {
   visible: boolean;
   name: string;
   onClose: () => void;
-  onViewProfile: () => void;
-  onUnmatch: () => void;
+  // Left out where the action makes no sense, e.g. no Unmatch on a profile.
+  onViewProfile?: () => void;
+  onUnmatch?: () => void;
+  onReport: (reason: string) => void;
+  onBlock: () => void;
 };
 
 export function ChatOptionsModal({
@@ -17,17 +21,41 @@ export function ChatOptionsModal({
   onClose,
   onViewProfile,
   onUnmatch,
+  onReport,
+  onBlock,
 }: ChatOptionsModalProps) {
-  const [confirming, setConfirming] = useState(false);
+  const [step, setStep] = useState<"unmatch" | "report" | "block" | null>(null);
 
   // Every exit goes through here so the modal reopens on the options step.
   const done = (action: () => void) => () => {
-    setConfirming(false);
+    setStep(null);
     action();
   };
   const close = done(onClose);
 
-  if (confirming) {
+  if (step === "report") {
+    return (
+      <ReportModal
+        visible={visible}
+        name={name}
+        onClose={close}
+        onSubmit={(reason) => done(() => onReport(reason))()}
+      />
+    );
+  }
+
+  if (step === "block") {
+    return (
+      <BlockModal
+        visible={visible}
+        name={name}
+        onClose={close}
+        onConfirm={done(onBlock)}
+      />
+    );
+  }
+
+  if (step === "unmatch" && onUnmatch) {
     return (
       <AppModal
         visible={visible}
@@ -43,13 +71,25 @@ export function ChatOptionsModal({
     );
   }
 
+  const [primary, secondary, ...extra] = [
+    ...(onViewProfile
+      ? [{ label: "View profile", onPress: done(onViewProfile) }]
+      : []),
+    ...(onUnmatch
+      ? [{ label: "Unmatch", onPress: () => setStep("unmatch") }]
+      : []),
+    { label: "Report", onPress: () => setStep("report") },
+    { label: "Block", onPress: () => setStep("block") },
+  ];
+
   return (
     <AppModal
       visible={visible}
       onClose={close}
       title={name}
-      primaryAction={{ label: "View profile", onPress: done(onViewProfile) }}
-      secondaryAction={{ label: "Unmatch", onPress: () => setConfirming(true) }}
+      primaryAction={primary}
+      secondaryAction={secondary}
+      extraActions={extra}
     />
   );
 }

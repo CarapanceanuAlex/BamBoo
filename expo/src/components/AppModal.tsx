@@ -13,6 +13,8 @@ type AppModalProps = {
   children?: React.ReactNode;
   primaryAction?: ModalAction;
   secondaryAction?: ModalAction;
+  // More secondary buttons below the secondary action.
+  extraActions?: ModalAction[];
 };
 
 export function AppModal({
@@ -22,6 +24,7 @@ export function AppModal({
   children,
   primaryAction,
   secondaryAction,
+  extraActions,
 }: AppModalProps) {
   const { cssVars } = useAppTheme();
   return (
@@ -49,7 +52,7 @@ export function AppModal({
               {title}
             </Text>
             {children}
-            {primaryAction || secondaryAction ? (
+            {primaryAction || secondaryAction || extraActions ? (
               <View className="mt-5 gap-3">
                 {primaryAction ? (
                   <Button
@@ -64,6 +67,14 @@ export function AppModal({
                     onPress={secondaryAction.onPress}
                   />
                 ) : null}
+                {extraActions?.map((action) => (
+                  <Button
+                    key={action.label}
+                    variant="secondary"
+                    label={action.label}
+                    onPress={action.onPress}
+                  />
+                ))}
               </View>
             ) : null}
           </Card>

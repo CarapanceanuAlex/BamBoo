@@ -1,22 +1,56 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ScrollView, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "../components/Button";
+import { ChatOptionsModal } from "../components/ChatOptionsModal";
 import { EmptyState } from "../components/EmptyState";
 import { PandaCard } from "../components/PandaCard";
 import { getPandaById } from "../data";
+import { useMatches } from "../state/matches";
+import { useSwipeRequest } from "../state/swipeRequest";
+import { useAppTheme } from "../theme";
+import type { SwipeDirection } from "../types";
+
+// Where the profile was opened from; decides the buttons and where a block leads.
+type ProfileSource = "discover" | "chat";
+
+const actionLayout =
+  "min-h-[52px] flex-1 flex-row items-center justify-center gap-2 py-3";
 
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ id?: string }>();
+  const { colors } = useAppTheme();
+  const { blockPanda, reportPanda, blockedPandaIds } = useMatches();
+  const { requestSwipe } = useSwipeRequest();
+  const params = useLocalSearchParams<{ id?: string; from?: string }>();
   // Params can arrive as string[] or be missing; normalise to one string.
   const pandaId = Array.isArray(params.id) ? params.id[0] : params.id;
-  const panda = pandaId ? getPandaById(pandaId) : undefined;
+  const fromParam = Array.isArray(params.from) ? params.from[0] : params.from;
+  const from: ProfileSource | undefined =
+    fromParam === "discover" || fromParam === "chat" ? fromParam : undefined;
+  // A blocked panda counts as gone, even through a stale link or stack entry.
+  const panda =
+    pandaId && !blockedPandaIds.has(pandaId)
+      ? getPandaById(pandaId)
+      : undefined;
+  const [menuOpen, setMenuOpen] = useState(false);
   // Deep links have no history, so fall back to the discover tab.
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/discover");
+
+  // The chat underneath loses its match when blocking, so leave both for Matches.
+  const leaveAfterBlock = () =>
+    from === "chat" ? router.dismissTo("/matches") : goBack();
+
+  const swipe = (direction: SwipeDirection) => {
+    if (!panda) return;
+    requestSwipe(panda.id, direction);
+    goBack();
+  };
 
   return (
     // No bottom nav here, so only the safe area is reserved.
@@ -31,6 +65,20 @@ export default function ProfileScreen() {
         >
           {panda?.name ?? "Profile"}
         </Text>
+        {panda ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="More options"
+            onPress={() => setMenuOpen(true)}
+            className="absolute right-0 h-11 w-11 items-center justify-center active:opacity-80"
+          >
+            <MaterialCommunityIcons
+              name="dots-horizontal"
+              size={28}
+              color={colors.ink}
+            />
+          </Pressable>
+        ) : null}
       </View>
       {panda ? (
         // Scrolls so a long bio is never cut off.
@@ -44,11 +92,52 @@ export default function ProfileScreen() {
           message="This panda's profile is not available."
         />
       )}
+      {panda && from === "discover" ? (
+        <View className="mt-4 flex-row gap-3">
+          <Button
+            variant="secondary"
+            icon="close"
+            label="Pass"
+            onPress={() => swipe("pass")}
+            className={actionLayout}
+          />
+          <Button
+            icon="heart"
+            label="Like"
+            onPress={() => swipe("like")}
+            className={actionLayout}
+          />
+          <Button
+            variant="secondary"
+            icon="star"
+            label="Super-like"
+            onPress={() => swipe("superlike")}
+            className={actionLayout}
+          />
+        </View>
+      ) : null}
       <Button
         label="Back"
         onPress={goBack}
         className="mt-4 min-h-[52px] flex-row items-center justify-center gap-2 py-4"
       />
+      {panda ? (
+        <ChatOptionsModal
+          visible={menuOpen}
+          name={panda.name}
+          onClose={() => setMenuOpen(false)}
+          onReport={(reason) => {
+            setMenuOpen(false);
+            reportPanda(panda.id, reason);
+            leaveAfterBlock();
+          }}
+          onBlock={() => {
+            setMenuOpen(false);
+            blockPanda(panda.id);
+            leaveAfterBlock();
+          }}
+        />
+      ) : null}
     </View>
   );
 }

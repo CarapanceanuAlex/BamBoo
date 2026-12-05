@@ -17,7 +17,13 @@ import { EmojiText } from "./EmojiText";
 const creditClass = "text-[12px] text-muted";
 
 // Swipe cards show plain text so no pressable fights the pan gesture; the gallery's links open Unsplash.
-function PhotoCredit({ photo, links }: { photo: Photo; links: boolean }) {
+export function PhotoCredit({
+  photo,
+  links,
+}: {
+  photo: Photo;
+  links: boolean;
+}) {
   if (!links) {
     return (
       <Text className={creditClass}>Photo by {photo.author} on Unsplash</Text>
