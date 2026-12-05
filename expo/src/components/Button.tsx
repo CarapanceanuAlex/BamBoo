@@ -7,8 +7,8 @@ import { Shine } from "./Shine";
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  // "gold" is for paid-plan actions (Premium's color).
-  variant?: "primary" | "secondary" | "gold";
+  // "gold" is for paid-plan actions (Premium's color); "danger" for destructive ones (delete account).
+  variant?: "primary" | "secondary" | "gold" | "danger";
   icon?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
   // A picture instead of an icon (the Shop's currency art).
   leading?: React.ReactNode;
@@ -32,6 +32,7 @@ const variants = {
     fg: "primary",
   },
   gold: { box: "bg-gold", text: "text-on-gold", fg: "onGold" },
+  danger: { box: "border-2 border-danger", text: "text-danger", fg: "danger" },
 } as const;
 
 export function Button({

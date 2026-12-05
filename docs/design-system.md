@@ -78,7 +78,7 @@ Always `boxShadow: shadowStyle(colors.shadow, { y, blur, opacity })`. Never `ele
 
 Reuse before writing new markup. Props and previews: see the artifact.
 
-- Actions: `Button` (`primary` = main action; `secondary` = alternative; `gold` = paid-plan actions only; `loading`, `disabled`, `icon`; compact via `className` with `min-h-[44px] py-2`), `Chip` (`role` radio/checkbox), `TextField`, `ToggleRow`, `MenuRow`.
+- Actions: `Button` (`primary` = main action; `secondary` = alternative; `gold` = paid-plan actions only; `danger` = destructive actions, outlined in `danger` (Delete account, under Log out); `loading`, `disabled`, `icon`; compact via `className` with `min-h-[44px] py-2`), `Chip` (`role` radio/checkbox), `TextField`, `ToggleRow`, `MenuRow`.
 - Content: `Card`, `PandaAvatar`, `PandaCard` (+ photo credit), `MatchRow`, `PandaRow`, `NotesRow`, `MessageBubble`, `AiTag`, `InterestPicker`, `SwipeCard` / `SwipeDeck`.
 - Feedback: `EmptyState`, `ErrorState`, `LoadingState`, `FieldError`, `AppModal`, `SwipeBurst`.
 - Navigation: `BottomNav`, `ChatHeader`, `SettingsScreen`.

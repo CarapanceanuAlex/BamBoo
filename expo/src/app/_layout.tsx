@@ -63,7 +63,20 @@ const webSessionOptions = {
 const sheetRoutes = new Set(["paywall", "payment-success", "likes"]);
 const sheetOptions = { animation: "slide_from_bottom" } as const;
 // Pushed pages that scroll under the faded top strip and reserve it themselves (`useScrollUnderTop`).
-const scrollUnderRoutes = new Set(["profile-setup", "payment-success"]);
+const scrollUnderRoutes = new Set([
+  "profile-setup",
+  "payment-success",
+  "profile",
+  // SettingsScreen pages.
+  "paywall",
+  "likes",
+  "settings/account",
+  "settings/subscription",
+  "settings/preferences",
+  "settings/notifications",
+  "settings/privacy",
+  "settings/blocked",
+]);
 
 export default function RootLayout() {
   return (

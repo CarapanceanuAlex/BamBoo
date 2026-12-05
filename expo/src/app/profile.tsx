@@ -8,6 +8,7 @@ import { Button } from "../components/Button";
 import { ChatOptionsModal } from "../components/ChatOptionsModal";
 import { EmptyState } from "../components/EmptyState";
 import { PandaCard } from "../components/PandaCard";
+import { useScrollUnderTop } from "../components/PushedScene";
 import { withMyDistance } from "../api";
 import { getPandaById, isImpostor } from "../data";
 import { useMatches } from "../state/matches";
@@ -25,6 +26,7 @@ const actionLayout =
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const scrollTop = useScrollUnderTop();
   const { colors, ui } = useAppTheme();
   const { blockPanda, reportPanda, blockedPandaIds } = useMatches();
   const { requestSwipe } = useSwipeRequest();
@@ -68,55 +70,60 @@ export default function ProfileScreen() {
       className="flex-1 px-[18px]"
       style={{ paddingBottom: insets.bottom + 16 }}
     >
-      <View className="mb-3 mt-3 h-11 flex-row items-center gap-1">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={8}
-          onPress={goBack}
-          className="-ml-2 h-11 w-11 items-center justify-center active:opacity-80"
-        >
-          <MaterialCommunityIcons
-            name="arrow-left"
-            size={ui(26)}
-            color={colors.primary}
-          />
-        </Pressable>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={1}
-          className="flex-1 text-title font-extrabold text-ink"
-        >
-          {panda?.name ?? "Profile"}
-        </Text>
-        {panda ? (
+      {/* Header and card scroll together, so the page runs up under the faded top strip (see TopFade). */}
+      <ScrollView
+        {...scrollTop.scrollProps}
+        className="flex-1"
+        contentContainerClassName="flex-grow"
+        contentContainerStyle={{ paddingTop: scrollTop.pad() }}
+      >
+        <View className="mb-3 mt-3 h-11 flex-row items-center gap-1">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="More options"
+            accessibilityLabel="Back"
             hitSlop={8}
-            onPress={() => setMenuOpen(true)}
-            className="-mr-2 h-11 w-11 items-center justify-center active:opacity-80"
+            onPress={goBack}
+            className="-ml-2 h-11 w-11 items-center justify-center active:opacity-80"
           >
             <MaterialCommunityIcons
-              name="dots-horizontal"
+              name="arrow-left"
               size={ui(26)}
               color={colors.primary}
             />
           </Pressable>
-        ) : null}
-      </View>
-      {panda ? (
-        // Scrolls so a long bio is never cut off.
-        <ScrollView className="flex-1" contentContainerClassName="flex-grow">
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            className="flex-1 text-title font-extrabold text-ink"
+          >
+            {panda?.name ?? "Profile"}
+          </Text>
+          {panda ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="More options"
+              hitSlop={8}
+              onPress={() => setMenuOpen(true)}
+              className="-mr-2 h-11 w-11 items-center justify-center active:opacity-80"
+            >
+              <MaterialCommunityIcons
+                name="dots-horizontal"
+                size={ui(26)}
+                color={colors.primary}
+              />
+            </Pressable>
+          ) : null}
+        </View>
+        {panda ? (
           <PandaCard panda={panda} />
-        </ScrollView>
-      ) : (
-        <EmptyState
-          emoji="confused"
-          title="Profile not found"
-          message="This panda's profile is not available."
-        />
-      )}
+        ) : (
+          <EmptyState
+            emoji="confused"
+            title="Profile not found"
+            message="This panda's profile is not available."
+          />
+        )}
+      </ScrollView>
       {panda && from === "discover" ? (
         <View className="mt-4 flex-row gap-3">
           <Button

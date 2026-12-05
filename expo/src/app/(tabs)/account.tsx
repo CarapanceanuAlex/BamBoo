@@ -365,11 +365,13 @@ export default function AccountScreen() {
         className="min-h-[44px] flex-row items-center justify-center gap-2 py-2"
       />
       {logoutError ? <FieldError>{logoutError}</FieldError> : null}
-      <MenuRow
+      {/* Same size as Log out, outlined in red: easy to find, still clearly separate from everyday actions. */}
+      <Button
+        variant="danger"
         icon="delete-outline"
         label="Delete account"
-        danger
         onPress={() => setDeleteOpen(true)}
+        className="min-h-[44px] flex-row items-center justify-center gap-2 py-2"
       />
       <Text className="text-center text-caption text-muted">
         BamBoo {Constants.expoConfig?.version ?? ""}
