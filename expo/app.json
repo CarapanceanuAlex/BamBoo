@@ -33,6 +33,12 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "BamBoo uses your location to show pandas near you."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#f8faf1",

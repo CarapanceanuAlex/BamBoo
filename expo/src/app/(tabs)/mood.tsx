@@ -6,6 +6,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { decorativeA11y } from "../../components/Decor";
 import { EmptyState } from "../../components/EmptyState";
 import { PandaRow } from "../../components/PandaRow";
+import { withMyDistance } from "../../api";
 import { getPandaById, moods } from "../../data";
 import type { Panda } from "../../types";
 import { useAppTheme } from "../../theme";
@@ -22,7 +23,8 @@ export default function MoodScreen() {
   const mood = moods.find((m) => m.id === moodId) ?? moods[0];
   const pandas = mood.pandaIds
     .map(getPandaById)
-    .filter((p): p is Panda => p !== undefined && !blockedPandaIds.has(p.id));
+    .filter((p): p is Panda => p !== undefined && !blockedPandaIds.has(p.id))
+    .map(withMyDistance);
 
   return (
     <ScrollView

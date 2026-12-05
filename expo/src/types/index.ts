@@ -22,19 +22,24 @@ export type UserPhoto = PhotoBase & { source: "user" };
 
 export type Photo = UnsplashPhoto | UserPhoto;
 
+export type Coords = { lat: number; lng: number };
+
 export type Panda = {
   id: string;
   // "ai" pandas are answered by the chat model; "user" profiles belong to real people.
   kind: "ai" | "user";
   name: string;
-  // Which animal; drives photo search, card tag and the AI prompt.
+  // Never shown to users: red pandas are impostors posing as giant pandas, and reports can catch them.
   species: "giant" | "red";
   age: number;
   bio: string;
   // May be empty; screens then fall back to the ink initial.
   photos: Photo[];
+  // Ids from src/interests.ts.
   interests: string[];
   location: string;
+  coords?: Coords;
+  // Server-computed from the logged-in user's coords; the mock value is the fallback.
   distanceKm: number;
   // Short trait line shown on profile cards, e.g. "Bamboo sommelier".
   trait?: string;

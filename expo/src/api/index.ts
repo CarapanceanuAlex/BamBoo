@@ -1,6 +1,7 @@
 // Mock stand-in for the colleague's Neon backend: same async shape as the future REST calls, so only this folder changes then.
 import { getMessagesForMatch, initialMatches, pandas } from "../data";
 import type {
+  Coords,
   LikeOptions,
   Match,
   Message,
@@ -34,7 +35,7 @@ type ApiUser = { id: string; email: string };
 
 // Per-user data, so a second account never inherits the first one's matches.
 type UserData = {
-  profile: UserProfile | null;
+  profile: User["profile"];
   matches: Match[];
   threads: Record<string, Message[]>;
 };
@@ -68,6 +69,39 @@ async function begin() {
   return context;
 }
 
+// Great-circle distance in whole km; the backend computes this from both profiles' lat/lng.
+function haversineKm(a: Coords, b: Coords): number {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
+    Math.cos(rad(a.lat)) *
+      Math.cos(rad(b.lat)) *
+      Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return Math.round(12742 * Math.asin(Math.sqrt(h)));
+}
+
+// Mock only: places a panda 1 to 50 km from the user, at a bearing and distance seeded by its id so it never jumps.
+// The real backend uses true positions and haversines those.
+function scatterAround(mine: Coords, pandaId: string): Coords {
+  let hash = 0;
+  for (const char of pandaId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  const km = 1 + (hash % 50);
+  const bearing = (((hash >>> 6) % 360) * Math.PI) / 180;
+  const lat = mine.lat + (km * Math.cos(bearing)) / 111;
+  const lng =
+    mine.lng +
+    (km * Math.sin(bearing)) / (111 * Math.cos((mine.lat * Math.PI) / 180));
+  return { lat, lng };
+}
+
+// Sets coords and distanceKm relative to the logged-in user; without user coords the mock values stay.
+export function withMyDistance(panda: Panda): Panda {
+  const mine = apiUser ? db[apiUser.id]?.profile?.coords : undefined;
+  if (!mine) return panda;
+  const coords = scatterAround(mine, panda.id);
+  return { ...panda, coords, distanceKm: haversineKm(mine, coords) };
+}
+
 // The logged-in user; the profile stays null until setup is done.
 export async function getMe(): Promise<User> {
   const { user, data } = await begin();
@@ -76,13 +110,14 @@ export async function getMe(): Promise<User> {
 
 export async function updateMyProfile(profile: UserProfile): Promise<User> {
   const { user, data } = await begin();
-  data.profile = profile;
-  return { id: user.id, email: user.email, profile };
+  // Users are always giant pandas; only the server decides species.
+  data.profile = { ...profile, species: "giant" };
+  return { id: user.id, email: user.email, profile: data.profile };
 }
 
 export async function listDiscoverProfiles(): Promise<Panda[]> {
   await begin();
-  return pandas;
+  return pandas.map(withMyDistance);
 }
 
 // Returns the match, or null when the profile does not exist.

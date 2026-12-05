@@ -14,7 +14,7 @@ const buttonShadow = { y: 4, blur: 10, opacity: 0.15 };
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { logIn } = useSession();
   const { destination } = useEntry();
   const [error, setError] = useState("");
@@ -48,7 +48,12 @@ export default function HomeScreen() {
           <View className="h-[258px] w-full items-center justify-center rounded-[7px] bg-card p-6">
             <Image
               accessibilityLabel="BamBoo logo"
-              source={require("../../../assets/bamboo-logo.png")}
+              // The ink logo vanishes on the dark card, so dark mode uses the light one.
+              source={
+                isDark
+                  ? require("../../../assets/bamboo-light-logo.png")
+                  : require("../../../assets/bamboo-logo.png")
+              }
               style={{ width: "100%", height: "100%" }}
               resizeMode="contain"
             />

@@ -7,6 +7,8 @@ import { BlockModal, ReportModal } from "./ReportBlockModals";
 type ChatOptionsModalProps = {
   visible: boolean;
   name: string;
+  // Red pandas are impostors; reporting one as such shows a confirmation.
+  impostor?: boolean;
   onClose: () => void;
   // Left out where the action makes no sense, e.g. no Unmatch on a profile.
   onViewProfile?: () => void;
@@ -18,6 +20,7 @@ type ChatOptionsModalProps = {
 export function ChatOptionsModal({
   visible,
   name,
+  impostor,
   onClose,
   onViewProfile,
   onUnmatch,
@@ -38,6 +41,7 @@ export function ChatOptionsModal({
       <ReportModal
         visible={visible}
         name={name}
+        impostor={impostor}
         onClose={close}
         onSubmit={(reason) => done(() => onReport(reason))()}
       />

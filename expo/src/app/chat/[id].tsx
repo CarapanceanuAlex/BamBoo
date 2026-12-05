@@ -18,7 +18,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { LoadingState } from "../../components/LoadingState";
 import { MessageBubble } from "../../components/MessageBubble";
 import { PandaAvatar } from "../../components/PandaAvatar";
-import { getPandaById } from "../../data";
+import { getPandaById, isImpostor } from "../../data";
 import { useMatches } from "../../state/matches";
 
 export default function ChatScreen() {
@@ -203,6 +203,7 @@ export default function ChatScreen() {
             <ChatOptionsModal
               visible={menuOpen}
               name={name}
+              impostor={panda ? isImpostor(panda) : false}
               onClose={() => setMenuOpen(false)}
               onViewProfile={() => {
                 setMenuOpen(false);

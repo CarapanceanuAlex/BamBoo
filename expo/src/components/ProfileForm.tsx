@@ -1,12 +1,13 @@
 import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
+import * as Location from "expo-location";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { userMessage } from "../api";
-import { allInterests } from "../filters";
-import type { Panda, Photo, UserProfile } from "../types";
+import { MAX_INTERESTS, MIN_INTERESTS } from "../interests";
+import type { Coords, Photo, UserProfile } from "../types";
 import { Button } from "./Button";
-import { Chip } from "./Chip";
+import { InterestPicker } from "./InterestPicker";
 import { PandaAvatar } from "./PandaAvatar";
 import { FieldError } from "./FieldError";
 import { TextField } from "./TextField";
@@ -24,10 +25,34 @@ type ProfileFormProps = {
   onSubmit: (profile: UserProfile) => Promise<void>;
 };
 
-const speciesOptions: { value: Panda["species"]; label: string }[] = [
-  { value: "giant", label: "Giant panda" },
-  { value: "red", label: "Red panda" },
-];
+type Fix = { coords?: Coords; placeName?: string; note?: string };
+
+// Device position plus "City, Country"; never throws, failures come back as a note.
+async function findMe(): Promise<Fix> {
+  try {
+    const permission = await Location.requestForegroundPermissionsAsync();
+    if (!permission.granted) {
+      return { note: "Location is off. Type your city instead." };
+    }
+    const { coords: here } = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    });
+    const coords = { lat: here.latitude, lng: here.longitude };
+    let place: Location.LocationGeocodedAddress | undefined;
+    try {
+      [place] = await Location.reverseGeocodeAsync(here);
+    } catch {
+      // Web has no reverse geocoding; the user types the city instead.
+    }
+    const city = place?.city ?? place?.subregion ?? place?.region;
+    const placeName = [city, place?.country].filter(Boolean).join(", ");
+    return placeName
+      ? { coords, placeName }
+      : { coords, note: "Found you, but not your city. Type it in." };
+  } catch {
+    return { note: "Could not find you. Type your city instead." };
+  }
+}
 
 // Shared by profile setup and Edit profile.
 export function ProfileForm({
@@ -36,17 +61,24 @@ export function ProfileForm({
   onSubmit,
 }: ProfileFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
-  const [species, setSpecies] = useState<Panda["species"]>(
-    initial?.species ?? "giant",
-  );
   const [age, setAge] = useState(initial ? String(initial.age) : "");
   const [bio, setBio] = useState(initial?.bio ?? "");
   const [interests, setInterests] = useState(initial?.interests ?? []);
   const [location, setLocation] = useState(initial?.location ?? "");
+  const [coords, setCoords] = useState<Coords | undefined>(initial?.coords);
+  // Setup starts locating on open, so the first render already shows it.
+  const [locating, setLocating] = useState(!initial);
+  const [locationNote, setLocationNote] = useState("");
   const [photo, setPhoto] = useState<Photo | undefined>(initial?.photos[0]);
   const [photoError, setPhotoError] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+
+  const mounted = useRef(false);
+  const busy = useRef(false);
+  const autoStarted = useRef(false);
+  // Set once the user types a city, so the setup prefill cannot overwrite it.
+  const typed = useRef(false);
 
   const pickPhoto = async () => {
     setPhotoError("");
@@ -72,7 +104,33 @@ export function ProfileForm({
     });
   };
 
+  // auto: setup prefill, which yields to anything the user already typed.
+  const locate = useCallback(async (auto: boolean) => {
+    if (busy.current) return;
+    busy.current = true;
+    const fix = await findMe();
+    busy.current = false;
+    if (!mounted.current) return;
+    setLocating(false);
+    setLocationNote(fix.note ?? "");
+    if (auto && typed.current) return;
+    if (fix.coords) setCoords(fix.coords);
+    if (fix.placeName) setLocation(fix.placeName);
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    if (!initial && !autoStarted.current) {
+      autoStarted.current = true;
+      void locate(true);
+    }
+    return () => {
+      mounted.current = false;
+    };
+  }, [initial, locate]);
+
   const submit = async () => {
+    if (locating) return;
     const ageNumber = Number(age);
     const next: Errors = {
       name: name.trim() ? undefined : "Enter a name.",
@@ -81,7 +139,10 @@ export function ProfileForm({
           ? undefined
           : "Enter an age from 18 to 99.",
       bio: bio.trim() ? undefined : "Write a short bio.",
-      interests: interests.length > 0 ? undefined : "Pick at least one.",
+      interests:
+        interests.length >= MIN_INTERESTS
+          ? undefined
+          : `Pick at least ${MIN_INTERESTS} interests.`,
       location: location.trim() ? undefined : "Enter a location.",
     };
     setErrors(next);
@@ -90,11 +151,11 @@ export function ProfileForm({
     try {
       await onSubmit({
         name: name.trim(),
-        species,
         age: ageNumber,
         bio: bio.trim(),
         interests,
         location: location.trim(),
+        coords,
         photos: photo ? [photo] : [],
       });
     } catch (error) {
@@ -129,20 +190,6 @@ export function ProfileForm({
         maxLength={30}
         error={errors.name}
       />
-      <View className="gap-2">
-        <Text className="text-[14px] font-bold text-ink">Species</Text>
-        <View accessibilityRole="radiogroup" className="flex-row gap-2">
-          {speciesOptions.map((option) => (
-            <Chip
-              key={option.value}
-              role="radio"
-              label={option.label}
-              selected={species === option.value}
-              onPress={() => setSpecies(option.value)}
-            />
-          ))}
-        </View>
-      </View>
       <TextField
         label="Age"
         value={age}
@@ -161,34 +208,47 @@ export function ProfileForm({
       />
       <View className="gap-2">
         <Text className="text-[14px] font-bold text-ink">Interests</Text>
-        <View className="flex-row flex-wrap gap-2">
-          {allInterests.map((interest) => (
-            <Chip
-              key={interest}
-              role="checkbox"
-              label={interest}
-              selected={interests.includes(interest)}
-              onPress={() =>
-                setInterests((prev) =>
-                  prev.includes(interest)
-                    ? prev.filter((i) => i !== interest)
-                    : [...prev, interest],
-                )
-              }
-            />
-          ))}
-        </View>
+        <InterestPicker
+          selected={interests}
+          onChange={setInterests}
+          max={MAX_INTERESTS}
+        />
         {errors.interests ? <FieldError>{errors.interests}</FieldError> : null}
       </View>
       <TextField
         label="Location"
         value={location}
-        onChangeText={setLocation}
+        onChangeText={(text) => {
+          typed.current = true;
+          setLocation(text);
+          // Coords would no longer match the typed city; distances fall back until the next locate.
+          setCoords(undefined);
+        }}
         maxLength={40}
         error={errors.location}
       />
+      <Button
+        variant="secondary"
+        icon="crosshairs-gps"
+        label={locating ? "Locating…" : "Use my location"}
+        loading={locating}
+        onPress={() => {
+          if (busy.current) return;
+          setLocating(true);
+          setLocationNote("");
+          void locate(false);
+        }}
+      />
+      {locationNote ? (
+        <Text className="-mt-2 text-[13px] text-muted">{locationNote}</Text>
+      ) : null}
       {errors.form ? <FieldError>{errors.form}</FieldError> : null}
-      <Button label={submitLabel} loading={submitting} onPress={submit} />
+      <Button
+        label={submitLabel}
+        loading={submitting}
+        disabled={locating}
+        onPress={submit}
+      />
     </View>
   );
 }

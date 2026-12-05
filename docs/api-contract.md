@@ -19,13 +19,14 @@ type Panda = {
   id: string;
   kind: "ai" | "user";        // "ai" = bot panda, replies come from /api/chat
   name: string;
-  species: "giant" | "red";
+  species: "giant" | "red";   // never shown in the app; "red" = impostor (see below)
   age: number;
   bio: string;
   photos: Photo[];            // may be empty
-  interests: string[];
-  location: string;
-  distanceKm: number;         // from the logged-in user
+  interests: string[];        // ids from expo/src/interests.ts (3 to 5 per profile)
+  location: string;           // "City, Country"
+  coords?: { lat: number; lng: number };
+  distanceKm: number;         // computed by the server (haversine) from the logged-in user's coords; if the user has none, any fallback value
   trait?: string;             // short line, e.g. "Bamboo sommelier"
   status?: { text: string; updatedAt: string };  // Notes-style, max 60 chars
   personality?: string;       // AI pandas only; never needed by the app for real users
@@ -35,6 +36,9 @@ type Photo =
   | { id; url; thumbUrl; alt; source?: "unsplash"; author; authorUrl; unsplashUrl }  // credit must be shown
   | { id; url; thumbUrl; alt; source: "user" };                                     // uploaded by the user
 ```
+
+- **Species / impostors:** BamBoo is giant pandas only. Every real user is stored with `species: "giant"` (the server sets it; the client never sends it). `"red"` profiles are impostors seeded to showcase reporting: they claim to be giant pandas in their bio and chat, and the app never shows the species. Reporting one with the reason `"Impostor (not a giant panda)"` shows "Impostor caught!" in the app (the app knows from `species`).
+- **Interests:** the app's list lives in `expo/src/interests.ts` (`id`, `label`, `icon`, `category`); the API stores and returns only ids. Validate 3 to 5 known ids per profile. The app highlights interests shared with the user, so no server logic is needed.
 
 ## Auth (Auth0)
 
@@ -46,8 +50,8 @@ Sign-up, log-in, log-out, password reset and email checks all happen on Auth0; t
 - `401` when the token is missing, invalid or expired; the app then sends the user back through login.
 
 ```ts
-type User = { id: string; email: string; profile: UserProfile | null };  // id = Auth0 sub; profile null until setup is done
-type UserProfile = { name; species; age; bio; photos: Photo[]; interests: string[]; location };
+type User = { id: string; email: string; profile: (UserProfile & { species: "giant" }) | null };  // id = Auth0 sub; profile null until setup is done
+type UserProfile = { name; age; bio; photos: Photo[]; interests: string[]; location; coords?: { lat: number; lng: number } };  // no species: the server sets "giant"
 ```
 
 ## Me
@@ -58,6 +62,7 @@ type UserProfile = { name; species; age; bio; photos: Photo[]; interests: string
 | PUT | `/me/profile` | `UserProfile` | `User` |
 | POST | `/me/photos` | `multipart/form-data`, field `photo` (jpeg/png/webp) | `Photo` with `source: "user"` |
 
+- `coords` come from the device (expo-location) during profile setup; on web, or when permission is denied, the user types the city and `coords` may be missing. The server computes every `distanceKm` from the user's `coords`. **Mock only:** `expo/src/api/index.ts` scatters the mock pandas 1 to 50 km around the user (seeded by panda id) so distances look right anywhere; the real backend uses true positions. If the user edits the city text, the app drops `coords`, so send none and fall back.
 - **Not wired yet:** the app currently puts the picked image's local `uri` straight into `photos`. With the backend it will first upload to `POST /me/photos`, then send the returned `Photo` in `PUT /me/profile`. Store files in object storage (e.g. R2/S3/Vercel Blob), not in Postgres.
 
 ## Discover
@@ -71,7 +76,7 @@ type UserProfile = { name; species; age; bio; photos: Photo[]; interests: string
 - `/discover` returns AI pandas and other users with a finished profile. Leave out: yourself, anyone you liked, passed, matched, unmatched, blocked, or who blocked you.
 - Like on an **AI panda** → match right away. Like on a **user** → store the like; return a `Match` only when they already liked you (mutual), else `{ match: null }`.
 - **Not wired yet:** pass is local in the app today; it will call `/pass` so passes survive reloads.
-- Filters (species, age, distance, interests) run in the app for now; query params can come later.
+- Filters (age, distance, interests) run in the app for now; query params can come later.
 
 ## Matches
 
@@ -139,7 +144,7 @@ Polling for now; no websocket needed for the first version.
 | POST | `/blocks` | `{ pandaId }` | `204`. Deletes any match and chat with them; hides both sides from each other everywhere |
 | POST | `/reports` | `{ pandaId, reason }` | `204`. Saves the report, then blocks |
 
-- `reason` is one of: `"Fake profile"`, `"Inappropriate photos"`, `"Harassment"`, `"Spam"`, `"Other"`.
+- `reason` is one of: `"Impostor (not a giant panda)"`, `"Fake profile"`, `"Inappropriate photos"`, `"Harassment"`, `"Spam"`, `"Other"`.
 - **Not wired yet:** block and report are local in the app today.
 
 ## Tables (suggestion)
@@ -156,7 +161,7 @@ Polling for now; no websocket needed for the first version.
 | `reports` | `id`, `reporter_id`, `reported_id`, `reason`, `created_at` |
 
 - AI pandas are rows in `profiles` with `kind = 'ai'` and no `users` row; seed them from `expo/src/data/`.
-- `distanceKm` is computed from `lat`/`lng` of both profiles; the app only sends a `location` name today, so geocode it or add a location picker later.
+- `distanceKm` is computed from `lat`/`lng` of both profiles; the app sends `coords` with the profile (mock pandas have them too). Without user coords, fall back to a default.
 
 ## Not covered yet
 

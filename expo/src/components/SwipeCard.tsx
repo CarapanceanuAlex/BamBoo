@@ -11,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { interestLabels } from "../interests";
 import type { Panda, SwipeDirection } from "../types";
 import { decorativeA11y } from "./Decor";
 import { PandaCard } from "./PandaCard";
@@ -132,7 +133,7 @@ export function SwipeCard({
     ),
   }));
 
-  const label = `${panda.name}, ${panda.age}, ${panda.distanceKm} km away in ${panda.location}. ${panda.trait ?? ""} ${panda.bio} Interests: ${panda.interests.join(", ")}.`;
+  const label = `${panda.name}, ${panda.age}, ${panda.distanceKm} km away in ${panda.location}. ${panda.trait ?? ""} ${panda.bio} Interests: ${interestLabels(panda.interests).join(", ")}.`;
 
   return (
     <GestureDetector gesture={gesture}>

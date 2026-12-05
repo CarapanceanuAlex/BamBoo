@@ -8,7 +8,8 @@ import { Button } from "../components/Button";
 import { ChatOptionsModal } from "../components/ChatOptionsModal";
 import { EmptyState } from "../components/EmptyState";
 import { PandaCard } from "../components/PandaCard";
-import { getPandaById } from "../data";
+import { withMyDistance } from "../api";
+import { getPandaById, isImpostor } from "../data";
 import { useMatches } from "../state/matches";
 import { useSwipeRequest } from "../state/swipeRequest";
 import { useAppTheme } from "../theme";
@@ -33,10 +34,11 @@ export default function ProfileScreen() {
   const from: ProfileSource | undefined =
     fromParam === "discover" || fromParam === "chat" ? fromParam : undefined;
   // A blocked panda counts as gone, even through a stale link or stack entry.
-  const panda =
+  const found =
     pandaId && !blockedPandaIds.has(pandaId)
       ? getPandaById(pandaId)
       : undefined;
+  const panda = found && withMyDistance(found);
   const [menuOpen, setMenuOpen] = useState(false);
   // Deep links have no history, so fall back to the discover tab.
   const goBack = () =>
@@ -125,6 +127,7 @@ export default function ProfileScreen() {
         <ChatOptionsModal
           visible={menuOpen}
           name={panda.name}
+          impostor={isImpostor(panda)}
           onClose={() => setMenuOpen(false)}
           onReport={(reason) => {
             setMenuOpen(false);

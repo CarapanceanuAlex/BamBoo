@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState } from "react";
 import {
   Image,
@@ -8,6 +9,9 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 
+import { getInterests, sharedFirst } from "../interests";
+import { useSession } from "../state/session";
+import { useAppTheme } from "../theme";
 import type { Panda, Photo } from "../types";
 import { timeAgo } from "../time";
 import { AiTag } from "./AiTag";
@@ -146,6 +150,8 @@ export function PandaCard({
   panda: Panda;
   bioLines?: number;
 }) {
+  const { colors } = useAppTheme();
+  const mine = useSession().user?.profile?.interests ?? [];
   // Only the profile page (no bio cap) shows the note; swipe cards stay compact.
   const status = bioLines === undefined ? panda.status : undefined;
   return (
@@ -175,16 +181,9 @@ export function PandaCard({
             {panda.trait}
           </Text>
         ) : null}
-        {panda.species === "red" || panda.kind === "ai" ? (
+        {panda.kind === "ai" ? (
           <View className="flex-row gap-2">
-            {panda.species === "red" ? (
-              <View className="self-start rounded-full bg-ink px-2 py-[2px]">
-                <Text className="text-[12px] font-bold text-card">
-                  Red panda
-                </Text>
-              </View>
-            ) : null}
-            {panda.kind === "ai" ? <AiTag /> : null}
+            <AiTag />
           </View>
         ) : null}
         <Text
@@ -195,14 +194,28 @@ export function PandaCard({
         </Text>
       </View>
       <View className="flex-row flex-wrap gap-2">
-        {panda.interests.map((interest) => (
-          <View
-            key={interest}
-            className="rounded-full border border-primary px-3 py-1"
-          >
-            <Text className="text-[13px] text-primary">{interest}</Text>
-          </View>
-        ))}
+        {getInterests(sharedFirst(panda.interests, mine)).map((interest) => {
+          // Shared interests are filled, the rest outlined.
+          const shared = mine.includes(interest.id);
+          return (
+            <View
+              key={interest.id}
+              className={`flex-row items-center gap-1 rounded-full border border-primary px-3 py-1 ${shared ? "bg-primary" : ""}`}
+            >
+              <MaterialCommunityIcons
+                name={interest.icon}
+                size={14}
+                color={shared ? colors.onPrimary : colors.primary}
+                {...decorativeA11y}
+              />
+              <Text
+                className={`text-[13px] ${shared ? "font-bold text-on-primary" : "text-primary"}`}
+              >
+                {interest.label}
+              </Text>
+            </View>
+          );
+        })}
       </View>
     </Card>
   );

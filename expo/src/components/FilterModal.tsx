@@ -4,7 +4,6 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import {
   ageBounds,
-  allInterests,
   defaultFilters,
   distanceStepKm,
   maxDistanceBoundKm,
@@ -12,7 +11,7 @@ import {
 } from "../filters";
 import { useAppTheme } from "../theme";
 import { AppModal } from "./AppModal";
-import { Chip } from "./Chip";
+import { InterestPicker } from "./InterestPicker";
 
 type FilterModalProps = {
   visible: boolean;
@@ -20,12 +19,6 @@ type FilterModalProps = {
   onClose: () => void;
   onApply: (filters: DiscoverFilters) => void;
 };
-
-const speciesOptions = [
-  { value: "both", label: "Both" },
-  { value: "giant", label: "Giant" },
-  { value: "red", label: "Red" },
-] as const;
 
 function Stepper({
   label,
@@ -110,20 +103,6 @@ export function FilterModal({
     >
       <ScrollView style={{ maxHeight: 380 }}>
         <View className="gap-5">
-          <View>
-            <Text className={sectionTitle}>Species</Text>
-            <View accessibilityRole="radiogroup" className="flex-row gap-2">
-              {speciesOptions.map((o) => (
-                <Chip
-                  key={o.value}
-                  role="radio"
-                  label={o.label}
-                  selected={draft.species === o.value}
-                  onPress={() => update({ species: o.value })}
-                />
-              ))}
-            </View>
-          </View>
           <View className="gap-2">
             <Text className={sectionTitle}>Age</Text>
             <Stepper
@@ -178,23 +157,10 @@ export function FilterModal({
           </View>
           <View>
             <Text className={sectionTitle}>Interests</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {allInterests.map((interest) => (
-                <Chip
-                  key={interest}
-                  role="checkbox"
-                  label={interest}
-                  selected={draft.interests.includes(interest)}
-                  onPress={() =>
-                    update({
-                      interests: draft.interests.includes(interest)
-                        ? draft.interests.filter((i) => i !== interest)
-                        : [...draft.interests, interest],
-                    })
-                  }
-                />
-              ))}
-            </View>
+            <InterestPicker
+              selected={draft.interests}
+              onChange={(next) => update({ interests: next })}
+            />
           </View>
         </View>
       </ScrollView>

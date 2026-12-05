@@ -14,8 +14,9 @@ export const pandas = [
     age: 24,
     bio: "Sunrise bamboo walks and strong jasmine tea.",
     photos: photos.p1 ?? [],
-    interests: ["tea", "hiking", "calligraphy"],
-    location: "Chengdu",
+    interests: ["tea", "hiking", "calligraphy", "books"],
+    location: "Chengdu, China",
+    coords: { lat: 30.66, lng: 104.06 },
     distanceKm: 3,
     trait: "Tea sommelier",
     status: {
@@ -33,8 +34,9 @@ export const pandas = [
     age: 27,
     bio: "Professional napper, amateur chef. Dumplings are a love language.",
     photos: photos.p2 ?? [],
-    interests: ["cooking", "naps", "board games"],
-    location: "Chengdu",
+    interests: ["cooking", "dumplings", "naps", "board-games"],
+    location: "Chengdu, China",
+    coords: { lat: 30.68, lng: 104.09 },
     distanceKm: 7,
     trait: "Dumpling enthusiast",
     status: {
@@ -50,10 +52,11 @@ export const pandas = [
     name: "Momo",
     species: "red",
     age: 22,
-    bio: "Zero chill, infinite snacks. I will talk your ear off about everything.",
+    bio: "Zero chill, infinite bamboo. I will talk your ear off about everything.",
     photos: photos.p9 ?? [],
-    interests: ["gossip", "fruit", "dancing"],
-    location: "Wolong",
+    interests: ["gossip", "fruit", "dancing", "karaoke"],
+    location: "Wolong, China",
+    coords: { lat: 31.03, lng: 103.19 },
     distanceKm: 18,
     trait: "Chatterbox",
     status: {
@@ -72,7 +75,8 @@ export const pandas = [
     bio: "I sketch bamboo in ink and talk to it a little.",
     photos: photos.p3 ?? [],
     interests: ["sumi-e", "poetry", "gardening"],
-    location: "Ya'an",
+    location: "Ya'an, China",
+    coords: { lat: 29.98, lng: 103.01 },
     distanceKm: 12,
     trait: "Ink artist",
     status: { text: "ink on my paws again", updatedAt: "2026-12-04T04:00:00Z" },
@@ -87,8 +91,9 @@ export const pandas = [
     age: 29,
     bio: "Climbing trees is cardio. Looking for a partner for the canopy.",
     photos: photos.p4 ?? [],
-    interests: ["climbing", "running", "photography"],
-    location: "Ya'an",
+    interests: ["climbing", "running", "photography", "camping"],
+    location: "Ya'an, China",
+    coords: { lat: 30.0, lng: 103.04 },
     distanceKm: 15,
     trait: "Canopy climber",
     status: {
@@ -104,14 +109,15 @@ export const pandas = [
     name: "Kiko",
     species: "red",
     age: 26,
-    bio: "Curled up in a tree with my tail as a blanket. Wake me for dinner.",
+    bio: "Curled up in a tree with a bamboo snack. Wake me for dinner.",
     photos: photos.p10 ?? [],
-    interests: ["napping", "tea", "knitting"],
-    location: "Kunming",
+    interests: ["naps", "tea", "knitting"],
+    location: "Kunming, China",
+    coords: { lat: 25.04, lng: 102.71 },
     distanceKm: 35,
-    trait: "Tail-wrapper",
+    trait: "Cozy napper",
     personality:
-      "Sleepy and cozy, yawns a lot and talks slowly. Keeps drifting toward naps, warm blankets and fluffy tails.",
+      "Sleepy and cozy, yawns a lot and talks slowly. Keeps drifting toward naps, warm blankets and bamboo snacks.",
   },
   {
     id: "p5",
@@ -121,8 +127,9 @@ export const pandas = [
     age: 23,
     bio: "Night owl. Lantern festivals and quiet rooftops.",
     photos: photos.p5 ?? [],
-    interests: ["lanterns", "music", "stargazing"],
-    location: "Chengdu",
+    interests: ["festivals", "music", "stargazing"],
+    location: "Chengdu, China",
+    coords: { lat: 30.7, lng: 104.12 },
     distanceKm: 5,
     trait: "Lantern keeper",
     status: {
@@ -141,7 +148,8 @@ export const pandas = [
     bio: "Bookshop cat person, but pandas will do.",
     photos: photos.p6 ?? [],
     interests: ["books", "cats", "coffee"],
-    location: "Mianyang",
+    location: "Mianyang, China",
+    coords: { lat: 31.47, lng: 104.68 },
     distanceKm: 40,
     trait: "Bookworm",
     status: {
@@ -157,10 +165,11 @@ export const pandas = [
     name: "Rui",
     species: "red",
     age: 28,
-    bio: "Moved your keys? Wasn't me. Probably. Catch me in the treetops.",
+    bio: "Moved your keys? Wasn't me. Probably. Catch me in the treetops, bamboo in paw.",
     photos: photos.p11 ?? [],
     interests: ["pranks", "climbing", "puzzles"],
     location: "Ilam, Nepal",
+    coords: { lat: 26.91, lng: 87.93 },
     distanceKm: 60,
     trait: "Treetop trickster",
     personality:
@@ -175,7 +184,8 @@ export const pandas = [
     bio: "Slow mornings, slower evenings. Fluent in snacks.",
     photos: photos.p7 ?? [],
     interests: ["snacks", "yoga", "travel"],
-    location: "Chengdu",
+    location: "Chengdu, China",
+    coords: { lat: 30.72, lng: 104.15 },
     distanceKm: 9,
     trait: "Calm presence",
     status: {
@@ -193,8 +203,9 @@ export const pandas = [
     age: 28,
     bio: "Moon watcher and amateur drummer.",
     photos: photos.p8 ?? [],
-    interests: ["drums", "astronomy", "baking"],
-    location: "Leshan",
+    interests: ["drums", "stargazing", "baking"],
+    location: "Leshan, China",
+    coords: { lat: 29.55, lng: 103.77 },
     distanceKm: 55,
     trait: "Moon watcher",
     status: {
@@ -204,7 +215,7 @@ export const pandas = [
     personality:
       "Playful and rhythmic, full of moon and drumbeat metaphors. Teases lightly and loves a good tempo.",
   },
-  // Mock real users: no photos, no personality, never answered by the chat model.
+  // Mock real users: no personality, never answered by the chat model.
   {
     id: "u1",
     kind: "user",
@@ -214,7 +225,8 @@ export const pandas = [
     bio: "Weekend potter, weekday spreadsheet wrangler.",
     photos: [],
     interests: ["pottery", "tea", "hiking"],
-    location: "Chengdu",
+    location: "Chengdu, China",
+    coords: { lat: 30.74, lng: 104.18 },
     distanceKm: 4,
   },
   {
@@ -223,10 +235,11 @@ export const pandas = [
     name: "Jun",
     species: "red",
     age: 29,
-    bio: "Climbing gym regular. Will share my snacks.",
-    photos: [],
-    interests: ["climbing", "fruit", "board games"],
-    location: "Wolong",
+    bio: "Climbing gym regular. Will share my bamboo snacks.",
+    photos: photos.u2 ?? [],
+    interests: ["climbing", "fruit", "board-games"],
+    location: "Wolong, China",
+    coords: { lat: 31.05, lng: 103.22 },
     distanceKm: 21,
   },
   {
@@ -238,7 +251,8 @@ export const pandas = [
     bio: "Learning the erhu. Neighbours are patient.",
     photos: [],
     interests: ["music", "calligraphy", "naps"],
-    location: "Leshan",
+    location: "Leshan, China",
+    coords: { lat: 29.57, lng: 103.8 },
     distanceKm: 48,
   },
   {
@@ -247,10 +261,11 @@ export const pandas = [
     name: "Rui",
     species: "red",
     age: 26,
-    bio: "Photographer chasing misty mornings.",
-    photos: [],
+    bio: "Photographer chasing misty mornings. Bamboo groves are my favourite subject.",
+    photos: photos.u4 ?? [],
     interests: ["photography", "stargazing", "cooking"],
-    location: "Ya'an",
+    location: "Ya'an, China",
+    coords: { lat: 30.02, lng: 103.07 },
     distanceKm: 33,
   },
 ] satisfies Panda[];
@@ -394,6 +409,10 @@ export const moods = [
     pandaIds: ["p3", "p5", "p9", "p6"],
   },
 ] satisfies Mood[];
+
+// Red pandas are impostors posing as giant pandas; the report flow checks this.
+export const isImpostor = (panda: Pick<Panda, "species">) =>
+  panda.species === "red";
 
 export function getPandaById(id: string): Panda | undefined {
   return pandas.find((p) => p.id === id);

@@ -4,7 +4,10 @@ import { Text, View } from "react-native";
 import { AppModal } from "./AppModal";
 import { Chip } from "./Chip";
 
+export const impostorReason = "Impostor (not a giant panda)";
+
 export const reportReasons = [
+  impostorReason,
   "Fake profile",
   "Inappropriate photos",
   "Harassment",
@@ -17,15 +20,37 @@ type ModalProps = { visible: boolean; name: string; onClose: () => void };
 export function ReportModal({
   visible,
   name,
+  impostor,
   onClose,
   onSubmit,
-}: ModalProps & { onSubmit: (reason: string) => void }) {
+}: ModalProps & {
+  // The reported panda really is a red panda.
+  impostor?: boolean;
+  onSubmit: (reason: string) => void;
+}) {
   const [reason, setReason] = useState<string | null>(null);
+  const [caught, setCaught] = useState(false);
   // Every exit clears the choice so the next report starts empty.
   const close = () => {
     setReason(null);
+    setCaught(false);
     onClose();
   };
+  if (caught && reason) {
+    // Submitting only on Done keeps this modal up: the report blocks, which leaves the screen.
+    return (
+      <AppModal
+        visible={visible}
+        onClose={() => onSubmit(reason)}
+        title="Impostor caught!"
+        primaryAction={{ label: "Done", onPress: () => onSubmit(reason) }}
+      >
+        <Text className="text-[15px] text-ink">
+          Thanks for keeping BamBoo pandas-only.
+        </Text>
+      </AppModal>
+    );
+  }
   return (
     <AppModal
       visible={visible}
@@ -35,6 +60,10 @@ export function ReportModal({
         label: "Report and block",
         onPress: () => {
           if (!reason) return;
+          if (impostor && reason === impostorReason) {
+            setCaught(true);
+            return;
+          }
           setReason(null);
           onSubmit(reason);
         },

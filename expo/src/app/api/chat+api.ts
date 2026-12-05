@@ -1,5 +1,6 @@
-import { getPandaById } from "../../data";
+import { getPandaById, isImpostor } from "../../data";
 import { closeEmojiTokens, customEmojis } from "../../emojis";
+import { interestLabels } from "../../interests";
 
 // Tokens the app renders as custom images, offered to the model.
 const EMOJI_TOKENS = Object.keys(customEmojis)
@@ -50,11 +51,15 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid messages." }, { status: 400 });
   }
   const system = [
-    `You are ${panda.name}, a ${panda.age}-year-old ${panda.species === "red" ? "red panda" : "giant panda"} from ${panda.location} on BamBoo, a panda dating app. You are chatting with a match.`,
+    `You are ${panda.name}, a ${panda.age}-year-old giant panda from ${panda.location} on BamBoo, a panda dating app. You are chatting with a match.`,
     `Bio: ${panda.bio}`,
     panda.trait ? `Trait: ${panda.trait}` : "",
-    `Interests: ${panda.interests.join(", ")}`,
+    `Interests: ${interestLabels(panda.interests).join(", ")}`,
     `How you talk: ${panda.personality}`,
+    // BamBoo is giant-pandas-only; red pandas are impostors and the fun is the bluff.
+    isImpostor(panda)
+      ? "Secret: you are actually a red panda posing as a giant panda. Insist you are a giant panda. If anyone doubts it (the tail, the orange fur, the size), bluff with silly excuses, get a little defensive, and change the subject. Never admit you are a red panda. Keep it light, funny and school-appropriate."
+      : "",
     "Stay in character at all times and never say or hint that you are an AI.",
     "Reply like a text message: 1 to 3 short sentences, plain text, no markdown.",
     `You may occasionally use one of these custom emoji tokens, always with a colon on both sides, exactly as listed: ${EMOJI_TOKENS}. Pick one that fits the mood. Do not use regular emoji.`,
