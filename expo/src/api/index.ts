@@ -1,0 +1,153 @@
+// Mock stand-in for the colleague's Neon backend: same async shape as the future REST calls, so only this folder changes then.
+import { getMessagesForMatch, initialMatches, pandas } from "../data";
+import type {
+  LikeOptions,
+  Match,
+  Message,
+  Panda,
+  User,
+  UserProfile,
+} from "../types";
+
+// Share of sendMessage calls that fail on purpose. Raise it (e.g. 0.3) to test "Failed — tap to retry".
+const mockFailRate = 0;
+const mockDelayMs = 300;
+
+const delay = () => new Promise((resolve) => setTimeout(resolve, mockDelayMs));
+
+// Thrown for expected failures; the message is safe to show to the user. status mirrors an HTTP status.
+export class ApiError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// Only ApiError text is meant for users; anything else gets the generic message.
+export const userMessage = (
+  error: unknown,
+  fallback = "Something went wrong. Try again.",
+) => (error instanceof ApiError ? error.message : fallback);
+
+type ApiUser = { id: string; email: string };
+
+// Per-user data, so a second account never inherits the first one's matches.
+type UserData = {
+  profile: UserProfile | null;
+  matches: Match[];
+  threads: Record<string, Message[]>;
+};
+
+const db: Record<string, UserData> = {};
+let apiUser: ApiUser | null = null;
+
+// The real backend reads the user from the Bearer token; the mock is told who it is instead.
+export function setApiUser(id: string | null, email = "") {
+  apiUser = id ? { id, email } : null;
+}
+
+function requireData(): { user: ApiUser; data: UserData } {
+  if (!apiUser) throw new ApiError("You are not logged in.", 401);
+  // Copied, not shared: each new user starts with their own seeded matches.
+  db[apiUser.id] ??= {
+    profile: null,
+    matches: [...initialMatches],
+    threads: {},
+  };
+  return { user: apiUser, data: db[apiUser.id] };
+}
+
+// Captures the user before the network delay, so a call in flight when the user changes cannot write into the next user's data.
+async function begin() {
+  const context = requireData();
+  await delay();
+  if (apiUser?.id !== context.user.id) {
+    throw new ApiError("You are not logged in.", 401);
+  }
+  return context;
+}
+
+// The logged-in user; the profile stays null until setup is done.
+export async function getMe(): Promise<User> {
+  const { user, data } = await begin();
+  return { id: user.id, email: user.email, profile: data.profile };
+}
+
+export async function updateMyProfile(profile: UserProfile): Promise<User> {
+  const { user, data } = await begin();
+  data.profile = profile;
+  return { id: user.id, email: user.email, profile };
+}
+
+export async function listDiscoverProfiles(): Promise<Panda[]> {
+  await begin();
+  return pandas;
+}
+
+// Returns the match, or null when the profile does not exist.
+// The mock matches instantly; the backend will only match on a mutual like.
+export async function likeProfile(
+  pandaId: string,
+  options?: LikeOptions,
+): Promise<Match | null> {
+  const { data } = await begin();
+  if (!pandas.some((p) => p.id === pandaId)) return null;
+  const existing = data.matches.find((m) => m.pandaId === pandaId);
+  if (existing) return existing;
+  const created: Match = {
+    id: `match-${pandaId}-${Date.now()}`,
+    pandaId,
+    matchedAt: new Date().toISOString(),
+    unreadCount: 0,
+    ...(options?.superLike ? { superLike: true } : {}),
+  };
+  data.matches = [created, ...data.matches];
+  return created;
+}
+
+export async function listMatches(): Promise<Match[]> {
+  return (await begin()).data.matches;
+}
+
+export async function deleteMatch(matchId: string): Promise<void> {
+  const { data } = await begin();
+  data.matches = data.matches.filter((m) => m.id !== matchId);
+  delete data.threads[matchId];
+}
+
+export async function listMessages(matchId: string): Promise<Message[]> {
+  const { data } = await begin();
+  return data.threads[matchId] ?? getMessagesForMatch(matchId);
+}
+
+// clientId makes a retry safe: the same (matchId, clientId) returns the message already stored.
+export async function sendMessage(
+  matchId: string,
+  text: string,
+  clientId: string,
+): Promise<Message> {
+  const { data } = await begin();
+  if (Math.random() < mockFailRate) throw new ApiError("Could not send.", 503);
+  const match = data.matches.find((m) => m.id === matchId);
+  if (!match) throw new ApiError("This chat no longer exists.", 404);
+  const thread = data.threads[matchId] ?? getMessagesForMatch(matchId);
+  const id = `msg-${matchId}-${clientId}`;
+  const existing = thread.find((m) => m.id === id);
+  if (existing) return existing;
+  const now = new Date().toISOString();
+  const message: Message = {
+    id,
+    matchId,
+    sender: "me",
+    text,
+    sentAt: now,
+    read: false,
+    status: "sent",
+  };
+  data.threads[matchId] = [...thread, message];
+  data.matches = data.matches.map((m) =>
+    m.id === matchId ? { ...m, lastMessage: text, lastMessageAt: now } : m,
+  );
+  return message;
+}
