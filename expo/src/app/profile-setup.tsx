@@ -4,9 +4,10 @@ import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ProfileForm } from "../components/ProfileForm";
+import { ProfileSteps } from "../components/ProfileSteps";
 import { useEntry, useSession } from "../state/session";
 
-// Used twice: first-time setup after sign-up, and "Edit profile" on Account (?edit=1).
+// Used twice: first-time setup in steps after sign-up, and "Edit profile" on Account (?edit=1) as one form.
 export default function ProfileSetupScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -42,14 +43,17 @@ export default function ProfileSetupScreen() {
           This is what other pandas see when they find you.
         </Text>
       )}
-      <ProfileForm
-        initial={user?.profile}
-        submitLabel={editing ? "Save" : "Start swiping"}
-        onSubmit={async (profile) => {
-          await saveProfile(profile);
-          if (editing) router.back();
-        }}
-      />
+      {user?.profile && editing ? (
+        <ProfileForm
+          initial={user.profile}
+          onSubmit={async (profile) => {
+            await saveProfile(profile);
+            router.back();
+          }}
+        />
+      ) : (
+        <ProfileSteps onSubmit={saveProfile} />
+      )}
     </ScrollView>
   );
 }

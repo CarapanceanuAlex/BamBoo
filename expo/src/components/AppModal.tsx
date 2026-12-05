@@ -4,7 +4,12 @@ import { Button } from "./Button";
 import { useAppTheme } from "../theme";
 import { Card } from "./Card";
 
-type ModalAction = { label: string; onPress: () => void };
+type ModalAction = {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+};
 
 type AppModalProps = {
   visible: boolean;
@@ -58,6 +63,8 @@ export function AppModal({
                   <Button
                     label={primaryAction.label}
                     onPress={primaryAction.onPress}
+                    disabled={primaryAction.disabled}
+                    loading={primaryAction.loading}
                   />
                 ) : null}
                 {secondaryAction ? (

@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useIsFocused, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
@@ -12,13 +12,9 @@ import { FieldError } from "../../components/FieldError";
 import { SwipeDeck } from "../../components/SwipeDeck";
 import type { SwipeCardHandle } from "../../components/SwipeCard";
 import { listDiscoverProfiles, userMessage } from "../../api";
-import {
-  defaultFilters,
-  filtersActive,
-  matchesFilters,
-  type DiscoverFilters,
-} from "../../filters";
+import { defaultFilters, filtersActive, matchesFilters } from "../../filters";
 import { useMatches } from "../../state/matches";
+import { useSettings } from "../../state/settings";
 import { useSwipeRequest } from "../../state/swipeRequest";
 import { useAppTheme } from "../../theme";
 import type { Match, Panda, SwipeDirection } from "../../types";
@@ -38,7 +34,14 @@ export default function DiscoverScreen() {
     getMessages,
     seenPandaIds,
     blockedPandaIds,
+    passedPandaIds: passedIds,
+    passPanda,
+    unpassPanda,
+    resetPassed,
+    safetyError,
+    dismissSafetyError,
   } = useMatches();
+  const settings = useSettings();
   const { pendingSwipe, clearPendingSwipe } = useSwipeRequest();
   const focused = useIsFocused();
   const deckRef = useRef<SwipeCardHandle>(null);
@@ -47,15 +50,12 @@ export default function DiscoverScreen() {
   // Pandas whose like is still with the API: hidden so the card does not flash back.
   const [likingIds, setLikingIds] = useState<string[]>([]);
   const [likeError, setLikeError] = useState("");
-  // Passes last for this session only.
-  const [passedIds, setPassedIds] = useState<string[]>([]);
   const [justMatched, setJustMatched] = useState<{
     match: Match;
     panda: Panda;
   } | null>(null);
   // Separate from justMatched so the name stays in the modal while it fades out.
   const [modalOpen, setModalOpen] = useState(false);
-  const [filters, setFilters] = useState<DiscoverFilters>(defaultFilters);
   const [filterOpen, setFilterOpen] = useState(false);
   // One step back only: the last swipe, and the match it created if any.
   const [lastSwipe, setLastSwipe] = useState<{
@@ -64,6 +64,13 @@ export default function DiscoverScreen() {
   } | null>(null);
   // The undone panda goes back on top of the deck.
   const [returnedId, setReturnedId] = useState<string | null>(null);
+
+  // An unblocked panda is missing from the list the API sent earlier, so fetch it again.
+  const [blockedCount, setBlockedCount] = useState(blockedPandaIds.size);
+  if (blockedPandaIds.size !== blockedCount) {
+    setBlockedCount(blockedPandaIds.size);
+    if (blockedPandaIds.size < blockedCount) setProfiles(null);
+  }
 
   useEffect(() => {
     if (profiles !== null || loadFailed) return;
@@ -75,7 +82,21 @@ export default function DiscoverScreen() {
       cancelled = true;
     };
   }, [profiles, loadFailed]);
-  const loading = profiles === null || matchesStatus === "loading";
+  // Filters are the saved discovery preferences, so a change here persists.
+  const filters =
+    settings.status === "ready" ? settings.preferences : defaultFilters;
+  const saveFilters = (next: typeof filters) => {
+    if (settings.status !== "ready") return;
+    settings
+      .updatePreferences(next)
+      .catch((e) =>
+        setLikeError(userMessage(e, "Could not save your filters.")),
+      );
+  };
+  const loading =
+    profiles === null ||
+    matchesStatus === "loading" ||
+    settings.status === "loading";
   const failed = loadFailed || matchesStatus === "error";
   const retry = () => {
     setLoadFailed(false);
@@ -111,7 +132,7 @@ export default function DiscoverScreen() {
       setReturnedId(null);
       setLikeError("");
       if (direction === "pass") {
-        setPassedIds((prev) => [...prev, panda.id]);
+        passPanda(panda.id);
         setLastSwipe({ pandaId: panda.id });
         return;
       }
@@ -131,13 +152,13 @@ export default function DiscoverScreen() {
           setLikingIds((prev) => prev.filter((id) => id !== panda.id)),
         );
     },
-    [addMatch],
+    [addMatch, passPanda],
   );
 
   const handleUndo = () => {
     if (!lastSwipe || !canUndo) return;
     if (lastSwipe.matchId) undoMatch(lastSwipe.matchId);
-    else setPassedIds((prev) => prev.filter((id) => id !== lastSwipe.pandaId));
+    else unpassPanda(lastSwipe.pandaId);
     setReturnedId(lastSwipe.pandaId);
     setLastSwipe(null);
   };
@@ -191,6 +212,29 @@ export default function DiscoverScreen() {
           <FieldError>{likeError}</FieldError>
         </View>
       ) : null}
+      {settings.status === "error" ? (
+        <View className="flex-row items-center justify-center gap-2 pt-2">
+          <FieldError>Your saved filters could not be loaded.</FieldError>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry"
+            onPress={settings.reload}
+            className="min-h-11 justify-center px-2 active:opacity-80"
+          >
+            <Text className="text-[13px] font-bold text-primary">Retry</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {safetyError ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss error"
+          onPress={dismissSafetyError}
+          className="items-center pt-2"
+        >
+          <FieldError>{safetyError}</FieldError>
+        </Pressable>
+      ) : null}
       <View className="mt-2 flex-1">
         {failed ? (
           <ErrorState
@@ -209,7 +253,7 @@ export default function DiscoverScreen() {
               message="Try widening your filters to see more profiles."
               action={{
                 label: "Clear filters",
-                onPress: () => setFilters(defaultFilters),
+                onPress: () => saveFilters(defaultFilters),
               }}
             />
           ) : (
@@ -221,7 +265,7 @@ export default function DiscoverScreen() {
               // Matched and unmatched pandas never come back, so only offer this when something was passed.
               action={
                 passedIds.length > 0
-                  ? { label: "Start over", onPress: () => setPassedIds([]) }
+                  ? { label: "Start over", onPress: resetPassed }
                   : undefined
               }
             />
@@ -247,7 +291,7 @@ export default function DiscoverScreen() {
         filters={filters}
         onClose={() => setFilterOpen(false)}
         onApply={(next) => {
-          setFilters(next);
+          saveFilters(next);
           setFilterOpen(false);
         }}
       />

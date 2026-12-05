@@ -1,22 +1,22 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, Text, TouchableOpacity, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 
 import { userMessage } from "../api";
+import { Button } from "../components/Button";
 import { BambooFrame } from "../components/Decor";
 import { FieldError } from "../components/FieldError";
+import { useOnboarding } from "../state/onboarding";
 import { useEntry, useSession } from "../state/session";
-import { shadowStyle, useAppTheme } from "../theme";
+import { useAppTheme } from "../theme";
 
-// Shadows stay on style: no Tailwind class maps to this exact shadow.
-const buttonShadow = { y: 4, blur: 10, opacity: 0.15 };
-
+// The welcome screen: first-time visitors see the intro slides first.
 export default function HomeScreen() {
   const router = useRouter();
-  const { colors, isDark } = useAppTheme();
-  const { logIn } = useSession();
+  const { isDark } = useAppTheme();
+  const { logIn, status } = useSession();
   const { destination } = useEntry();
+  const { seen } = useOnboarding();
   const [error, setError] = useState("");
   // Set on tap: only a user who asked to enter is moved on, not one who just restored a session.
   const [entering, setEntering] = useState(false);
@@ -26,7 +26,12 @@ export default function HomeScreen() {
     if (entering && destination !== "login") router.replace(destination);
   }, [entering, destination, router]);
 
-  const start = async () => {
+  // The slides are for signed-out first launches; a restored session skips them.
+  useEffect(() => {
+    if (seen === false && status === "signedOut") router.replace("/onboarding");
+  }, [seen, status, router]);
+
+  const start = async (signUp: boolean) => {
     if (destination !== "login") {
       router.replace(destination);
       return;
@@ -34,18 +39,22 @@ export default function HomeScreen() {
     setError("");
     setEntering(true);
     try {
-      await logIn();
+      // A cancelled login leaves the user here, free to tap again.
+      if (!(await logIn({ signUp }))) setEntering(false);
     } catch (e) {
       setEntering(false);
       setError(userMessage(e));
     }
   };
 
+  // Wait for the saved flag, so a first launch never flashes this screen before the slides.
+  if (seen === null || (seen === false && status !== "signedIn")) return null;
+
   return (
     <View className="flex-1">
-      <View className="flex-1 items-center justify-center gap-[54px] p-12">
-        <BambooFrame className="my-6 h-[270px] w-[270px]">
-          <View className="h-[258px] w-full items-center justify-center rounded-[7px] bg-card p-6">
+      <View className="flex-1 items-center justify-center gap-8 px-12 py-6">
+        <BambooFrame className="my-6 h-[230px] w-[230px]">
+          <View className="h-[218px] w-full items-center justify-center rounded-[7px] bg-card p-6">
             <Image
               accessibilityLabel="BamBoo logo"
               // The ink logo vanishes on the dark card, so dark mode uses the light one.
@@ -59,24 +68,28 @@ export default function HomeScreen() {
             />
           </View>
         </BambooFrame>
-        {/* Not Link asChild: on web NativeWind merges className + style into an array, which Link rejects. */}
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Get swiping"
-          className="min-h-[48px] min-w-[190px] flex-row items-center justify-center gap-[10px] rounded-lg bg-primary py-[13px]"
-          style={{ boxShadow: shadowStyle(colors.shadow, buttonShadow) }}
-          onPress={start}
-        >
-          <Text className="text-[15px] font-bold lowercase text-on-primary">
-            get swiping
-          </Text>
-          <MaterialCommunityIcons
-            name="arrow-right"
-            size={18}
-            color={colors.onPrimary}
+        <Text className="text-center text-[18px] font-bold text-ink">
+          Swipe, match and chat with pandas who love bamboo as much as you do.
+        </Text>
+        <View className="w-full gap-3">
+          <Button label="Create account" onPress={() => start(true)} />
+          <Button
+            variant="secondary"
+            label="Log in"
+            onPress={() => start(false)}
           />
-        </TouchableOpacity>
+        </View>
         {error ? <FieldError>{error}</FieldError> : null}
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="How it works"
+          onPress={() => router.push("/onboarding")}
+          className="min-h-11 justify-center px-3 active:opacity-80"
+        >
+          <Text className="text-[14px] font-bold text-primary underline">
+            How it works
+          </Text>
+        </Pressable>
       </View>
     </View>
   );

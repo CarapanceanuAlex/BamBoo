@@ -16,3 +16,30 @@ export type User = {
 };
 
 export type LikeOptions = { superLike?: boolean };
+
+// Saved per user (GET/PUT /me/preferences); Discover's filter sheet and Discovery preferences edit the same values.
+export type DiscoveryPreferences = {
+  minAge: number;
+  maxAge: number;
+  // null = any distance.
+  maxDistanceKm: number | null;
+  interests: string[];
+};
+
+// GET/PUT /me/privacy. The backend applies these to what other users see.
+export type PrivacySettings = {
+  showDistance: boolean;
+  // Show my Notes status to matches.
+  showStatus: boolean;
+  // Hidden from Discover; chats with matches go on.
+  paused: boolean;
+};
+
+// GET/PUT /me/notification-settings. Stored for the backend's future pushes; the app shows no notifications yet.
+export type NotificationSettings = {
+  newMatches: boolean;
+  messages: boolean;
+  superLikes: boolean;
+};
+
+export type Block = { pandaId: string; blockedAt: string };

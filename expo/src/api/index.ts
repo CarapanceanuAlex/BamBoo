@@ -1,12 +1,18 @@
 // Mock stand-in for the colleague's Neon backend: same async shape as the future REST calls, so only this folder changes then.
 import { getMessagesForMatch, initialMatches, pandas } from "../data";
+import { defaultFilters } from "../filters";
 import type {
+  Block,
   Coords,
+  DiscoveryPreferences,
   LikeOptions,
   Match,
   Message,
+  NotificationSettings,
   Panda,
+  PrivacySettings,
   User,
+  UserPhoto,
   UserProfile,
 } from "../types";
 
@@ -38,6 +44,10 @@ type UserData = {
   profile: User["profile"];
   matches: Match[];
   threads: Record<string, Message[]>;
+  preferences: DiscoveryPreferences;
+  privacy: PrivacySettings;
+  notifications: NotificationSettings;
+  blocks: Block[];
 };
 
 const db: Record<string, UserData> = {};
@@ -55,6 +65,10 @@ function requireData(): { user: ApiUser; data: UserData } {
     profile: null,
     matches: [...initialMatches],
     threads: {},
+    preferences: defaultFilters,
+    privacy: { showDistance: true, showStatus: true, paused: false },
+    notifications: { newMatches: true, messages: true, superLikes: true },
+    blocks: [],
   };
   return { user: apiUser, data: db[apiUser.id] };
 }
@@ -110,14 +124,85 @@ export async function getMe(): Promise<User> {
 
 export async function updateMyProfile(profile: UserProfile): Promise<User> {
   const { user, data } = await begin();
+  if (profile.photos.length < 1 || profile.photos.length > 6) {
+    throw new ApiError("Add 1 to 6 photos.", 400);
+  }
   // Users are always giant pandas; only the server decides species.
   data.profile = { ...profile, species: "giant" };
   return { id: user.id, email: user.email, profile: data.profile };
 }
 
-export async function listDiscoverProfiles(): Promise<Panda[]> {
+// Mock only: a real backend picks the unique id and stores the file; the mock keeps the local uri as the url.
+let photoCounter = 0;
+export async function uploadPhoto(uri: string): Promise<UserPhoto> {
   await begin();
-  return pandas.map(withMyDistance);
+  return {
+    id: `user-photo-${Date.now()}-${photoCounter++}`,
+    url: uri,
+    thumbUrl: uri,
+    alt: "Your photo",
+    source: "user",
+  };
+}
+
+// Removes the photo from the saved profile; a profile never drops to zero photos.
+export async function deletePhoto(photoId: string): Promise<User> {
+  const { user, data } = await begin();
+  if (data.profile) {
+    const photos = data.profile.photos.filter((p) => p.id !== photoId);
+    if (photos.length === 0)
+      throw new ApiError("Keep at least one photo.", 400);
+    data.profile = { ...data.profile, photos };
+  }
+  return { id: user.id, email: user.email, profile: data.profile };
+}
+
+export async function getPreferences(): Promise<DiscoveryPreferences> {
+  return (await begin()).data.preferences;
+}
+
+export async function updatePreferences(
+  preferences: DiscoveryPreferences,
+): Promise<DiscoveryPreferences> {
+  const { data } = await begin();
+  data.preferences = preferences;
+  return preferences;
+}
+
+export async function getPrivacy(): Promise<PrivacySettings> {
+  return (await begin()).data.privacy;
+}
+
+export async function updatePrivacy(
+  privacy: PrivacySettings,
+): Promise<PrivacySettings> {
+  const { data } = await begin();
+  data.privacy = privacy;
+  return privacy;
+}
+
+export async function getNotificationSettings(): Promise<NotificationSettings> {
+  return (await begin()).data.notifications;
+}
+
+export async function updateNotificationSettings(
+  settings: NotificationSettings,
+): Promise<NotificationSettings> {
+  const { data } = await begin();
+  data.notifications = settings;
+  return settings;
+}
+
+// The mock wipes the user's data; the backend also deletes the Auth0 user (Management API).
+export async function deleteAccount(): Promise<void> {
+  const { user } = await begin();
+  delete db[user.id];
+}
+
+export async function listDiscoverProfiles(): Promise<Panda[]> {
+  const { data } = await begin();
+  const blocked = new Set(data.blocks.map((b) => b.pandaId));
+  return pandas.filter((p) => !blocked.has(p.id)).map(withMyDistance);
 }
 
 // Returns the match, or null when the profile does not exist.
@@ -149,6 +234,39 @@ export async function deleteMatch(matchId: string): Promise<void> {
   const { data } = await begin();
   data.matches = data.matches.filter((m) => m.id !== matchId);
   delete data.threads[matchId];
+}
+
+export async function listBlocks(): Promise<Block[]> {
+  return (await begin()).data.blocks;
+}
+
+// Also deletes any match and chat with them.
+export async function blockPanda(pandaId: string): Promise<void> {
+  const { data } = await begin();
+  if (!data.blocks.some((b) => b.pandaId === pandaId)) {
+    data.blocks = [
+      ...data.blocks,
+      { pandaId, blockedAt: new Date().toISOString() },
+    ];
+  }
+  for (const match of data.matches.filter((m) => m.pandaId === pandaId)) {
+    delete data.threads[match.id];
+  }
+  data.matches = data.matches.filter((m) => m.pandaId !== pandaId);
+}
+
+// Saves the report (the mock drops it), then blocks.
+export async function reportPanda(
+  pandaId: string,
+  _reason: string,
+): Promise<void> {
+  await blockPanda(pandaId);
+}
+
+// The old match and chat stay deleted; the panda can show in Discover again.
+export async function unblockPanda(pandaId: string): Promise<void> {
+  const { data } = await begin();
+  data.blocks = data.blocks.filter((b) => b.pandaId !== pandaId);
 }
 
 export async function listMessages(matchId: string): Promise<Message[]> {

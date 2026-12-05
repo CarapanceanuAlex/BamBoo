@@ -22,7 +22,9 @@ import { ErrorState } from "../components/ErrorState";
 import { FieldError } from "../components/FieldError";
 import { LoadingState } from "../components/LoadingState";
 import { MatchesProvider } from "../state/matches";
+import { OnboardingProvider } from "../state/onboarding";
 import { SessionProvider, useEntry, useSession } from "../state/session";
+import { SettingsProvider } from "../state/settings";
 import { StatusProvider } from "../state/status";
 import { SwipeRequestProvider } from "../state/swipeRequest";
 import { ThemeProvider, useAppTheme } from "../theme";
@@ -53,13 +55,17 @@ export default function RootLayout() {
           {auth0Domain && auth0ClientId ? (
             <Auth0Provider domain={auth0Domain} clientId={auth0ClientId}>
               <SessionProvider>
-                <MatchesProvider>
-                  <StatusProvider>
-                    <SwipeRequestProvider>
-                      <AppShell />
-                    </SwipeRequestProvider>
-                  </StatusProvider>
-                </MatchesProvider>
+                <OnboardingProvider>
+                  <SettingsProvider>
+                    <MatchesProvider>
+                      <StatusProvider>
+                        <SwipeRequestProvider>
+                          <AppShell />
+                        </SwipeRequestProvider>
+                      </StatusProvider>
+                    </MatchesProvider>
+                  </SettingsProvider>
+                </OnboardingProvider>
               </SessionProvider>
             </Auth0Provider>
           ) : (
@@ -150,6 +156,7 @@ function AppShell() {
             }}
           >
             <Stack.Screen name="index" options={{ animation: "fade" }} />
+            <Stack.Screen name="onboarding" />
             {/* Guards: logging out (or no profile yet) removes these routes and sends the user back to the landing. */}
             <Stack.Protected guard={signedIn}>
               <Stack.Screen name="profile-setup" />
@@ -158,6 +165,10 @@ function AppShell() {
               <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
               <Stack.Screen name="chat/[id]" />
               <Stack.Screen name="profile" />
+              <Stack.Screen name="settings/preferences" />
+              <Stack.Screen name="settings/notifications" />
+              <Stack.Screen name="settings/privacy" />
+              <Stack.Screen name="settings/blocked" />
             </Stack.Protected>
           </Stack>
           {status === "loading" ? (

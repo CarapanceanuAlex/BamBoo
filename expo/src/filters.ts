@@ -1,13 +1,5 @@
 import { pandas } from "./data";
-import type { Panda } from "./types";
-
-export type DiscoverFilters = {
-  minAge: number;
-  maxAge: number;
-  // null = any distance.
-  maxDistanceKm: number | null;
-  interests: string[];
-};
+import type { DiscoveryPreferences, Panda } from "./types";
 
 export const ageBounds = {
   min: Math.min(...pandas.map((p) => p.age)),
@@ -18,14 +10,14 @@ export const distanceStepKm = 5;
 // Matches the mock's 1 to 50 km scatter in api/index.ts.
 export const maxDistanceBoundKm = 50;
 
-export const defaultFilters: DiscoverFilters = {
+export const defaultFilters: DiscoveryPreferences = {
   minAge: ageBounds.min,
   maxAge: ageBounds.max,
   maxDistanceKm: null,
   interests: [],
 };
 
-export function filtersActive(f: DiscoverFilters): boolean {
+export function filtersActive(f: DiscoveryPreferences): boolean {
   return (
     f.minAge !== defaultFilters.minAge ||
     f.maxAge !== defaultFilters.maxAge ||
@@ -34,7 +26,7 @@ export function filtersActive(f: DiscoverFilters): boolean {
   );
 }
 
-export function matchesFilters(p: Panda, f: DiscoverFilters): boolean {
+export function matchesFilters(p: Panda, f: DiscoveryPreferences): boolean {
   return (
     p.age >= f.minAge &&
     p.age <= f.maxAge &&

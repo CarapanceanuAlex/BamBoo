@@ -22,7 +22,7 @@ type Panda = {
   species: "giant" | "red";   // never shown in the app; "red" = impostor (see below)
   age: number;
   bio: string;
-  photos: Photo[];            // may be empty
+  photos: Photo[];            // users: 1 to 6, main first; AI pandas may have none
   interests: string[];        // ids from expo/src/interests.ts (3 to 5 per profile)
   location: string;           // "City, Country"
   coords?: { lat: number; lng: number };
@@ -60,9 +60,28 @@ type UserProfile = { name; age; bio; photos: Photo[]; interests: string[]; locat
 | --- | --- | --- | --- |
 | GET | `/me` | – | `User` (creates the user on first call, `profile: null`) · `401` without a valid token |
 | PUT | `/me/profile` | `UserProfile` | `User` |
-| POST | `/me/photos` | `multipart/form-data`, field `photo` (jpeg/png/webp) | `Photo` with `source: "user"` |
+| POST | `/me/photos` | `multipart/form-data`, field `photo` (jpeg/png/webp) | `Photo` with `source: "user"` and a unique `id` |
+| DELETE | `/me/photos/{photoId}` | – | `User`. Removes the photo from the saved profile and storage |
+| GET | `/me/preferences` | – | `DiscoveryPreferences` |
+| PUT | `/me/preferences` | `DiscoveryPreferences` | `DiscoveryPreferences` |
+| GET | `/me/privacy` | – | `PrivacySettings` |
+| PUT | `/me/privacy` | `PrivacySettings` | `PrivacySettings` |
+| GET | `/me/notification-settings` | – | `NotificationSettings` |
+| PUT | `/me/notification-settings` | `NotificationSettings` | `NotificationSettings` |
+| DELETE | `/me` | – | `204`. Deletes the user's data (profile, photos, swipes, matches, messages, blocks, settings) |
 
 - `coords` come from the device (expo-location) during profile setup; on web, or when permission is denied, the user types the city and `coords` may be missing. The server computes every `distanceKm` from the user's `coords`. **Mock only:** `expo/src/api/index.ts` scatters the mock pandas 1 to 50 km around the user (seeded by panda id) so distances look right anywhere; the real backend uses true positions. If the user edits the city text, the app drops `coords`, so send none and fall back.
+```ts
+type DiscoveryPreferences = { minAge: number; maxAge: number; maxDistanceKm: number | null; interests: string[] };  // null = any distance; defaults: full age range, any distance, no interests
+type PrivacySettings = { showDistance: boolean; showStatus: boolean; paused: boolean };       // defaults: true, true, false
+type NotificationSettings = { newMatches: boolean; messages: boolean; superLikes: boolean };  // defaults: all true
+```
+
+- **Photos:** up to 6 per profile, `photos[0]` is the main photo. Reorder (set as main) and removal both arrive as the new `photos` array in `PUT /me/profile`; on Save the app uploads new photos (`POST /me/photos`), sends `PUT /me/profile`, then calls `DELETE /me/photos/{photoId}` for removed ones (best effort). A user profile needs 1 to 6 photos: reject anything else with `400`, and never let a delete leave 0. Photo `id`s must be unique.
+- **Preferences:** Discover's filter sheet and the Discovery preferences screen edit the same `DiscoveryPreferences`. Filtering still runs in the app.
+- **Privacy:** apply `showDistance` and `showStatus` to what other users get from `/discover`, `/matches` and chats (omit `distanceKm`, omit `status`). `paused: true` leaves the user out of everyone's `/discover`; existing matches and chats keep working.
+- **Notification settings:** the app only stores them. Use them when the backend sends pushes (not built yet).
+- **Delete account:** `DELETE /me` must also delete the user in Auth0 through the Auth0 Management API (scope `delete:users`, from the backend only); the app cannot delete Auth0 users. After the call the app logs out of Auth0.
 - **Not wired yet:** the app currently puts the picked image's local `uri` straight into `photos`. With the backend it will first upload to `POST /me/photos`, then send the returned `Photo` in `PUT /me/profile`. Store files in object storage (e.g. R2/S3/Vercel Blob), not in Postgres.
 
 ## Discover
@@ -76,7 +95,7 @@ type UserProfile = { name; age; bio; photos: Photo[]; interests: string[]; locat
 - `/discover` returns AI pandas and other users with a finished profile. Leave out: yourself, anyone you liked, passed, matched, unmatched, blocked, or who blocked you.
 - Like on an **AI panda** → match right away. Like on a **user** → store the like; return a `Match` only when they already liked you (mutual), else `{ match: null }`.
 - **Not wired yet:** pass is local in the app today; it will call `/pass` so passes survive reloads.
-- Filters (age, distance, interests) run in the app for now; query params can come later.
+- Filters (age, distance, interests) run in the app for now, using the saved `/me/preferences`; query params can come later.
 
 ## Matches
 
@@ -141,11 +160,13 @@ Polling for now; no websocket needed for the first version.
 
 | Method | Path | Body | Returns |
 | --- | --- | --- | --- |
+| GET | `/blocks` | – | `{ pandaId: string; blockedAt: string }[]`, newest first |
 | POST | `/blocks` | `{ pandaId }` | `204`. Deletes any match and chat with them; hides both sides from each other everywhere |
+| DELETE | `/blocks/{pandaId}` | – | `204`. Unblock: they can show in Discover again; the deleted match and chat stay deleted |
 | POST | `/reports` | `{ pandaId, reason }` | `204`. Saves the report, then blocks |
 
 - `reason` is one of: `"Impostor (not a giant panda)"`, `"Fake profile"`, `"Inappropriate photos"`, `"Harassment"`, `"Spam"`, `"Other"`.
-- **Not wired yet:** block and report are local in the app today.
+- Block, report, the blocked list and unblock all go through `src/api/`; the app keeps a cache of the blocked ids.
 
 ## Tables (suggestion)
 

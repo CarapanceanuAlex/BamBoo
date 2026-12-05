@@ -29,7 +29,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "BamBoo uses your photos to set your profile picture."
+          "photosPermission": "BamBoo uses your photos to set your profile picture.",
+          "cameraPermission": "BamBoo uses your camera to take profile photos."
         }
       ],
       [

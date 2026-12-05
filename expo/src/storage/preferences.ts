@@ -40,3 +40,23 @@ export async function savePreferences(
     // ignore
   }
 }
+
+// Separate from the preferences blob: it is a device flag, not a setting.
+const ONBOARDING_KEY = "bamboo.onboardingSeen.v1";
+
+// Never throws: an unreadable store counts as seen, so a broken device is not nagged on every launch.
+export async function loadOnboardingSeen(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(ONBOARDING_KEY)) === "1";
+  } catch {
+    return true;
+  }
+}
+
+export async function saveOnboardingSeen(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(ONBOARDING_KEY, "1");
+  } catch {
+    // ignore
+  }
+}

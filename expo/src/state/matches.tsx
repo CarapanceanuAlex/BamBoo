@@ -33,8 +33,18 @@ type MatchesValue = {
   undoMatch: (id: string) => void;
   // Removes the match and chat with this panda and hides it everywhere.
   blockPanda: (pandaId: string) => void;
-  // Stores the report, then blocks.
+  // Stores the report, then blocks. A failed block or report restores the panda and match and sets safetyError.
   reportPanda: (pandaId: string, reason: string) => void;
+  // Pandas passed this session; Discover hides them.
+  passedPandaIds: string[];
+  passPanda: (pandaId: string) => void;
+  unpassPanda: (pandaId: string) => void;
+  resetPassed: () => void;
+  // Set when a block or report failed; screens show it until dismissed.
+  safetyError: string | null;
+  dismissSafetyError: () => void;
+  // Lets a blocked panda show in Discover again; the old match and chat stay deleted. Rejects if the API fails.
+  unblockPanda: (pandaId: string) => Promise<void>;
   getMessages: (matchId: string) => Message[];
   // Adds a message from "me" (status "sending") and updates the match's last-message preview.
   sendMessage: (matchId: string, text: string) => void;
@@ -53,7 +63,7 @@ type MatchesValue = {
 
 const MatchesContext = createContext<MatchesValue | null>(null);
 
-// Client cache of the API's matches and chats; local-only extras (blocks, reports) live in memory and reset on reload.
+// Client cache of the API's matches, chats and blocks; reports are kept in memory only and reset on reload.
 export function MatchesProvider({ children }: { children: React.ReactNode }) {
   const { user } = useSession();
   // The key remounts the store, so no state of one user survives into the next (or past a log out).
@@ -78,6 +88,9 @@ function MatchesStore({
   const [matches, setMatches] = useState<Match[]>([]);
   const [unmatchedPandaIds, setUnmatchedPandaIds] = useState<string[]>([]);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
+  // Passes last for this session only; unblocking a panda clears its pass.
+  const [passedPandaIds, setPassedPandaIds] = useState<string[]>([]);
+  const [safetyError, setSafetyError] = useState<string | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [threads, setThreads] = useState<Record<string, Message[]>>({});
   const [typingMatchIds, setTypingMatchIds] = useState<Set<string>>(new Set());
@@ -110,15 +123,15 @@ function MatchesStore({
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    api
-      .listMatches()
-      .then(async (list) => {
+    Promise.all([api.listMatches(), api.listBlocks()])
+      .then(async ([list, blocks]) => {
         const lists = await Promise.all(
           list.map((m) => api.listMessages(m.id)),
         );
         if (cancelled) return;
         matchesRef.current = list;
         setMatches(list);
+        setBlockedIds(blocks.map((b) => b.pandaId));
         // A reload must not drop messages still sending or waiting for a retry.
         threadsRef.current = Object.fromEntries(
           list.map((m, i) => [
@@ -256,8 +269,8 @@ function MatchesStore({
     [commitMatches],
   );
 
-  // Drops the match and its chat; callers decide whether the panda counts as seen.
-  const dropMatch = useCallback(
+  // Removes the match and its chat from the cache only; the caller owns the API call and any rollback.
+  const detachMatch = useCallback(
     (id: string) => {
       const removed = matchesRef.current.find((m) => m.id === id);
       if (!removed) return undefined;
@@ -267,15 +280,30 @@ function MatchesStore({
       const { [id]: _dropped, ...rest } = threadsRef.current;
       threadsRef.current = rest;
       setThreads(rest);
-      api.deleteMatch(id).catch(() => {
-        // The API still has the match, so put it back rather than show a stale list.
-        if (matchesRef.current.some((m) => m.id === id)) return;
-        commitMatches([removed, ...matchesRef.current]);
-        if (thread) commitThread(id, thread);
-      });
-      return removed;
+      return { match: removed, thread };
+    },
+    [commitMatches],
+  );
+
+  const restoreMatch = useCallback(
+    (detached: { match: Match; thread: Message[] | undefined }) => {
+      if (matchesRef.current.some((m) => m.id === detached.match.id)) return;
+      commitMatches([detached.match, ...matchesRef.current]);
+      if (detached.thread) commitThread(detached.match.id, detached.thread);
     },
     [commitMatches, commitThread],
+  );
+
+  // Drops the match and its chat; callers decide whether the panda counts as seen.
+  const dropMatch = useCallback(
+    (id: string) => {
+      const detached = detachMatch(id);
+      if (!detached) return undefined;
+      // The API still has the match, so put it back rather than show a stale list.
+      api.deleteMatch(id).catch(() => restoreMatch(detached));
+      return detached.match;
+    },
+    [detachMatch, restoreMatch],
   );
 
   const removeMatch = useCallback(
@@ -286,29 +314,80 @@ function MatchesStore({
     [dropMatch],
   );
 
-  const blockPanda = useCallback(
-    (pandaId: string) => {
+  // Latest block or unblock per panda: a failing block must not undo a newer unblock.
+  const blockSeqRef = useRef<Record<string, number>>({});
+
+  const unhidePanda = useCallback(
+    (pandaId: string) =>
+      setBlockedIds((prev) => prev.filter((id) => id !== pandaId)),
+    [],
+  );
+
+  // Hides the panda and drops the match at once, then runs `send`; if it fails everything is restored and safetyError is set.
+  const hidePanda = useCallback(
+    (pandaId: string, send: () => Promise<void>, undoExtra?: () => void) => {
       const match = matchesRef.current.find((m) => m.pandaId === pandaId);
-      if (match) dropMatch(match.id);
+      // The block call deletes the match on the server, so only the cache changes here.
+      const detached = match ? detachMatch(match.id) : undefined;
       const pending = pendingLikesRef.current[pandaId];
       if (pending) pending.cancelled = true;
+      const seq = (blockSeqRef.current[pandaId] =
+        (blockSeqRef.current[pandaId] ?? 0) + 1);
       setBlockedIds((prev) =>
         prev.includes(pandaId) ? prev : [...prev, pandaId],
       );
+      send().catch(() => {
+        if (blockSeqRef.current[pandaId] !== seq) return;
+        unhidePanda(pandaId);
+        if (detached) restoreMatch(detached);
+        undoExtra?.();
+        setSafetyError("Could not block or report. Nothing was changed.");
+      });
     },
-    [dropMatch],
+    [detachMatch, restoreMatch, unhidePanda],
+  );
+
+  const blockPanda = useCallback(
+    (pandaId: string) => hidePanda(pandaId, () => api.blockPanda(pandaId)),
+    [hidePanda],
   );
 
   const reportPanda = useCallback(
     (pandaId: string, reason: string) => {
-      setReports((prev) => [
-        ...prev,
-        { pandaId, reason, reportedAt: new Date().toISOString() },
-      ]);
-      blockPanda(pandaId);
+      const report = { pandaId, reason, reportedAt: new Date().toISOString() };
+      setReports((prev) => [...prev, report]);
+      hidePanda(
+        pandaId,
+        () => api.reportPanda(pandaId, reason),
+        () => setReports((prev) => prev.filter((r) => r !== report)),
+      );
     },
-    [blockPanda],
+    [hidePanda],
   );
+
+  // Back in Discover: off the blocked, unmatched and passed lists. The old match and chat stay deleted.
+  const unblockPanda = useCallback(
+    async (pandaId: string) => {
+      await api.unblockPanda(pandaId);
+      blockSeqRef.current[pandaId] = (blockSeqRef.current[pandaId] ?? 0) + 1;
+      unhidePanda(pandaId);
+      setUnmatchedPandaIds((prev) => prev.filter((id) => id !== pandaId));
+      setPassedPandaIds((prev) => prev.filter((id) => id !== pandaId));
+    },
+    [unhidePanda],
+  );
+
+  const passPanda = useCallback(
+    (pandaId: string) => setPassedPandaIds((prev) => [...prev, pandaId]),
+    [],
+  );
+  const unpassPanda = useCallback(
+    (pandaId: string) =>
+      setPassedPandaIds((prev) => prev.filter((id) => id !== pandaId)),
+    [],
+  );
+  const resetPassed = useCallback(() => setPassedPandaIds([]), []);
+  const dismissSafetyError = useCallback(() => setSafetyError(null), []);
 
   const getMessages = useCallback(
     (matchId: string) => threads[matchId] ?? [],
@@ -427,6 +506,12 @@ function MatchesStore({
         ...blockedIds,
       ]),
       blockedPandaIds: new Set(blockedIds),
+      passedPandaIds,
+      passPanda,
+      unpassPanda,
+      resetPassed,
+      safetyError,
+      dismissSafetyError,
       reports,
       getMatch,
       addMatch,
@@ -434,6 +519,7 @@ function MatchesStore({
       undoMatch: dropMatch,
       blockPanda,
       reportPanda,
+      unblockPanda,
       getMessages,
       sendMessage,
       retryMessage,
@@ -449,6 +535,12 @@ function MatchesStore({
       matches,
       unmatchedPandaIds,
       blockedIds,
+      passedPandaIds,
+      passPanda,
+      unpassPanda,
+      resetPassed,
+      safetyError,
+      dismissSafetyError,
       reports,
       getMatch,
       addMatch,
@@ -456,6 +548,7 @@ function MatchesStore({
       dropMatch,
       blockPanda,
       reportPanda,
+      unblockPanda,
       getMessages,
       sendMessage,
       retryMessage,
