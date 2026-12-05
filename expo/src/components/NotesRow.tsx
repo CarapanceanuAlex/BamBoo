@@ -26,6 +26,7 @@ function Bubble({ text, muted }: { text: string; muted?: boolean }) {
         <EmojiText
           text={text}
           numberOfLines={2}
+          fontSize={12}
           className={`text-center text-meta leading-meta ${muted ? "text-muted" : "text-ink"}`}
         />
       </View>

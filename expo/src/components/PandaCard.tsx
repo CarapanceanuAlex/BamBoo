@@ -185,7 +185,6 @@ export function PandaCard({
           <View className="flex-row items-center gap-2 self-start rounded-2xl border border-border bg-background px-3 py-1">
             <EmojiText
               text={status.text}
-              emojiSize={16}
               className="shrink text-label italic text-ink"
             />
             <Text className="text-meta text-muted">

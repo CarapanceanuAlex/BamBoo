@@ -51,6 +51,13 @@ Expo + React Native app with Expo Router (file-based routing), NativeWind (Tailw
   - or in the cloud: `bunx eas-cli build --profile development`
   - Rebuild after adding a package with native code or changing `app.json` plugins.
 
+## Test payments
+
+Plans and coin packs go through Mollie in test mode; no real money moves. On Mollie's checkout pay by card with:
+
+- Card number: `2223 0000 1047 9399`
+- Expiry: any future date; CVC: any 3 digits; name: anything
+
 ## Scripts
 
 | Command          | What                                            |

@@ -9,9 +9,12 @@ import {
 } from "react-native";
 
 import { photoGrid } from "../chatPhotos";
+import { giftAmount } from "../gifts";
 import { customEmojis, splitEmojiTokens } from "../emojis";
+import { InlineEmoji } from "./EmojiText";
 import { useAppTheme } from "../theme";
 import type { Message, Panda } from "../types";
+import { CurrencyIcon } from "./Decor";
 import { PandaAvatar } from "./PandaAvatar";
 import { PhotoViewer } from "./PhotoViewer";
 
@@ -81,12 +84,7 @@ export function MessageBubble({
       >
         {parts.map((part, i) =>
           part.type === "emoji" ? (
-            <Image
-              key={i}
-              accessibilityLabel={`${part.name} emoji`}
-              source={customEmojis[part.name]}
-              style={{ width: 20, height: 20 }}
-            />
+            <InlineEmoji key={i} name={part.name} fontSize={15} />
           ) : (
             part.value
           ),
@@ -95,7 +93,28 @@ export function MessageBubble({
     </View>
   );
 
-  const content = photoBlock ? (
+  const giftBlock = message.gift ? (
+    <View
+      className={`flex-row items-center gap-3 rounded-2xl px-4 py-3 ${
+        mine ? "bg-primary" : "border border-border bg-card"
+      }`}
+      accessible
+      accessibilityLabel={`${mine ? "You sent" : "Sent you"} ${giftAmount(message.gift)}`}
+    >
+      <CurrencyIcon kind={message.gift.kind} size={ui(48)} />
+      <Text
+        className={`shrink text-body font-bold ${
+          mine ? "text-on-primary" : "text-ink"
+        }`}
+      >
+        {mine ? "You sent" : "Sent you"} {giftAmount(message.gift)}
+      </Text>
+    </View>
+  ) : null;
+
+  const content = giftBlock ? (
+    giftBlock
+  ) : photoBlock ? (
     <View className={`gap-1 ${mine ? "items-end" : "items-start"}`}>
       {photoBlock}
       {message.text.trim() ? textBubble : null}

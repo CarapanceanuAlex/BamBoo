@@ -18,9 +18,9 @@ import { ErrorState } from "../../components/ErrorState";
 import { LoadingState } from "../../components/LoadingState";
 import { MessageBubble } from "../../components/MessageBubble";
 import { PandaAvatar } from "../../components/PandaAvatar";
-import { getPandaById, isImpostor } from "../../data";
+import { getPandaById } from "../../data";
 import { useMatches } from "../../state/matches";
-import type { ChatPhoto } from "../../types";
+import type { ChatPhoto, Gift } from "../../types";
 
 export default function ChatScreen() {
   const router = useRouter();
@@ -33,7 +33,6 @@ export default function ChatScreen() {
     getMatch,
     removeMatch,
     blockPanda,
-    reportPanda,
     getMessages,
     sendMessage,
     retryMessage,
@@ -87,7 +86,7 @@ export default function ChatScreen() {
     return () => clearOpenChat(matchId);
   }, [focused, matchId, setOpenChat, clearOpenChat]);
 
-  // Unmatch, block and report remove the match only after this screen is gone, so it never flashes "Chat not found".
+  // Unmatch and block remove the match only after this screen is gone, so it never flashes "Chat not found".
   const pendingRemoval = useRef<(() => void) | null>(null);
   useEffect(() => () => pendingRemoval.current?.(), []);
 
@@ -97,6 +96,9 @@ export default function ChatScreen() {
 
   const send = (text: string, photos?: ChatPhoto[]) => {
     if (match) sendMessage(match.id, text, photos);
+  };
+  const sendGift = (gift: Gift) => {
+    if (match) sendMessage(match.id, "", undefined, gift);
   };
 
   const status = typing ? (
@@ -201,11 +203,14 @@ export default function ChatScreen() {
               )}
               {status}
             </ScrollView>
-            <ChatComposer onSend={send} bottomInset={bottomInset} />
+            <ChatComposer
+              onSend={send}
+              onGift={sendGift}
+              bottomInset={bottomInset}
+            />
             <ChatOptionsModal
               visible={menuOpen}
               name={name}
-              impostor={panda ? isImpostor(panda) : false}
               onClose={() => setMenuOpen(false)}
               onViewProfile={() => {
                 setMenuOpen(false);
@@ -221,12 +226,12 @@ export default function ChatScreen() {
                 pendingRemoval.current = () => removeMatch(match.id);
                 goBack();
               }}
-              onReport={(reason) => {
-                setMenuOpen(false);
-                pendingRemoval.current = () =>
-                  reportPanda(match.pandaId, reason);
-                goBack();
-              }}
+              onReport={() =>
+                router.push({
+                  pathname: "/report",
+                  params: { id: match.pandaId, from: "chat" },
+                })
+              }
               onBlock={() => {
                 setMenuOpen(false);
                 pendingRemoval.current = () => blockPanda(match.pandaId);

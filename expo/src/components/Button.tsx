@@ -18,7 +18,7 @@ type ButtonProps = {
   accessibilityLabel?: string;
   // Purchase buttons: a light sweep and twinkling sparkles (while enabled).
   shiny?: boolean;
-  // Replaces the default layout classes (min height, padding), like BambooFrame; the variant look stays.
+  // Replaces the default layout classes (min height, padding); the variant look stays.
   className?: string;
 };
 

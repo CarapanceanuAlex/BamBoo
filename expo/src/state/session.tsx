@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { Platform } from "react-native";
 
 import { loginMethod, type LoginMethod } from "../account";
 import * as api from "../api";
@@ -44,7 +45,19 @@ const dbConnection =
   process.env.EXPO_PUBLIC_AUTH0_DB_CONNECTION ||
   "Username-Password-Authentication";
 
-// Temporary: "Log in" skips Auth0 and opens this ready-made demo account (in memory; a reload signs out).
+// Temporary: "Log in" skips Auth0 and opens this ready-made demo account (in memory; on phones a restart signs out).
+// Web keeps the demo signed in for the tab (sessionStorage): Mollie's test checkout leaves the page and comes back
+// with a reload, and the paywall or Shop must resume the payment instead of landing on the welcome screen.
+const demoKey = "bamboo.demo";
+const hasSessionStorage = () =>
+  Platform.OS === "web" && typeof sessionStorage !== "undefined";
+const readDemoFlag = () =>
+  hasSessionStorage() && sessionStorage.getItem(demoKey) === "1";
+const writeDemoFlag = (on: boolean) => {
+  if (!hasSessionStorage()) return;
+  if (on) sessionStorage.setItem(demoKey, "1");
+  else sessionStorage.removeItem(demoKey);
+};
 // "Create account" still uses Auth0.
 const demoSub = "demo|bamboo";
 const demoProfile: UserProfile = {
@@ -74,7 +87,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     clearCredentials,
     resetPassword,
   } = useAuth0();
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemoState] = useState(readDemoFlag);
+  const setDemo = useCallback((on: boolean) => {
+    writeDemoFlag(on);
+    setDemoState(on);
+  }, []);
   const sub = demo ? demoSub : auth0User?.sub;
   const email = demo ? "demo@bamboo.app" : (auth0User?.email ?? "");
   const [reloadKey, setReloadKey] = useState(0);
@@ -145,7 +162,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       }
       return true;
     },
-    [authorize],
+    [authorize, setDemo],
   );
 
   const logOut = useCallback(async () => {
@@ -160,7 +177,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       console.warn("Auth0 logout failed", error);
       throw new api.ApiError("Could not log out. Try again.");
     }
-  }, [clearSession, demo]);
+  }, [clearSession, demo, setDemo]);
 
   const deleteAccount = useCallback(async () => {
     await api.deleteAccount();
@@ -180,7 +197,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         );
       }
     }
-  }, [clearSession, clearCredentials, demo]);
+  }, [clearSession, clearCredentials, demo, setDemo]);
 
   const saveProfile = useCallback(
     async (profile: UserProfile) => {
@@ -279,10 +296,13 @@ export function useEntry() {
   const { status, user } = useSession();
   const signedIn = status === "signedIn";
   const ready = signedIn && Boolean(user?.profile);
+  // Restoring a session after a reload (e.g. coming back from Mollie's checkout): the guarded routes stay so the
+  // URL (`/paywall?payment=pending`) survives; the loading cover hides them until the session is known.
+  const restoring = status === "loading";
   const destination = !signedIn
     ? ("login" as const)
     : ready
       ? ("/discover" as const)
       : ("/profile-setup" as const);
-  return { signedIn, ready, destination };
+  return { signedIn, ready, restoring, destination };
 }

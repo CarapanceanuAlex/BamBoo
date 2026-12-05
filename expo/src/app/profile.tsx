@@ -10,7 +10,7 @@ import { EmptyState } from "../components/EmptyState";
 import { PandaCard } from "../components/PandaCard";
 import { useScrollUnderTop } from "../components/PushedScene";
 import { withMyDistance } from "../api";
-import { getPandaById, isImpostor } from "../data";
+import { getPandaById } from "../data";
 import { useMatches } from "../state/matches";
 import { useSubscription } from "../state/subscription";
 import { useSwipeRequest } from "../state/swipeRequest";
@@ -28,7 +28,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const scrollTop = useScrollUnderTop();
   const { colors, ui } = useAppTheme();
-  const { blockPanda, reportPanda, blockedPandaIds } = useMatches();
+  const { blockPanda, blockedPandaIds } = useMatches();
   const { requestSwipe } = useSwipeRequest();
   const { blockedPerk } = useSubscription();
   const params = useLocalSearchParams<{ id?: string; from?: string }>();
@@ -152,13 +152,17 @@ export default function ProfileScreen() {
         <ChatOptionsModal
           visible={menuOpen}
           name={panda.name}
-          impostor={isImpostor(panda)}
           onClose={() => setMenuOpen(false)}
-          onReport={(reason) => {
-            setMenuOpen(false);
-            reportPanda(panda.id, reason);
-            leaveAfterBlock();
-          }}
+          onReport={() =>
+            router.push({
+              pathname: "/report",
+              params: {
+                id: panda.id,
+                from: "profile",
+                ...(from ? { profileFrom: from } : {}),
+              },
+            })
+          }
           onBlock={() => {
             setMenuOpen(false);
             blockPanda(panda.id);

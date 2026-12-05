@@ -2,14 +2,14 @@
 // UI size multiplies the root rem (spacing, rounded corners, min sizes) and the helper below.
 export const scaleSteps = [
   { value: 0.875, label: "Small" },
-  { value: 1, label: "Default" },
+  { value: 1, label: "Medium" },
   { value: 1.125, label: "Large" },
   { value: 1.25, label: "Extra large" },
 ] as const;
 
 export type ScaleValue = (typeof scaleSteps)[number]["value"];
 
-export const defaultScale: ScaleValue = 1;
+export const defaultScale: ScaleValue = 0.875;
 
 // Tailwind's 1rem, the base the UI size multiplies.
 export const BASE_REM = 16;

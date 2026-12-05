@@ -12,6 +12,9 @@ import {
   listDiscoverProfiles,
   listMatches,
   listMessages,
+  reportPanda,
+  getWallet,
+  seedBamboo,
   sendMessage,
   setApiUser,
   unblockPanda,
@@ -124,6 +127,57 @@ describe("begin() guard", () => {
     pending.catch(() => {});
     setApiUser("guard-b");
     await expect(pending).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe("chat gifts", () => {
+  it("deducts one item and stores a gift message", async () => {
+    seedBamboo(5);
+    const matchId = (await run(listMatches()))[0].id;
+    const sent = await run(
+      sendMessage(matchId, "", "g1", undefined, { kind: "bamboo", count: 1 }),
+    );
+    expect(sent.gift).toEqual({ kind: "bamboo", count: 1 });
+    expect((await run(getWallet())).bamboo).toBe(4);
+  });
+
+  it("deducts the whole count and rejects more than owned", async () => {
+    seedBamboo(5);
+    const matchId = (await run(listMatches()))[0].id;
+    await run(
+      sendMessage(matchId, "", "g3", undefined, { kind: "bamboo", count: 3 }),
+    );
+    expect((await run(getWallet())).bamboo).toBe(2);
+    const attempt = run(
+      sendMessage(matchId, "", "g4", undefined, { kind: "bamboo", count: 3 }),
+    );
+    await expect(attempt).rejects.toMatchObject({
+      message: "You only have 2 bamboo.",
+      status: 400,
+    });
+    expect((await run(getWallet())).bamboo).toBe(2);
+  });
+
+  it("does not deduct twice when a retry reuses the clientId", async () => {
+    seedBamboo(5);
+    const matchId = (await run(listMatches()))[0].id;
+    const gift = { kind: "bamboo", count: 1 } as const;
+    await run(sendMessage(matchId, "", "same", undefined, gift));
+    await run(sendMessage(matchId, "", "same", undefined, gift));
+    expect((await run(getWallet())).bamboo).toBe(4);
+  });
+
+  it("rejects a gift the wallet cannot cover", async () => {
+    const matchId = (await run(listMatches()))[0].id;
+    const attempt = run(
+      sendMessage(matchId, "", "g2", undefined, { kind: "lantern", count: 1 }),
+    );
+    await expect(attempt).rejects.toBeInstanceOf(ApiError);
+    await expect(attempt).rejects.toMatchObject({
+      message: "You don't have any lanterns left.",
+    });
+    const texts = await run(listMessages(matchId));
+    expect(texts.some((m) => m.gift)).toBe(false);
   });
 });
 
@@ -273,5 +327,18 @@ describe("distance", () => {
     const fromParis = withMyDistance(pandas[0]).coords;
     await run(updateMyProfile(profile({ coords: london })));
     expect(withMyDistance(pandas[0]).coords).not.toEqual(fromParis);
+  });
+});
+
+describe("reports", () => {
+  it("blocks the reported panda", async () => {
+    await run(reportPanda("p1", "Harassment", "rude"));
+    expect((await run(listBlocks())).map((b) => b.pandaId)).toContain("p1");
+  });
+
+  it("rejects details over 500 characters", async () => {
+    await expect(
+      run(reportPanda("p1", "Other", "x".repeat(501))),
+    ).rejects.toMatchObject({ status: 400 });
   });
 });

@@ -48,6 +48,14 @@ describe("messagePreview", () => {
   });
 });
 
+describe("messagePreview with a gift", () => {
+  it("shows a gift in the Matches preview", () => {
+    expect(messagePreview("", 0, { kind: "bamboo", count: 1 })).toBe(
+      "🎁 Bamboo",
+    );
+  });
+});
+
 describe("photoNote", () => {
   it("tells the model about the photos", () => {
     expect(photoNote(1, "")).toBe("[they sent you a photo]");

@@ -2,7 +2,9 @@
 import { getMessagesForMatch, initialMatches, pandas } from "../data";
 import { isValidEmail } from "../account";
 import { messagePreview } from "../chatPhotos";
+import { giftNames, MAX_GIFT_COUNT } from "../gifts";
 import { defaultFilters } from "../filters";
+import { maxReportDetails } from "../reports";
 import {
   DAILY_BAMBOO,
   exchangeById,
@@ -26,6 +28,7 @@ import {
   tierIds,
 } from "../tiers";
 import type {
+  Gift,
   ChatPhoto,
   Block,
   Boost,
@@ -427,7 +430,14 @@ export async function blockPanda(pandaId: string): Promise<void> {
 export async function reportPanda(
   pandaId: string,
   _reason: string,
+  details?: string,
 ): Promise<void> {
+  if (details && details.length > maxReportDetails) {
+    throw new ApiError(
+      `Keep the details under ${maxReportDetails} characters.`,
+      400,
+    );
+  }
   await blockPanda(pandaId);
 }
 
@@ -442,12 +452,18 @@ export async function listMessages(matchId: string): Promise<Message[]> {
   return data.threads[matchId] ?? getMessagesForMatch(matchId);
 }
 
+const giftWalletKey = {
+  bamboo: "bamboo",
+  lantern: "lanterns",
+  flute: "flutes",
+} as const;
 // clientId makes a retry safe: the same (matchId, clientId) returns the message already stored.
 export async function sendMessage(
   matchId: string,
   text: string,
   clientId: string,
   photos?: ChatPhoto[],
+  gift?: Gift,
 ): Promise<Message> {
   const { data } = await begin();
   if (Math.random() < mockFailRate) throw new ApiError("Could not send.", 503);
@@ -457,6 +473,27 @@ export async function sendMessage(
   const id = `msg-${matchId}-${clientId}`;
   const existing = thread.find((m) => m.id === id);
   if (existing) return existing;
+  if (gift) {
+    const key = giftWalletKey[gift.kind];
+    if (
+      !key ||
+      !Number.isInteger(gift.count) ||
+      gift.count < 1 ||
+      gift.count > MAX_GIFT_COUNT
+    ) {
+      throw new ApiError("Unknown gift.", 400);
+    }
+    // Checked before anything is stored, so a failed gift leaves no message.
+    if (data[key] < gift.count) {
+      throw new ApiError(
+        data[key] < 1
+          ? `You don't have any ${giftNames[gift.kind].many} left.`
+          : `You only have ${data[key]} ${giftNames[gift.kind][data[key] === 1 ? "one" : "many"]}.`,
+        400,
+      );
+    }
+    data[key] -= gift.count;
+  }
   const now = new Date().toISOString();
   const message: Message = {
     id,
@@ -464,6 +501,7 @@ export async function sendMessage(
     sender: "me",
     text,
     ...(photos?.length ? { photos } : {}),
+    ...(gift ? { gift } : {}),
     sentAt: now,
     read: false,
     status: "sent",
@@ -473,7 +511,7 @@ export async function sendMessage(
     m.id === matchId
       ? {
           ...m,
-          lastMessage: messagePreview(text, photos?.length ?? 0),
+          lastMessage: messagePreview(text, photos?.length ?? 0, gift),
           lastMessageAt: now,
         }
       : m,

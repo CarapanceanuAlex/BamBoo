@@ -21,25 +21,35 @@ import {
 import { shrinkForWeb } from "../webImage";
 import { emojiStandIns, standInsToTokens, type EmojiName } from "../emojis";
 import { useAppTheme } from "../theme";
-import type { ChatPhoto } from "../types";
+import type { ChatPhoto, Gift } from "../types";
 import { AppModal } from "./AppModal";
 import { EmojiTray } from "./EmojiTray";
+import { GiftTray } from "./GiftTray";
 
 type ChatComposerProps = {
   onSend: (text: string, photos?: ChatPhoto[]) => void;
+  onGift: (gift: Gift) => void;
   // Home-indicator inset, so the opaque bar extends under it.
   bottomInset?: number;
 };
 
-export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
+export function ChatComposer({
+  onSend,
+  onGift,
+  bottomInset = 0,
+}: ChatComposerProps) {
   const { colors, ui } = useAppTheme();
   const [text, setText] = useState("");
-  const [trayOpen, setTrayOpen] = useState(false);
+  // One tray at a time above the input.
+  const [tray, setTray] = useState<"emoji" | "gift" | null>(null);
   // Web has no focus ring on inputs (global.css), so the pill border shows focus instead.
   const [focused, setFocused] = useState(false);
-  // Grows with the text from one line (40) up to ~4 lines (104), then scrolls inside.
+  // While there is text, photo and gift fold behind one button; tapping it shows them until the next keystroke.
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const collapsed = text.length > 0 && !toolsOpen;
+  // Grows with the text from one line (48) up to ~5 lines (124), then scrolls inside.
   const [contentHeight, setContentHeight] = useState(0);
-  const inputHeight = Math.min(Math.max(contentHeight, 40), 104);
+  const inputHeight = Math.min(Math.max(contentHeight, ui(48)), ui(124));
   const [photos, setPhotos] = useState<ChatPhoto[]>([]);
   const [choosing, setChoosing] = useState(false);
   const [photoError, setPhotoError] = useState("");
@@ -136,9 +146,17 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
       className="border-t border-border bg-card"
       style={{ paddingBottom: bottomInset }}
     >
-      {trayOpen ? (
+      {tray === "emoji" ? (
         <EmojiTray
           onPick={(name: EmojiName) => setText((t) => t + emojiStandIns[name])}
+        />
+      ) : null}
+      {tray === "gift" ? (
+        <GiftTray
+          onGift={(gift) => {
+            onGift(gift);
+            setTray(null);
+          }}
         />
       ) : null}
       {photos.length > 0 ? (
@@ -187,39 +205,62 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
           {photoError}
         </Text>
       ) : null}
-      <View className="flex-row items-end gap-2 px-[18px] py-3">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add photos"
-          hitSlop={4}
-          disabled={photos.length >= MAX_CHAT_PHOTOS}
-          accessibilityState={{ disabled: photos.length >= MAX_CHAT_PHOTOS }}
-          onPress={() => setChoosing(true)}
-          className={`h-11 w-11 items-center justify-center rounded-full active:opacity-80 ${
-            photos.length >= MAX_CHAT_PHOTOS ? "opacity-40" : ""
-          }`}
-        >
-          <MaterialCommunityIcons
-            name="image-outline"
-            size={ui(26)}
-            color={colors.ink}
-          />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={trayOpen ? "Keyboard" : "Emoji"}
-          hitSlop={8}
-          onPress={() => setTrayOpen((v) => !v)}
-          className="h-11 w-11 items-center justify-center rounded-full active:opacity-80"
-        >
-          <MaterialCommunityIcons
-            name={trayOpen ? "keyboard-outline" : "emoticon-happy-outline"}
-            size={ui(26)}
-            color={colors.ink}
-          />
-        </Pressable>
+      <View className="flex-row items-end gap-1 px-3 py-3">
+        {/* Typing folds photo and gift into one button, so the text gets the row (like Messenger). */}
+        {collapsed ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="More: photos and gifts"
+            hitSlop={4}
+            onPress={() => setToolsOpen(true)}
+            className="h-12 w-10 items-center justify-center rounded-full active:opacity-80"
+          >
+            <MaterialCommunityIcons
+              name="plus-circle-outline"
+              size={ui(26)}
+              color={colors.ink}
+            />
+          </Pressable>
+        ) : (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add photos"
+              hitSlop={4}
+              disabled={photos.length >= MAX_CHAT_PHOTOS}
+              accessibilityState={{
+                disabled: photos.length >= MAX_CHAT_PHOTOS,
+              }}
+              onPress={() => setChoosing(true)}
+              className={`h-12 w-10 items-center justify-center rounded-full active:opacity-80 ${
+                photos.length >= MAX_CHAT_PHOTOS ? "opacity-40" : ""
+              }`}
+            >
+              <MaterialCommunityIcons
+                name="image-outline"
+                size={ui(26)}
+                color={colors.ink}
+              />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                tray === "gift" ? "Close gifts" : "Send a gift"
+              }
+              hitSlop={8}
+              onPress={() => setTray((v) => (v === "gift" ? null : "gift"))}
+              className="h-12 w-10 items-center justify-center rounded-full active:opacity-80"
+            >
+              <MaterialCommunityIcons
+                name={tray === "gift" ? "keyboard-outline" : "gift-outline"}
+                size={ui(26)}
+                color={colors.ink}
+              />
+            </Pressable>
+          </>
+        )}
         <View
-          className={`min-h-11 flex-1 justify-center rounded-3xl border bg-background px-4 ${
+          className={`min-h-12 min-w-0 flex-1 flex-row items-end rounded-3xl border bg-background pl-4 pr-1 ${
             focused ? "border-primary" : "border-border-strong"
           }`}
         >
@@ -234,6 +275,7 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
                 setContentHeight(0);
               }
               setText(next);
+              setToolsOpen(false);
             }}
             // Return sends instead of adding a line (native); the keyboard shows "Send".
             submitBehavior="submit"
@@ -253,12 +295,27 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
             onContentSizeChange={(e) =>
               setContentHeight(e.nativeEvent.contentSize.height)
             }
-            placeholder="Type a message…"
+            placeholder="Message…"
             placeholderTextColor={colors.muted}
-            className="py-[10px] text-button leading-input text-ink"
+            className="min-w-0 flex-1 py-3 text-button leading-input text-ink"
             // Explicit height: web textareas ignore content size and default to 2 rows.
             style={{ height: inputHeight }}
           />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={tray === "emoji" ? "Keyboard" : "Emoji"}
+            hitSlop={8}
+            onPress={() => setTray((v) => (v === "emoji" ? null : "emoji"))}
+            className="h-12 w-9 items-center justify-center active:opacity-80"
+          >
+            <MaterialCommunityIcons
+              name={
+                tray === "emoji" ? "keyboard-outline" : "emoticon-happy-outline"
+              }
+              size={ui(24)}
+              color={colors.ink}
+            />
+          </Pressable>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -267,7 +324,7 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
           disabled={!canSend}
           hitSlop={4}
           onPress={send}
-          className={`h-11 w-11 items-center justify-center rounded-full active:opacity-80 ${
+          className={`h-12 w-12 items-center justify-center rounded-full active:opacity-80 ${
             canSend ? "bg-primary" : "bg-primary opacity-40"
           }`}
         >

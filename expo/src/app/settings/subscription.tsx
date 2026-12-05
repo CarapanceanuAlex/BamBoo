@@ -1,11 +1,7 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
 import { Text, View } from "react-native";
 
-import { userMessage } from "../../api";
-import { AppModal } from "../../components/AppModal";
 import { Card } from "../../components/Card";
-import { FieldError } from "../../components/FieldError";
 import { MenuRow } from "../../components/MenuRow";
 import { SettingsScreen } from "../../components/SettingsScreen";
 import { useSubscription } from "../../state/subscription";
@@ -28,24 +24,7 @@ const formatDate = (iso: string) =>
 // Demo subscription: current plan, renewal, usage, change or cancel. No real billing.
 export default function SubscriptionScreen() {
   const router = useRouter();
-  const { subscription, tier, status, reload, changeTier } = useSubscription();
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const cancel = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await changeTier("free");
-      setCancelOpen(false);
-    } catch (e) {
-      setError(userMessage(e, "Could not cancel. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
+  const { subscription, tier, status, reload } = useSubscription();
   return (
     <SettingsScreen title="Your plan" status={status} onRetry={reload}>
       <Text className="text-caption font-bold text-muted">
@@ -91,32 +70,10 @@ export default function SubscriptionScreen() {
             icon="close-circle-outline"
             label="Cancel subscription"
             danger
-            onPress={() => setCancelOpen(true)}
+            onPress={() => router.push("/downgrade")}
           />
         ) : null}
       </Card>
-      <AppModal
-        visible={cancelOpen}
-        onClose={() => setCancelOpen(false)}
-        title="Cancel subscription?"
-        primaryAction={{
-          label: "Cancel subscription",
-          onPress: () => void cancel(),
-          loading: busy,
-        }}
-        secondaryAction={{
-          label: "Keep my plan",
-          onPress: () => setCancelOpen(false),
-        }}
-      >
-        <View className="gap-3">
-          <Text className="text-body text-ink">
-            You go back to the free plan right away. Demo: nothing is refunded
-            because nothing was charged.
-          </Text>
-          {error ? <FieldError>{error}</FieldError> : null}
-        </View>
-      </AppModal>
     </SettingsScreen>
   );
 }

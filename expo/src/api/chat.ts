@@ -39,6 +39,7 @@ export async function fetchPandaReply(
         sender: m.sender === "me" ? "me" : "panda",
         text: m.text,
         ...(m.photos?.length ? { photoCount: m.photos.length } : {}),
+        ...(m.gift ? { gift: m.gift } : {}),
         ...(images.has(m.id) ? { images: images.get(m.id) } : {}),
       })),
     }),

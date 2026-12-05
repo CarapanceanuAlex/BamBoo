@@ -5,8 +5,10 @@ import {
   MAX_TOTAL_IMAGE_BYTES,
   photoNote,
 } from "../../chatPhotos";
+import { giftKinds, giftNote, MAX_GIFT_COUNT } from "../../gifts";
 import { closeEmojiTokens, customEmojis } from "../../emojis";
 import { interestLabels } from "../../interests";
+import type { Gift, GiftKind } from "../../types";
 
 // Tokens the app renders as custom images, offered to the model.
 const EMOJI_TOKENS = Object.keys(customEmojis)
@@ -22,17 +24,32 @@ type Incoming = {
   sender: "me" | "panda";
   text: string;
   photoCount?: number;
+  gift?: Gift;
   images?: string[];
 };
 
+function isGift(value: unknown): value is Gift {
+  if (typeof value !== "object" || value === null) return false;
+  const { kind, count } = value as Record<string, unknown>;
+  return (
+    typeof kind === "string" &&
+    giftKinds.includes(kind as GiftKind) &&
+    typeof count === "number" &&
+    Number.isInteger(count) &&
+    count > 0 &&
+    count <= MAX_GIFT_COUNT
+  );
+}
+
 function isIncoming(m: unknown): m is Incoming {
   if (typeof m !== "object" || m === null) return false;
-  const { sender, text, photoCount } = m as Record<string, unknown>;
+  const { sender, text, photoCount, gift } = m as Record<string, unknown>;
   return (
     (sender === "me" || sender === "panda") &&
     typeof text === "string" &&
     (text.trim().length > 0 ||
-      (typeof photoCount === "number" && photoCount > 0))
+      (typeof photoCount === "number" && photoCount > 0) ||
+      isGift(gift))
   );
 }
 
@@ -125,6 +142,10 @@ export async function POST(request: Request) {
           ...thread.map((m) => {
             const role = m.sender === "me" ? "user" : "assistant";
             const text = m.text.slice(0, MAX_TEXT);
+            if (m.gift && isGift(m.gift)) {
+              const note = giftNote(m.gift);
+              return { role, content: text.trim() ? `${note} ${text}` : note };
+            }
             const count = m.photoCount ?? 0;
             if (count === 0) return { role, content: text };
             if (VISION && role === "user" && m.images?.length) {

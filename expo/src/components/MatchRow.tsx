@@ -1,9 +1,10 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Image, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { getPandaById } from "../data";
-import { customEmojis, splitEmojiTokens } from "../emojis";
+import { splitEmojiTokens } from "../emojis";
+import { InlineEmoji } from "./EmojiText";
 import { useAppTheme } from "../theme";
 import type { Match } from "../types";
 import { Card } from "./Card";
@@ -60,12 +61,7 @@ export function MatchRow({ match }: { match: Match }) {
             {match.lastMessage
               ? splitEmojiTokens(match.lastMessage).map((part, i) =>
                   part.type === "emoji" ? (
-                    <Image
-                      key={i}
-                      accessibilityLabel={`${part.name} emoji`}
-                      source={customEmojis[part.name]}
-                      style={{ width: 16, height: 16 }}
-                    />
+                    <InlineEmoji key={i} name={part.name} fontSize={13} />
                   ) : (
                     part.value
                   ),

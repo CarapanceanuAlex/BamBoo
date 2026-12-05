@@ -60,12 +60,17 @@ const webSessionOptions = {
 } as const;
 
 // Sheet-like screens rise from the bottom (web: PushedScene's motion; native: the stack animation).
-const sheetRoutes = new Set(["paywall", "payment-success", "likes"]);
+const sheetRoutes = new Set([
+  "paywall",
+  "payment-success",
+  "downgrade",
+  "likes",
+  "report",
+]);
 const sheetOptions = { animation: "slide_from_bottom" } as const;
 // Pushed pages that scroll under the faded top strip and reserve it themselves (`useScrollUnderTop`).
 const scrollUnderRoutes = new Set([
   "profile-setup",
-  "payment-success",
   "profile",
   // SettingsScreen pages.
   "paywall",
@@ -165,7 +170,7 @@ function AppShell() {
   const { isDark } = useAppTheme();
   useNativePageViews();
   const { status } = useSession();
-  const { signedIn, ready } = useEntry();
+  const { signedIn, ready, restoring } = useEntry();
 
   return (
     <View className="w-full max-w-[448px] flex-1 self-center overflow-hidden bg-background">
@@ -209,16 +214,18 @@ function AppShell() {
                 <Stack.Screen name="index" options={{ animation: "fade" }} />
                 <Stack.Screen name="onboarding" />
                 {/* Guards: logging out (or no profile yet) removes these routes and sends the user back to the landing. */}
-                <Stack.Protected guard={signedIn}>
+                <Stack.Protected guard={signedIn || restoring}>
                   <Stack.Screen name="profile-setup" />
                 </Stack.Protected>
-                <Stack.Protected guard={ready}>
+                <Stack.Protected guard={ready || restoring}>
                   <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
                   <Stack.Screen name="chat/[id]" />
                   <Stack.Screen name="profile" />
                   <Stack.Screen name="paywall" options={sheetOptions} />
                   <Stack.Screen name="payment-success" options={sheetOptions} />
+                  <Stack.Screen name="downgrade" options={sheetOptions} />
                   <Stack.Screen name="likes" options={sheetOptions} />
+                  <Stack.Screen name="report" options={sheetOptions} />
                   <Stack.Screen name="settings/account" />
                   <Stack.Screen name="settings/subscription" />
                   <Stack.Screen name="settings/preferences" />

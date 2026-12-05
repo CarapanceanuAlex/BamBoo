@@ -46,6 +46,13 @@ const maxGusts = 3;
 type Fling = (dx: number, dy: number, vx: number, vy: number) => void;
 const LeafGustContext = createContext<Fling>(() => {});
 
+// Web only: drags that start inside an element with this attribute (a slider) never blow leaves. Phones need
+// nothing: a Gesture Handler drag cancels the raw touches the gust reads there.
+const noLeafGustAttr = "data-no-leaf-gust";
+export const noLeafGust = (el: unknown) => {
+  if (el instanceof Element) el.setAttribute(noLeafGustAttr, "");
+};
+
 export function useLeafGust() {
   return useContext(LeafGustContext);
 }
@@ -157,7 +164,7 @@ export function LeafGust({ children }: { children: React.ReactNode }) {
     return () => timers.forEach(clearTimeout);
   }, []);
 
-  // Web: window pointer events see every drag, mouse included, whoever handles it.
+  // Web: window pointer events see every drag, mouse included, whoever handles it (except inside `noLeafGust`).
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const s = state.current;
@@ -169,6 +176,12 @@ export function LeafGust({ children }: { children: React.ReactNode }) {
     });
     const onDown = (e: PointerEvent) => {
       if (!e.isPrimary) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest(`[${noLeafGustAttr}]`)
+      ) {
+        return;
+      }
       down = true;
       s.samples = [sample(e)];
     };

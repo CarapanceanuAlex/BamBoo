@@ -73,6 +73,7 @@ export type SwipeDirection = "like" | "pass" | "superlike";
 export type Report = {
   pandaId: string;
   reason: string;
+  details?: string;
   reportedAt: string;
 };
 
@@ -84,12 +85,17 @@ export type ChatPhoto = {
   dataUrl?: string;
 };
 
+// What a chat gift can be (coins cannot be given).
+export type GiftKind = "bamboo" | "lantern" | "flute";
+export type Gift = { kind: GiftKind; count: number };
+
 export type Message = {
   id: string;
   matchId: string;
   sender: "me" | string; // "me" or the panda's id
   text: string; // the caption when `photos` is set; may be empty then
   photos?: ChatPhoto[];
+  gift?: Gift; // an item sent from the sender's wallet; text is empty then
   sentAt: string;
   read: boolean;
   // "sending" and "failed" only occur on messages from "me".

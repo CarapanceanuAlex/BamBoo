@@ -238,6 +238,7 @@ type Message = {
   sender: string; // sender's id; the app maps the logged-in user's id to "me"
   text: string; // suggest a 1000-char cap (the app has none yet); custom emojis travel as ":name:" tokens, store as-is; the caption when `photos` is set, may be empty then
   photos?: { url: string; width: number; height: number }[]; // 1 to 4 pictures; absent for text-only
+  gift?: { kind: "bamboo" | "lantern" | "flute"; count: number }; // an item sent from the sender's wallet; `text` is empty then
   sentAt: string;
   read: boolean;
 };
@@ -247,13 +248,14 @@ type Message = {
 | Method | Path                                           | Body                                                           | Returns                                                                                                        |
 | ------ | ---------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | GET    | `/matches/{matchId}/messages?since=<ISO date>` | –                                                              | `Message[]` oldest first; with `since`, only newer ones (**not wired yet:** the app loads whole threads today) |
-| POST   | `/matches/{matchId}/messages`                  | `{ text, clientId, photos? }`                                  | `Message`                                                                                                      |
+| POST   | `/matches/{matchId}/messages`                  | `{ text, clientId, photos?, gift? }`                           | `Message`                                                                                                      |
 | POST   | `/matches/{matchId}/messages/photos`           | `multipart/form-data`, field `photo` (jpeg/png/webp, max 5 MB) | `{ url, width, height }`. Upload first, then reference the results in `photos`                                 |
 | POST   | `/matches/{matchId}/read`                      | –                                                              | `204`, marks the other side's messages read, resets `unreadCount`                                              |
 
 - `clientId`: a random id the app makes per message. Retrying a failed send reuses it, so the server must not store the same `clientId` twice in a match (return the existing message instead).
 - `404` "This chat no longer exists." if the match was deleted or you're blocked.
 - **Chat photos:** a message needs `text` or 1 to 4 `photos` (else `400`). Reject non-image types and more than 4 with `400`; store files in object storage, only `url`/`width`/`height` in Postgres. `GET` returns `photos` with URLs the other side can load. The mock keeps the local file URI and is not wired to the upload endpoint yet.
+- **Chat gifts:** a message may carry `gift` (`count` is an integer 1 to 99; coins cannot be gifted). The server deducts `count` of it from the sender's wallet in the same transaction that stores the message; a retry with the same `clientId` returns the stored message and deducts nothing. Fewer than `count` of the item in the wallet, or an unknown `kind`/`count`, is `400` with a message such as "You don't have any lanterns left." or "You only have 3 lanterns." and nothing is stored. Crediting the receiving user is up to the backend (the mock has no panda wallets, so nothing is credited). Match preview: `"🎁 Bamboo"` (`Lantern`, `Flute`).
 - Match preview: for a photo message set `lastMessage` to `"📷 <caption>"`, or `"📷 Photo"` / `"📷 N photos"` when there is no caption.
 
 ### Live updates
@@ -273,14 +275,14 @@ Polling for now; no websocket needed for the first version.
 
 ## Safety
 
-| Method | Path                | Body                  | Returns                                                                                  |
-| ------ | ------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
-| GET    | `/blocks`           | –                     | `{ pandaId: string; blockedAt: string }[]`, newest first                                 |
-| POST   | `/blocks`           | `{ pandaId }`         | `204`. Deletes any match and chat with them; hides both sides from each other everywhere |
-| DELETE | `/blocks/{pandaId}` | –                     | `204`. Unblock: they can show in Discover again; the deleted match and chat stay deleted |
-| POST   | `/reports`          | `{ pandaId, reason }` | `204`. Saves the report, then blocks                                                     |
+| Method | Path                | Body                            | Returns                                                                                                    |
+| ------ | ------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| GET    | `/blocks`           | –                               | `{ pandaId: string; blockedAt: string }[]`, newest first                                                   |
+| POST   | `/blocks`           | `{ pandaId }`                   | `204`. Deletes any match and chat with them; hides both sides from each other everywhere                   |
+| DELETE | `/blocks/{pandaId}` | –                               | `204`. Unblock: they can show in Discover again; the deleted match and chat stay deleted                   |
+| POST   | `/reports`          | `{ pandaId, reason, details? }` | `204`. Saves the report, then blocks. `details` is optional free text, at most 500 characters (else `400`) |
 
-- `reason` is one of: `"Impostor (not a giant panda)"`, `"Fake profile"`, `"Inappropriate photos"`, `"Harassment"`, `"Spam"`, `"Other"`.
+- `reason` is one of: `"Impostor (not a giant panda)"`, `"Fake profile"`, `"Inappropriate photos"`, `"Harassment"`, `"Spam or scams"`, `"Inappropriate messages"`, `"Safety concern"`, `"Other"` (the app's report flow picks a category first, then one of these; only the reason is sent).
 - Block, report, the blocked list and unblock all go through `src/api/`; the app keeps a cache of the blocked ids.
 
 ## Tables (suggestion)
@@ -294,7 +296,7 @@ Polling for now; no websocket needed for the first version.
 | `matches`  | `id`, `user_a`, `profile_b`, `super_like`, `matched_at`, `deleted_at`                                                                                                                                     |
 | `messages` | `id`, `match_id`, `sender_id`, `client_id`, `text`, `photos jsonb` (url, width, height), `sent_at`, `read_at`; unique (`match_id`, `client_id`)                                                           |
 | `blocks`   | `blocker_id`, `blocked_id`, `created_at`                                                                                                                                                                  |
-| `reports`  | `id`, `reporter_id`, `reported_id`, `reason`, `created_at`                                                                                                                                                |
+| `reports`  | `id`, `reporter_id`, `reported_id`, `reason`, `details` (nullable), `created_at`                                                                                                                          |
 
 - AI pandas are rows in `profiles` with `kind = 'ai'` and no `users` row; seed them from `expo/src/data/`.
 - `distanceKm` is computed from `lat`/`lng` of both profiles; the app sends `coords` with the profile (mock pandas have them too). Without user coords, fall back to a default.

@@ -1,4 +1,5 @@
-import type { ChatPhoto } from "./types";
+import { giftLabel } from "./gifts";
+import type { ChatPhoto, Gift } from "./types";
 
 export const MAX_CHAT_PHOTOS = 4;
 // Per image, after the picker's JPEG compression (quality 0.5).
@@ -36,7 +37,12 @@ export function isValidImageDataUrl(
 }
 
 // What the Matches list shows for a message; photos first, caption if any.
-export function messagePreview(text: string, photoCount: number): string {
+export function messagePreview(
+  text: string,
+  photoCount: number,
+  gift?: Gift,
+): string {
+  if (gift) return `🎁 ${giftLabel(gift.kind)}`;
   if (photoCount === 0) return text;
   if (text.trim()) return `📷 ${text}`;
   return photoCount === 1 ? "📷 Photo" : `📷 ${photoCount} photos`;

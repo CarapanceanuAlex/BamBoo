@@ -22,12 +22,12 @@ module.exports = {
           // One-offs: ink-seal glyph and the photo placeholder glyph.
           "seal-glyph": 19,
           "hero-glyph": 96,
-        }).map(([name, px]) => [name, `calc(${px}px * var(--text-scale, 1))`]),
+        }).map(([name, px]) => [name, `calc(${px}px * var(--text-scale, 0.875))`]),
       ),
       // Line heights that pair with the sizes above; they scale with the text too.
       lineHeight: Object.fromEntries(
         Object.entries({ body: 22, bubble: 21, meta: 15, input: 20 }).map(
-          ([name, px]) => [name, `calc(${px}px * var(--text-scale, 1))`],
+          ([name, px]) => [name, `calc(${px}px * var(--text-scale, 0.875))`],
         ),
       ),
       // Values are set at runtime from src/theme.tsx (light/dark).

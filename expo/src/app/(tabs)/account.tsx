@@ -44,23 +44,30 @@ const themeOptions: {
 const DELETE_WORD = "DELETE";
 
 // A titled card; sections keep the same look.
+// `bare`: no card around the content, for content that is a card itself.
 function Section({
   title,
+  bare = false,
   children,
 }: {
   title: string;
+  bare?: boolean;
   children: React.ReactNode;
 }) {
   const { colors } = useAppTheme();
   return (
     <View className="gap-2">
       <Text className="text-label font-bold text-muted">{title}</Text>
-      <View
-        className="gap-3 rounded-[7px] border-2 border-primary bg-card p-[17px]"
-        style={{ boxShadow: shadowStyle(colors.shadow, sectionShadow) }}
-      >
-        {children}
-      </View>
+      {bare ? (
+        children
+      ) : (
+        <View
+          className="gap-3 rounded-[7px] border-2 border-primary bg-card p-[17px]"
+          style={{ boxShadow: shadowStyle(colors.shadow, sectionShadow) }}
+        >
+          {children}
+        </View>
+      )}
     </View>
   );
 }
@@ -159,34 +166,6 @@ export default function AccountScreen() {
       <View className="-mb-1 flex-row justify-start">
         <BambooCounter />
       </View>
-      {planStatus === "ready" ? (
-        <Section title="Bamboo+">
-          <View className="flex-row items-center gap-2">
-            <Text className="flex-1 text-lead font-extrabold text-ink">
-              {tiers[tier].name}
-            </Text>
-            <TierBadge tier={tier} />
-            <Text className="text-label text-muted">{formatPrice(tier)}</Text>
-          </View>
-          <Text className="text-caption text-muted">
-            {tier === "free"
-              ? "Unlimited likes, see who liked you and no ads from €4.99/month. Test mode: no real payment."
-              : "Thank you for supporting BamBoo. Test mode: no real payment."}
-          </Text>
-          <Button
-            variant={tier === "free" ? "primary" : "secondary"}
-            icon="star-four-points"
-            label={tier === "free" ? "Upgrade" : "Manage subscription"}
-            onPress={() =>
-              router.push(
-                tier === "free" ? "/paywall" : "/settings/subscription",
-              )
-            }
-            className="min-h-[44px] flex-row items-center justify-center gap-2 py-2"
-          />
-          {premium ? <BoostRow /> : null}
-        </Section>
-      ) : null}
 
       {profile ? (
         <Section title="Profile">
@@ -230,7 +209,7 @@ export default function AccountScreen() {
       ) : null}
 
       {profile ? (
-        <Section title="How others see you">
+        <Section title="How others see you" bare>
           {/* PandaCard fills its parent, so the preview gets a fixed height. */}
           <View className="h-[340px]">
             <PandaCard
@@ -348,6 +327,35 @@ export default function AccountScreen() {
         />
         <ScalePicker label="UI size" value={uiScale} onChange={setUiScale} />
       </Section>
+
+      {planStatus === "ready" ? (
+        <Section title="Bamboo+">
+          <View className="flex-row items-center gap-2">
+            <Text className="flex-1 text-lead font-extrabold text-ink">
+              {tiers[tier].name}
+            </Text>
+            <TierBadge tier={tier} />
+            <Text className="text-label text-muted">{formatPrice(tier)}</Text>
+          </View>
+          <Text className="text-caption text-muted">
+            {tier === "free"
+              ? "Unlimited likes, see who liked you and no ads from €4.99/month. Test mode: no real payment."
+              : "Thank you for supporting BamBoo. Test mode: no real payment."}
+          </Text>
+          <Button
+            variant={tier === "free" ? "primary" : "secondary"}
+            icon="star-four-points"
+            label={tier === "free" ? "Upgrade" : "Manage subscription"}
+            onPress={() =>
+              router.push(
+                tier === "free" ? "/paywall" : "/settings/subscription",
+              )
+            }
+            className="min-h-[44px] flex-row items-center justify-center gap-2 py-2"
+          />
+          {premium ? <BoostRow /> : null}
+        </Section>
+      ) : null}
 
       <Button
         variant="secondary"

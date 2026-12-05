@@ -2,32 +2,30 @@ import { useState } from "react";
 import { Text } from "react-native";
 
 import { AppModal } from "./AppModal";
-import { BlockModal, ReportModal } from "./ReportBlockModals";
+import { BlockModal } from "./ReportBlockModals";
 
 type ChatOptionsModalProps = {
   visible: boolean;
   name: string;
-  // Red pandas are impostors; reporting one as such shows a confirmation.
-  impostor?: boolean;
   onClose: () => void;
   // Left out where the action makes no sense, e.g. no Unmatch on a profile.
   onViewProfile?: () => void;
   onUnmatch?: () => void;
-  onReport: (reason: string) => void;
+  // Opens the report flow (a full screen), so the menu only closes.
+  onReport: () => void;
   onBlock: () => void;
 };
 
 export function ChatOptionsModal({
   visible,
   name,
-  impostor,
   onClose,
   onViewProfile,
   onUnmatch,
   onReport,
   onBlock,
 }: ChatOptionsModalProps) {
-  const [step, setStep] = useState<"unmatch" | "report" | "block" | null>(null);
+  const [step, setStep] = useState<"unmatch" | "block" | null>(null);
 
   // Every exit goes through here so the modal reopens on the options step.
   const done = (action: () => void) => () => {
@@ -35,18 +33,6 @@ export function ChatOptionsModal({
     action();
   };
   const close = done(onClose);
-
-  if (step === "report") {
-    return (
-      <ReportModal
-        visible={visible}
-        name={name}
-        impostor={impostor}
-        onClose={close}
-        onSubmit={(reason) => done(() => onReport(reason))()}
-      />
-    );
-  }
 
   if (step === "block") {
     return (
@@ -82,7 +68,14 @@ export function ChatOptionsModal({
     ...(onUnmatch
       ? [{ label: "Unmatch", onPress: () => setStep("unmatch") }]
       : []),
-    { label: "Report", onPress: () => setStep("report") },
+    {
+      label: "Report",
+      // Close first: the report page is pushed on top, and a web modal would stay above it.
+      onPress: done(() => {
+        onClose();
+        onReport();
+      }),
+    },
     { label: "Block", onPress: () => setStep("block") },
   ];
 

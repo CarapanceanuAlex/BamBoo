@@ -763,7 +763,12 @@ export default function ShopScreen() {
                     id === "free" ? "Switch to Free" : `Get ${tiers[id].name}`
                   }
                   onPress={() =>
-                    router.push({ pathname: "/paywall", params: { plan: id } })
+                    id === "free"
+                      ? router.push("/downgrade")
+                      : router.push({
+                          pathname: "/paywall",
+                          params: { plan: id },
+                        })
                   }
                   className={compact}
                 />

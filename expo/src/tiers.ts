@@ -22,6 +22,8 @@ export const tiers: Record<TierId, { name: string; priceMonthly: number }> = {
 // What a tier gets per perk, as shown on the paywall; null = not included.
 type PerkInfo = {
   label: string;
+  // One line on what it does for you (the perk walkthrough after an upgrade).
+  pitch: string;
   icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
   // The cheapest tier that lifts this limit or adds this perk.
   unlockedBy: TierId;
@@ -31,42 +33,49 @@ type PerkInfo = {
 export const perks: Record<Perk, PerkInfo> = {
   likes: {
     label: "Likes",
+    pitch: "Like every panda you fancy, without running out.",
     icon: "heart",
     unlockedBy: "plus",
     values: { free: "50 per day", plus: "Unlimited", premium: "Unlimited" },
   },
   superLikes: {
     label: "Super-likes",
+    pitch: "Stand out: a super-like tells them you really mean it.",
     icon: "star",
     unlockedBy: "plus",
     values: { free: "1 per day", plus: "5 per day", premium: "Unlimited" },
   },
   undos: {
     label: "Undo",
+    pitch: "Swiped too fast? Bring the last panda back.",
     icon: "undo-variant",
     unlockedBy: "plus",
     values: { free: "1 per day", plus: "Unlimited", premium: "Unlimited" },
   },
   whoLikedYou: {
     label: "See who liked you",
+    pitch: "See every panda who already liked you, and match in one tap.",
     icon: "eye",
     unlockedBy: "plus",
     values: { free: null, plus: "Included", premium: "Included" },
   },
   noAds: {
     label: "No ads",
+    pitch: "Just pandas in your deck, no ad cards in between.",
     icon: "advertisements-off",
     unlockedBy: "plus",
     values: { free: null, plus: "Included", premium: "Included" },
   },
   impostorRadar: {
     label: "Impostor radar",
+    pitch: "A hint on red pandas posing as giants, so you can report them.",
     icon: "incognito",
     unlockedBy: "premium",
     values: { free: null, plus: null, premium: "Included" },
   },
   bambooBonus: {
     label: "Monthly bamboo",
+    pitch: "Fresh bamboo lands in your wallet every month.",
     icon: "grass",
     unlockedBy: "plus",
     values: {
@@ -77,12 +86,14 @@ export const perks: Record<Perk, PerkInfo> = {
   },
   boost: {
     label: "Weekly boost",
+    pitch: "Be shown first to nearby pandas for 30 minutes, once a week.",
     icon: "rocket-launch",
     unlockedBy: "premium",
     values: { free: null, plus: null, premium: "30 min, once a week" },
   },
   goldSeal: {
     label: "Gold seal on your card",
+    pitch: "A gold seal on your card shows everyone you are Premium.",
     icon: "seal",
     unlockedBy: "premium",
     values: { free: null, plus: null, premium: "Included" },

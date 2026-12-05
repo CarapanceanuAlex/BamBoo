@@ -38,7 +38,7 @@ Contrast (light / dark): `accent` 3.5:1 / 5.6:1 on `card` (large text and icons 
 
 ## Type scale
 
-System font, no font files. Sizes are named Tailwind classes (`text-title` …) defined in `expo/tailwind.config.js` as `calc(Npx * var(--text-scale))`, so they follow the user's Text size (Small 0.875, Default 1, Large 1.125, Extra large 1.25) on web and native. Never write `text-[Npx]` for text. Line heights are `leading-body` 22, `leading-bubble` 21, `leading-meta` 15, `leading-input` 20 (scaled the same way).
+System font, no font files. Sizes are named Tailwind classes (`text-title` …) defined in `expo/tailwind.config.js` as `calc(Npx * var(--text-scale))`, so they follow the user's Text size (Small 0.875, the default; Medium 1, Large 1.125, Extra large 1.25) on web and native. Never write `text-[Npx]` for text. Line heights are `leading-body` 22, `leading-bubble` 21, `leading-meta` 15, `leading-input` 20 (scaled the same way).
 
 | Style       | Size / weight | Use                                  |
 | ----------- | ------------- | ------------------------------------ |
@@ -68,7 +68,7 @@ Always `boxShadow: shadowStyle(colors.shadow, { y, blur, opacity })`. Never `ele
 
 | Name      | y   | blur | opacity | Where                        |
 | --------- | --- | ---- | ------- | ---------------------------- |
-| `frame`   | 10  | 17   | 0.18    | BambooFrame, large TierBadge |
+| `frame`   | 10  | 17   | 0.18    | large TierBadge              |
 | `seal`    | 2   | 3    | 0.18    | InkSeal (uses `shadowDeep`)  |
 | `section` | 5   | 9    | 0.10    | Account sections, plan cards |
 | `tab`     | -4  | 12   | 0.12    | Bottom nav                   |
@@ -82,7 +82,7 @@ Reuse before writing new markup. Props and previews: see the artifact.
 - Content: `Card`, `PandaAvatar`, `PandaCard` (+ photo credit), `MatchRow`, `PandaRow`, `NotesRow`, `MessageBubble`, `AiTag`, `InterestPicker`, `SwipeCard` / `SwipeDeck`.
 - Feedback: `EmptyState`, `ErrorState`, `LoadingState`, `FieldError`, `AppModal`, `SwipeBurst`.
 - Navigation: `BottomNav`, `ChatHeader`, `SettingsScreen`.
-- Brand: `Decor` (`SumiBackdrop`, `BambooCanopy`, `BambooFrame`, `BambooTabStripe`, `InkSeal`), logos, emojis.
+- Brand: `Decor` (`SumiBackdrop`, `BambooCanopy`, `BambooTabStripe`, `InkSeal`), logos, emojis.
 - `TopFade`: the scene's top strip is solid `background` over the status bar, then fades to clear over the 42px spacer; scrolling pages scroll under it (`useScrollUnderTop`) instead of being cut on a hard line. On every tab and pushed screen.
 - Paid tiers: `TierBadge`, `AdCard` (Free plan deck card, every 6th: blurred Unsplash photo with credit + gold "See plans in the Shop", or the "Earn & spend!" art (`assets/promotion.png`) + Shop button; every ad leads to the Shop; "Ad" tag; swipe right opens the Shop, left or up dismisses it), `LikedYouRow`, `BoostRow`, paywall plan cards. Prices come from `expo/src/tiers.ts` only.
 - Currency: `BambooCounter` (no pill: a 40px bamboo `CurrencyIcon` + the balance in `text-heading`, then a 32px coin + the coin balance in `text-section`, top left of every tab, 44px target, one link that opens the Shop; plain on the Shop itself; only the bamboo part is the fly target, a purchase counts it down with a floating `−amount` in `danger`, a credited coin pack counts the coins up), `CurrencyIcon` (`Decor.tsx`) draws the Shop art: `bamboo` (`assets/bamboo-currency.png`, the bamboo bundle) wherever bamboo is shown or spent, `coin` (`assets/coin-currency.png`, the panda coin, bought with money) for coin balances, packs and exchange prices, `lantern` (`assets/lantern.png`, 30-minute boost) and `flute` (`assets/flute.png`, 24 hours of seeing who liked you) for those items. In a `Button`, pass it as `leading`. Perk lists keep line icons (`grass`) so they match the other perks.
@@ -92,6 +92,8 @@ Reuse before writing new markup. Props and previews: see the artifact.
 - Tab screen: transparent scene, no title row, content starts at `mt-3`, bottom padding `useBottomNavHeight()` plus a margin.
 - Pushed screen: `PushedScene` (opaque, own backdrop), header row `mt-3 h-11 flex-row items-center` with back arrow (26px, `primary`, 44px target) and a left-aligned 29px `title`; a right-hand ⋯ button is the same 26px `primary` icon in a 44px target (Profile). Back is `router.back()`, with `router.replace` fallback for deep links.
 - Chat header (`ChatHeader`): same arrow and ⋯ (26px), centered avatar + name at `heading` 22 (the avatar header is the one exception to the 29px title) + tier and AI tags.
+- Swipe pages (`SwipePager` + `PagerDots`): onboarding slides and payment success, full screen (welcome page with the seal; one perk per page: a 112px `primary` circle icon, `gold` for Premium-only perks, `title` name, the tier's value in `lead` `primary`, a one-line pitch; last page: "Ready to find your bookie?" with Start swiping; dots plus a Next link until the last page). Pages follow the finger or mouse, a quarter width or a flick turns them, 260ms settle (instant under reduced motion).
+- Step flow (`report.tsx`): a sheet with a header row (back arrow on steps 2+, centered 26px icon, `primary` Cancel text), a 3-part progress bar (`h-1.5` segments, done and current in `primary`, others `border`, `meta` labels below; the bar's one label reads "Step n of 3"), then one centered `heading` question per step with a `muted` paragraph, outlined radio rows (`rounded-[7px] border-2`, selected = `primary` border + `secondary` fill + filled radio icon) and a full-width bottom `Button` ("Next", disabled until a choice; last step is the action). Steps slide in from the side (fade under reduced motion); the body scrolls and sits in a `KeyboardAvoidingView`.
 - Settings screen: `SettingsScreen` with `MenuRow` / `ToggleRow` / `Card`; optional `headerAction` text button on the right.
 - Modal: `AppModal`, primary Button first, secondary below, 12px gaps.
 - Empty / error / loading: `EmptyState` and `ErrorState` take a custom `emoji` and one action; `LoadingState` has role `progressbar`. Show only `ApiError` messages.

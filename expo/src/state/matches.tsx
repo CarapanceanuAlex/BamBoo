@@ -12,8 +12,16 @@ import * as api from "../api";
 import { fetchPandaReply } from "../api/chat";
 import { messagePreview } from "../chatPhotos";
 import { getPandaById } from "../data";
-import type { ChatPhoto, LikeOptions, Match, Message, Report } from "../types";
+import type {
+  ChatPhoto,
+  Gift,
+  LikeOptions,
+  Match,
+  Message,
+  Report,
+} from "../types";
 import { useSession } from "./session";
+import { useWallet } from "./wallet";
 
 type MatchesValue = {
   // "loading" until the user's matches and chats arrive from the API.
@@ -35,7 +43,11 @@ type MatchesValue = {
   // Removes the match and chat with this panda and hides it everywhere.
   blockPanda: (pandaId: string) => void;
   // Stores the report, then blocks. A failed block or report restores the panda and match and sets safetyError.
-  reportPanda: (pandaId: string, reason: string) => void;
+  reportPanda: (
+    pandaId: string,
+    reason: string,
+    details?: string,
+  ) => Promise<void>;
   // Pandas passed this session; Discover hides them.
   passedPandaIds: string[];
   passPanda: (pandaId: string) => void;
@@ -48,7 +60,12 @@ type MatchesValue = {
   unblockPanda: (pandaId: string) => Promise<void>;
   getMessages: (matchId: string) => Message[];
   // Adds a message from "me" (status "sending") and updates the match's last-message preview.
-  sendMessage: (matchId: string, text: string, photos?: ChatPhoto[]) => void;
+  sendMessage: (
+    matchId: string,
+    text: string,
+    photos?: ChatPhoto[],
+    gift?: Gift,
+  ) => void;
   // Re-sends a message whose status is "failed".
   retryMessage: (matchId: string, messageId: string) => void;
   // Match ids whose AI panda reply is still pending.
@@ -82,6 +99,7 @@ function MatchesStore({
   userId: string | undefined;
   children: React.ReactNode;
 }) {
+  const { refresh: refreshWallet } = useWallet();
   // The user whose data finished loading (or failed); anything else means loading.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [failedFor, setFailedFor] = useState<string | null>(null);
@@ -354,13 +372,29 @@ function MatchesStore({
   );
 
   const reportPanda = useCallback(
-    (pandaId: string, reason: string) => {
-      const report = { pandaId, reason, reportedAt: new Date().toISOString() };
-      setReports((prev) => [...prev, report]);
-      hidePanda(
+    (pandaId: string, reason: string, details?: string) => {
+      const report = {
         pandaId,
-        () => api.reportPanda(pandaId, reason),
-        () => setReports((prev) => prev.filter((r) => r !== report)),
+        reason,
+        ...(details ? { details } : {}),
+        reportedAt: new Date().toISOString(),
+      };
+      setReports((prev) => [...prev, report]);
+      // Rejects with the api error after the rollback, so the report screen can show it and stay.
+      return new Promise<void>((resolve, reject) =>
+        hidePanda(
+          pandaId,
+          async () => {
+            try {
+              await api.reportPanda(pandaId, reason, details);
+              resolve();
+            } catch (e) {
+              reject(e);
+              throw e;
+            }
+          },
+          () => setReports((prev) => prev.filter((r) => r !== report)),
+        ),
       );
     },
     [hidePanda],
@@ -412,10 +446,19 @@ function MatchesStore({
       localId: string,
       text: string,
       photos?: ChatPhoto[],
+      gift?: Gift,
     ) => {
       try {
         // The local id doubles as the clientId, so a retry is deduped by the API.
-        const saved = await api.sendMessage(matchId, text, localId, photos);
+        const saved = await api.sendMessage(
+          matchId,
+          text,
+          localId,
+          photos,
+          gift,
+        );
+        // The api deducted the gift from the wallet; re-read the counts.
+        if (gift) void refreshWallet();
         // The match may have been removed while the message was on its way.
         if (!matchesRef.current.some((m) => m.id === matchId)) return;
         commitThread(
@@ -427,21 +470,23 @@ function MatchesStore({
         );
         requestReply(matchId);
       } catch {
+        // A gift refused for an empty wallet shows the real count; Retry works once the user has more.
+        if (gift) void refreshWallet();
         if (matchesRef.current.some((m) => m.id === matchId)) {
           setMessageStatus(matchId, localId, "failed");
         }
       }
     },
-    [commitThread, getThread, requestReply, setMessageStatus],
+    [commitThread, getThread, refreshWallet, requestReply, setMessageStatus],
   );
 
   const clientSeqRef = useRef(0);
 
   const sendMessage = useCallback(
-    (matchId: string, text: string, photos?: ChatPhoto[]) => {
+    (matchId: string, text: string, photos?: ChatPhoto[], gift?: Gift) => {
       const now = new Date().toISOString();
       const thread = getThread(matchId);
-      const preview = messagePreview(text, photos?.length ?? 0);
+      const preview = messagePreview(text, photos?.length ?? 0, gift);
       const localId = `local-${now}-${clientSeqRef.current++}`;
       commitThread(matchId, [
         ...thread,
@@ -451,6 +496,7 @@ function MatchesStore({
           sender: "me",
           text,
           ...(photos?.length ? { photos } : {}),
+          ...(gift ? { gift } : {}),
           sentAt: now,
           read: false,
           status: "sending",
@@ -464,7 +510,7 @@ function MatchesStore({
             : m,
         ),
       );
-      void deliver(matchId, localId, text, photos);
+      void deliver(matchId, localId, text, photos, gift);
     },
     [commitMatches, commitThread, deliver, getThread],
   );
@@ -474,7 +520,13 @@ function MatchesStore({
       const message = getThread(matchId).find((m) => m.id === messageId);
       if (!message || message.status !== "failed") return;
       setMessageStatus(matchId, messageId, "sending");
-      void deliver(matchId, messageId, message.text, message.photos);
+      void deliver(
+        matchId,
+        messageId,
+        message.text,
+        message.photos,
+        message.gift,
+      );
     },
     [deliver, getThread, setMessageStatus],
   );

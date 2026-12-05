@@ -212,19 +212,6 @@ export default function PaywallScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 
-  const downgrade = async () => {
-    setBusy(true);
-    try {
-      await changeTier("free");
-      if (mounted.current) setNotice("You're on Free now.");
-    } catch (e) {
-      if (mounted.current)
-        setNotice(userMessage(e, "Could not change your plan. Try again."));
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
-  };
-
   const leaveWelcome = () =>
     router.canGoBack() ? router.back() : router.replace("/discover");
 
@@ -391,10 +378,11 @@ export default function PaywallScreen() {
           variant="gold"
           label={isCurrent ? "Your current plan" : "Continue"}
           disabled={isCurrent}
-          loading={busy && selected === "free"}
-          // Free needs no payment: switching down is local, like Cancel on Manage subscription.
+          // Free needs no payment: the downgrade page shows what is lost, then switches.
           onPress={() =>
-            selected === "free" ? void downgrade() : setConfirmOpen(true)
+            selected === "free"
+              ? router.push("/downgrade")
+              : setConfirmOpen(true)
           }
         />
       </>
