@@ -25,6 +25,39 @@ export const customEmojis = {
 
 export type EmojiName = keyof typeof customEmojis;
 
+// A TextInput can't show images, so the composer types each custom emoji as its closest Unicode
+// emoji; standInsToTokens turns them back into ":name:" tokens on send. Keep them unique.
+export const emojiStandIns: Record<EmojiName, string> = {
+  angry: "😠",
+  awkward: "😬",
+  awkward_smile: "😅",
+  bleh: "😛",
+  concerned_sad: "😟",
+  confused: "😕",
+  cry_laugh: "😂",
+  crying: "😭",
+  drool: "🤤",
+  expressionless: "😑",
+  giga_sad: "😞",
+  happy: "😄",
+  inlove: "😍",
+  kissy: "😗",
+  kissy_with_love: "😘",
+  neutral: "😐",
+  pleading: "🥺",
+  sad: "🙁",
+  scared_surprised: "😱",
+  slight_smile: "🙂",
+  surprised: "😮",
+};
+
+export function standInsToTokens(text: string): string {
+  return (Object.keys(emojiStandIns) as EmojiName[]).reduce(
+    (out, name) => out.split(emojiStandIns[name]).join(`:${name}:`),
+    text,
+  );
+}
+
 export type TextPart =
   { type: "text"; value: string } | { type: "emoji"; name: EmojiName };
 

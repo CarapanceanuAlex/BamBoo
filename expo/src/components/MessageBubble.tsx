@@ -12,12 +12,15 @@ type MessageBubbleProps = {
   panda: Pick<Panda, "name" | "photos">;
   // True on the last message sent by "me": shows Sent / Read.
   showStatus?: boolean;
+  // Called when a failed message is tapped.
+  onRetry?: () => void;
 };
 
 export function MessageBubble({
   message,
   panda,
   showStatus = false,
+  onRetry,
 }: MessageBubbleProps) {
   const { colors } = useAppTheme();
   const [liked, setLiked] = useState(false);
@@ -61,10 +64,28 @@ export function MessageBubble({
   );
 
   if (mine) {
+    const failed = message.status === "failed";
     return (
       <View className="items-end gap-1">
-        <View className="max-w-[80%]">{content}</View>
-        {showStatus ? (
+        {failed ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Message failed to send. Tap to retry"
+            onPress={onRetry}
+            className="max-w-[80%] active:opacity-80"
+          >
+            {content}
+          </Pressable>
+        ) : (
+          <View className="max-w-[80%]">{content}</View>
+        )}
+        {failed ? (
+          <Text className="text-[12px] font-bold text-danger">
+            Failed — tap to retry
+          </Text>
+        ) : message.status === "sending" ? (
+          <Text className="text-[12px] text-muted">Sending…</Text>
+        ) : showStatus ? (
           <View className="flex-row items-center gap-1">
             <MaterialCommunityIcons
               name={message.read ? "check-all" : "check"}

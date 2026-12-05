@@ -15,6 +15,7 @@ import { ChatComposer } from "../../components/ChatComposer";
 import { ChatHeader } from "../../components/ChatHeader";
 import { ChatOptionsModal } from "../../components/ChatOptionsModal";
 import { ErrorState } from "../../components/ErrorState";
+import { LoadingState } from "../../components/LoadingState";
 import { MessageBubble } from "../../components/MessageBubble";
 import { PandaAvatar } from "../../components/PandaAvatar";
 import { getPandaById } from "../../data";
@@ -26,12 +27,15 @@ export default function ChatScreen() {
   // Params can arrive as string[] or be missing; normalise to one string.
   const chatId = Array.isArray(params.id) ? params.id[0] : params.id;
   const {
+    status: matchesStatus,
+    reload,
     getMatch,
     removeMatch,
     blockPanda,
     reportPanda,
     getMessages,
     sendMessage,
+    retryMessage,
     typingMatchIds,
     replyFailed,
     retryReply,
@@ -135,7 +139,15 @@ export default function ChatScreen() {
             onMore={match ? () => setMenuOpen(true) : undefined}
           />
         </View>
-        {!match ? (
+        {!match && matchesStatus === "loading" ? (
+          <LoadingState />
+        ) : !match && matchesStatus === "error" ? (
+          <ErrorState
+            className="mx-[18px] flex-1 justify-center p-7"
+            message="Chats could not be loaded."
+            onRetry={reload}
+          />
+        ) : !match ? (
           <ErrorState
             className="mx-[18px] flex-1 justify-center p-7"
             emoji="giga_sad"
@@ -180,6 +192,7 @@ export default function ChatScreen() {
                       message={message}
                       panda={pandaForAvatar}
                       showStatus={message.id === lastMineId}
+                      onRetry={() => retryMessage(match.id, message.id)}
                     />
                   ))}
                 </>

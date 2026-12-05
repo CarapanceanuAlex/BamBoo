@@ -7,17 +7,29 @@ import {
   ThemeProvider as NavigationThemeProvider,
 } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useState } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { Auth0Provider } from "react-native-auth0";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
+import { userMessage } from "../api";
 import { useNativePageViews } from "../analytics";
 import { BambooCanopy, SumiBackdrop } from "../components/Decor";
 import { PushedScene, useSceneTop } from "../components/PushedScene";
+import { Button } from "../components/Button";
+import { ErrorState } from "../components/ErrorState";
+import { FieldError } from "../components/FieldError";
+import { LoadingState } from "../components/LoadingState";
 import { MatchesProvider } from "../state/matches";
+import { SessionProvider, useEntry, useSession } from "../state/session";
 import { StatusProvider } from "../state/status";
 import { SwipeRequestProvider } from "../state/swipeRequest";
 import { ThemeProvider, useAppTheme } from "../theme";
+
+// Read statically so Expo can inline them at build time.
+const auth0Domain = process.env.EXPO_PUBLIC_AUTH0_DOMAIN;
+const auth0ClientId = process.env.EXPO_PUBLIC_AUTH0_CLIENT_ID;
 
 const rootStyle = { flex: 1 } as const;
 
@@ -38,13 +50,26 @@ export default function RootLayout() {
     <GestureHandlerRootView style={rootStyle}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <MatchesProvider>
-            <StatusProvider>
-              <SwipeRequestProvider>
-                <AppShell />
-              </SwipeRequestProvider>
-            </StatusProvider>
-          </MatchesProvider>
+          {auth0Domain && auth0ClientId ? (
+            <Auth0Provider domain={auth0Domain} clientId={auth0ClientId}>
+              <SessionProvider>
+                <MatchesProvider>
+                  <StatusProvider>
+                    <SwipeRequestProvider>
+                      <AppShell />
+                    </SwipeRequestProvider>
+                  </StatusProvider>
+                </MatchesProvider>
+              </SessionProvider>
+            </Auth0Provider>
+          ) : (
+            <View className="flex-1 justify-center bg-background">
+              <ErrorState
+                title="Auth0 is not configured"
+                message="Set EXPO_PUBLIC_AUTH0_DOMAIN and EXPO_PUBLIC_AUTH0_CLIENT_ID in expo/.env.local."
+              />
+            </View>
+          )}
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -70,9 +95,29 @@ function RootScene({
   );
 }
 
+// The profile could not be loaded while the Auth0 session is live: retry, or log out.
+function SessionError() {
+  const { retry, logOut } = useSession();
+  const [logoutError, setLogoutError] = useState("");
+  return (
+    <View className="absolute inset-0 justify-center gap-3 bg-background px-6">
+      <ErrorState message="Your profile could not be loaded." onRetry={retry} />
+      <Button
+        variant="secondary"
+        icon="logout"
+        label="Log out"
+        onPress={() => logOut().catch((e) => setLogoutError(userMessage(e)))}
+      />
+      {logoutError ? <FieldError>{logoutError}</FieldError> : null}
+    </View>
+  );
+}
+
 function AppShell() {
   const { isDark } = useAppTheme();
   useNativePageViews();
+  const { status } = useSession();
+  const { signedIn, ready } = useEntry();
 
   return (
     <View className="w-full max-w-[448px] flex-1 self-center overflow-hidden bg-background">
@@ -83,6 +128,7 @@ function AppShell() {
         <NavigationThemeProvider
           value={isDark ? darkNavigationTheme : lightNavigationTheme}
         >
+          {/* The Stack stays mounted while loading, so the landing keeps its state across a login. */}
           <Stack
             screenLayout={({ route, children }) =>
               route.name === "index" || route.name === "(tabs)" ? (
@@ -104,8 +150,23 @@ function AppShell() {
             }}
           >
             <Stack.Screen name="index" options={{ animation: "fade" }} />
-            <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+            {/* Guards: logging out (or no profile yet) removes these routes and sends the user back to the landing. */}
+            <Stack.Protected guard={signedIn}>
+              <Stack.Screen name="profile-setup" />
+            </Stack.Protected>
+            <Stack.Protected guard={ready}>
+              <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+              <Stack.Screen name="chat/[id]" />
+              <Stack.Screen name="profile" />
+            </Stack.Protected>
           </Stack>
+          {status === "loading" ? (
+            <View className="absolute inset-0 bg-background">
+              <LoadingState />
+            </View>
+          ) : status === "error" ? (
+            <SessionError />
+          ) : null}
         </NavigationThemeProvider>
       </SafeAreaView>
     </View>

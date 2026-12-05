@@ -1,9 +1,14 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
+import { userMessage } from "../../api";
 import { Button } from "../../components/Button";
 import { EmojiText } from "../../components/EmojiText";
+import { PandaAvatar } from "../../components/PandaAvatar";
+import { FieldError } from "../../components/FieldError";
+import { useSession } from "../../state/session";
 import { STATUS_MAX_LENGTH, useMyStatus } from "../../state/status";
 import { shadowStyle, useAppTheme } from "../../theme";
 import { timeAgo } from "../../time";
@@ -24,13 +29,17 @@ const themeOptions: {
 ];
 
 export default function AccountScreen() {
+  const router = useRouter();
   const { colors, themeMode, setThemeMode } = useAppTheme();
+  const { user, logOut } = useSession();
+  const profile = user?.profile;
   // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
   const { myStatus, setMyStatus } = useMyStatus();
   const [draft, setDraft] = useState(myStatus?.text ?? "");
   // Web has no focus ring on inputs (global.css), so the pill border shows focus instead.
   const [focused, setFocused] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const unchanged = draft.trim() === (myStatus?.text ?? "");
 
   return (
@@ -39,11 +48,36 @@ export default function AccountScreen() {
       contentContainerClassName="px-6 gap-[18px]"
       contentContainerStyle={{ paddingBottom: navHeight + 24 }}
     >
-      <View>
-        <Text className="mt-3 text-center text-[12px] text-muted">
-          Account profiles are not connected yet.
-        </Text>
-      </View>
+      {profile ? (
+        <View
+          className="mt-3 gap-3 rounded-[7px] border-2 border-primary bg-card p-[17px]"
+          style={{ boxShadow: shadowStyle(colors.shadow, sectionShadow) }}
+        >
+          <View className="flex-row items-center gap-3">
+            <PandaAvatar panda={profile} size={64} />
+            <View className="min-w-0 flex-1">
+              <Text
+                numberOfLines={1}
+                className="text-[18px] font-extrabold text-ink"
+              >
+                {profile.name}, {profile.age}
+              </Text>
+              <Text numberOfLines={1} className="text-[13px] text-muted">
+                {user.email}
+              </Text>
+            </View>
+          </View>
+          <Button
+            variant="secondary"
+            icon="pencil"
+            label="Edit profile"
+            onPress={() =>
+              router.push({ pathname: "/profile-setup", params: { edit: "1" } })
+            }
+            className="min-h-[44px] flex-row items-center justify-center gap-2 py-2"
+          />
+        </View>
+      ) : null}
 
       <View
         className="gap-3 rounded-[7px] border-2 border-primary bg-card p-[17px]"
@@ -134,6 +168,23 @@ export default function AccountScreen() {
           })}
         </View>
       </View>
+
+      <Button
+        variant="secondary"
+        icon="logout"
+        label="Log out"
+        onPress={async () => {
+          setLogoutError("");
+          try {
+            // The route guards send the user back to the landing.
+            await logOut();
+          } catch (e) {
+            setLogoutError(userMessage(e));
+          }
+        }}
+        className="min-h-[44px] flex-row items-center justify-center gap-2 py-2"
+      />
+      {logoutError ? <FieldError>{logoutError}</FieldError> : null}
     </ScrollView>
   );
 }

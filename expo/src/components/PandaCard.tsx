@@ -10,6 +10,7 @@ import {
 
 import type { Panda, Photo } from "../types";
 import { timeAgo } from "../time";
+import { AiTag } from "./AiTag";
 import { Card } from "./Card";
 import { decorativeA11y } from "./Decor";
 import { EmojiText } from "./EmojiText";
@@ -24,6 +25,8 @@ export function PhotoCredit({
   photo: Photo;
   links: boolean;
 }) {
+  // The user's own photo has no credit.
+  if (photo.source === "user") return null;
   if (!links) {
     return (
       <Text className={creditClass}>Photo by {photo.author} on Unsplash</Text>
@@ -172,9 +175,16 @@ export function PandaCard({
             {panda.trait}
           </Text>
         ) : null}
-        {panda.species === "red" ? (
-          <View className="self-start rounded-full bg-ink px-2 py-[2px]">
-            <Text className="text-[12px] font-bold text-card">Red panda</Text>
+        {panda.species === "red" || panda.kind === "ai" ? (
+          <View className="flex-row gap-2">
+            {panda.species === "red" ? (
+              <View className="self-start rounded-full bg-ink px-2 py-[2px]">
+                <Text className="text-[12px] font-bold text-card">
+                  Red panda
+                </Text>
+              </View>
+            ) : null}
+            {panda.kind === "ai" ? <AiTag /> : null}
           </View>
         ) : null}
         <Text

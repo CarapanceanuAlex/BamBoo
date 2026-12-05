@@ -4,11 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { EmptyState } from "../../components/EmptyState";
+import { ErrorState } from "../../components/ErrorState";
+import { LoadingState } from "../../components/LoadingState";
 import { FilterModal } from "../../components/FilterModal";
 import { MatchModal } from "../../components/MatchModal";
+import { FieldError } from "../../components/FieldError";
 import { SwipeDeck } from "../../components/SwipeDeck";
 import type { SwipeCardHandle } from "../../components/SwipeCard";
-import { pandas } from "../../data";
+import { listDiscoverProfiles, userMessage } from "../../api";
 import {
   defaultFilters,
   filtersActive,
@@ -27,6 +30,8 @@ export default function DiscoverScreen() {
   // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
   const {
+    status: matchesStatus,
+    reload: reloadMatches,
     addMatch,
     undoMatch,
     getMatch,
@@ -37,6 +42,11 @@ export default function DiscoverScreen() {
   const { pendingSwipe, clearPendingSwipe } = useSwipeRequest();
   const focused = useIsFocused();
   const deckRef = useRef<SwipeCardHandle>(null);
+  const [profiles, setProfiles] = useState<Panda[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Pandas whose like is still with the API: hidden so the card does not flash back.
+  const [likingIds, setLikingIds] = useState<string[]>([]);
+  const [likeError, setLikeError] = useState("");
   // Passes last for this session only.
   const [passedIds, setPassedIds] = useState<string[]>([]);
   const [justMatched, setJustMatched] = useState<{
@@ -55,8 +65,28 @@ export default function DiscoverScreen() {
   // The undone panda goes back on top of the deck.
   const [returnedId, setReturnedId] = useState<string | null>(null);
 
-  const available = pandas.filter(
-    (p) => !seenPandaIds.has(p.id) && !passedIds.includes(p.id),
+  useEffect(() => {
+    if (profiles !== null || loadFailed) return;
+    let cancelled = false;
+    listDiscoverProfiles()
+      .then((list) => !cancelled && setProfiles(list))
+      .catch(() => !cancelled && setLoadFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [profiles, loadFailed]);
+  const loading = profiles === null || matchesStatus === "loading";
+  const failed = loadFailed || matchesStatus === "error";
+  const retry = () => {
+    setLoadFailed(false);
+    if (matchesStatus === "error") reloadMatches();
+  };
+
+  const available = (profiles ?? []).filter(
+    (p) =>
+      !seenPandaIds.has(p.id) &&
+      !passedIds.includes(p.id) &&
+      !likingIds.includes(p.id),
   );
   const deck = available
     .filter((p) => p.id === returnedId || matchesFilters(p, filters))
@@ -79,17 +109,27 @@ export default function DiscoverScreen() {
   const handleSwiped = useCallback(
     (panda: Panda, direction: SwipeDirection) => {
       setReturnedId(null);
+      setLikeError("");
       if (direction === "pass") {
         setPassedIds((prev) => [...prev, panda.id]);
         setLastSwipe({ pandaId: panda.id });
         return;
       }
-      const match = addMatch(panda.id, {
-        superLike: direction === "superlike",
-      });
-      setLastSwipe({ pandaId: panda.id, matchId: match.id });
-      setJustMatched({ match, panda });
-      setModalOpen(true);
+      setLikingIds((prev) => [...prev, panda.id]);
+      addMatch(panda.id, { superLike: direction === "superlike" })
+        .then((match) => {
+          if (!match) return;
+          setLastSwipe({ pandaId: panda.id, matchId: match.id });
+          setJustMatched({ match, panda });
+          setModalOpen(true);
+        })
+        // The like did not go through: the card returns to the deck.
+        .catch((e) =>
+          setLikeError(userMessage(e, "Could not send your like. Try again.")),
+        )
+        .finally(() =>
+          setLikingIds((prev) => prev.filter((id) => id !== panda.id)),
+        );
     },
     [addMatch],
   );
@@ -146,8 +186,21 @@ export default function DiscoverScreen() {
           ) : null}
         </Pressable>
       </View>
+      {likeError ? (
+        <View className="items-center pt-2">
+          <FieldError>{likeError}</FieldError>
+        </View>
+      ) : null}
       <View className="mt-2 flex-1">
-        {deck.length === 0 ? (
+        {failed ? (
+          <ErrorState
+            className="flex-1 justify-center p-7"
+            message="Profiles could not be loaded."
+            onRetry={retry}
+          />
+        ) : loading ? (
+          <LoadingState />
+        ) : deck.length === 0 ? (
           available.length > 0 ? (
             <EmptyState
               className="flex-1 justify-center p-7"

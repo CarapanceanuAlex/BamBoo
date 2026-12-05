@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Text, View } from "react-native";
 
+import { useSession } from "../state/session";
 import { useAppTheme } from "../theme";
 import type { Panda } from "../types";
 import { AppModal } from "./AppModal";
@@ -28,6 +29,7 @@ export function MatchModal({
   onSendMessage,
 }: MatchModalProps) {
   const { colors } = useAppTheme();
+  const { user } = useSession();
   return (
     <AppModal
       visible={visible}
@@ -40,17 +42,7 @@ export function MatchModal({
         {...decorativeA11y}
         className="mb-4 flex-row items-center justify-center gap-4"
       >
-        {/* You have no photo yet, so an account icon stands in like on the Notes row. */}
-        <View
-          className="items-center justify-center rounded-full bg-secondary"
-          style={{ width: 80, height: 80 }}
-        >
-          <MaterialCommunityIcons
-            name="account"
-            size={44}
-            color={colors.primary}
-          />
-        </View>
+        <PandaAvatar panda={user?.profile ?? noPanda} size={80} />
         <MaterialCommunityIcons
           name={superLike ? "star" : "heart"}
           size={32}
@@ -58,14 +50,14 @@ export function MatchModal({
         />
         <PandaAvatar panda={panda ?? noPanda} size={80} />
       </View>
-      {panda?.photos[0] ? (
-        <View className="mb-3 items-center">
+      <View className="items-center gap-3">
+        {panda?.photos[0] ? (
           <PhotoCredit photo={panda.photos[0]} links />
-        </View>
-      ) : null}
-      <Text className="text-center text-[15px] leading-[22px] text-ink">
-        You and {panda?.name} like each other.
-      </Text>
+        ) : null}
+        <Text className="text-center text-[15px] leading-[22px] text-ink">
+          You and {panda?.name} like each other.
+        </Text>
+      </View>
     </AppModal>
   );
 }

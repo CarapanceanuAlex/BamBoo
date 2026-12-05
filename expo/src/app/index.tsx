@@ -1,8 +1,12 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import { Image, Text, TouchableOpacity, View } from "react-native";
 
+import { userMessage } from "../api";
 import { BambooFrame } from "../components/Decor";
+import { FieldError } from "../components/FieldError";
+import { useEntry, useSession } from "../state/session";
 import { shadowStyle, useAppTheme } from "../theme";
 
 // Shadows stay on style: no Tailwind class maps to this exact shadow.
@@ -11,6 +15,31 @@ const buttonShadow = { y: 4, blur: 10, opacity: 0.15 };
 export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
+  const { logIn } = useSession();
+  const { destination } = useEntry();
+  const [error, setError] = useState("");
+  // Set on tap: only a user who asked to enter is moved on, not one who just restored a session.
+  const [entering, setEntering] = useState(false);
+
+  // replace: the landing is not a place to come back to; tabs are the app root.
+  useEffect(() => {
+    if (entering && destination !== "login") router.replace(destination);
+  }, [entering, destination, router]);
+
+  const start = async () => {
+    if (destination !== "login") {
+      router.replace(destination);
+      return;
+    }
+    setError("");
+    setEntering(true);
+    try {
+      await logIn();
+    } catch (e) {
+      setEntering(false);
+      setError(userMessage(e));
+    }
+  };
 
   return (
     <View className="flex-1">
@@ -31,8 +60,7 @@ export default function HomeScreen() {
           accessibilityLabel="Get swiping"
           className="min-h-[48px] min-w-[190px] flex-row items-center justify-center gap-[10px] rounded-lg bg-primary py-[13px]"
           style={{ boxShadow: shadowStyle(colors.shadow, buttonShadow) }}
-          // replace: tabs are the app root, so back must not return to the landing.
-          onPress={() => router.replace("/discover")}
+          onPress={start}
         >
           <Text className="text-[15px] font-bold lowercase text-on-primary">
             get swiping
@@ -43,6 +71,7 @@ export default function HomeScreen() {
             color={colors.onPrimary}
           />
         </TouchableOpacity>
+        {error ? <FieldError>{error}</FieldError> : null}
       </View>
     </View>
   );

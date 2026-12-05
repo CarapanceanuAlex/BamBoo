@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { useAppTheme } from "../theme";
 import type { Panda } from "../types";
+import { AiTag } from "./AiTag";
 import { PandaAvatar } from "./PandaAvatar";
 
 type ChatHeaderProps = {
@@ -38,6 +39,7 @@ export function ChatHeader({ panda, onBack, onMore }: ChatHeaderProps) {
         >
           {panda?.name ?? "Chat"}
         </Text>
+        {panda?.kind === "ai" ? <AiTag /> : null}
       </View>
       {onMore ? (
         <Pressable

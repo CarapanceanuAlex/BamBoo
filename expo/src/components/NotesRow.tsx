@@ -1,11 +1,10 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { getPandaById } from "../data";
 import { useMatches } from "../state/matches";
+import { useSession } from "../state/session";
 import { useMyStatus } from "../state/status";
-import { useAppTheme } from "../theme";
 import { EmojiText } from "./EmojiText";
 import { PandaAvatar } from "./PandaAvatar";
 
@@ -32,7 +31,7 @@ function Bubble({ text, muted }: { text: string; muted?: boolean }) {
 // Instagram-Notes-style row: your note first, then matches that have a status.
 export function NotesRow() {
   const router = useRouter();
-  const { colors } = useAppTheme();
+  const { user } = useSession();
   const { matches } = useMatches();
   const { myStatus } = useMyStatus();
 
@@ -51,16 +50,10 @@ export function NotesRow() {
         onPress={() => router.navigate("/account")}
       >
         <Bubble text={myStatus?.text ?? "+ Your note"} muted={!myStatus} />
-        <View
-          className="items-center justify-center rounded-full bg-secondary"
-          style={{ width: AVATAR, height: AVATAR }}
-        >
-          <MaterialCommunityIcons
-            name="account"
-            size={36}
-            color={colors.primary}
-          />
-        </View>
+        <PandaAvatar
+          panda={user?.profile ?? { name: "You", photos: [] }}
+          size={AVATAR}
+        />
         <Text className="mt-1 text-[12px] text-muted">You</Text>
       </Pressable>
       {matches.map((match) => {

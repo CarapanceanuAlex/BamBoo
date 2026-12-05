@@ -8,6 +8,7 @@ const photos: Partial<Record<string, Photo[]>> = photoData;
 export const pandas = [
   {
     id: "p1",
+    kind: "ai",
     name: "Mei",
     species: "giant",
     age: 24,
@@ -26,6 +27,7 @@ export const pandas = [
   },
   {
     id: "p2",
+    kind: "ai",
     name: "Bao",
     species: "giant",
     age: 27,
@@ -44,6 +46,7 @@ export const pandas = [
   },
   {
     id: "p9",
+    kind: "ai",
     name: "Momo",
     species: "red",
     age: 22,
@@ -62,6 +65,7 @@ export const pandas = [
   },
   {
     id: "p3",
+    kind: "ai",
     name: "Lin",
     species: "giant",
     age: 25,
@@ -77,6 +81,7 @@ export const pandas = [
   },
   {
     id: "p4",
+    kind: "ai",
     name: "Tao",
     species: "giant",
     age: 29,
@@ -95,6 +100,7 @@ export const pandas = [
   },
   {
     id: "p10",
+    kind: "ai",
     name: "Kiko",
     species: "red",
     age: 26,
@@ -109,6 +115,7 @@ export const pandas = [
   },
   {
     id: "p5",
+    kind: "ai",
     name: "Xiao",
     species: "giant",
     age: 23,
@@ -127,6 +134,7 @@ export const pandas = [
   },
   {
     id: "p6",
+    kind: "ai",
     name: "Hua",
     species: "giant",
     age: 26,
@@ -145,6 +153,7 @@ export const pandas = [
   },
   {
     id: "p11",
+    kind: "ai",
     name: "Rui",
     species: "red",
     age: 28,
@@ -159,6 +168,7 @@ export const pandas = [
   },
   {
     id: "p7",
+    kind: "ai",
     name: "Jun",
     species: "giant",
     age: 30,
@@ -177,6 +187,7 @@ export const pandas = [
   },
   {
     id: "p8",
+    kind: "ai",
     name: "Yue",
     species: "giant",
     age: 28,
@@ -192,6 +203,55 @@ export const pandas = [
     },
     personality:
       "Playful and rhythmic, full of moon and drumbeat metaphors. Teases lightly and loves a good tempo.",
+  },
+  // Mock real users: no photos, no personality, never answered by the chat model.
+  {
+    id: "u1",
+    kind: "user",
+    name: "Lin",
+    species: "giant",
+    age: 25,
+    bio: "Weekend potter, weekday spreadsheet wrangler.",
+    photos: [],
+    interests: ["pottery", "tea", "hiking"],
+    location: "Chengdu",
+    distanceKm: 4,
+  },
+  {
+    id: "u2",
+    kind: "user",
+    name: "Jun",
+    species: "red",
+    age: 29,
+    bio: "Climbing gym regular. Will share my snacks.",
+    photos: [],
+    interests: ["climbing", "fruit", "board games"],
+    location: "Wolong",
+    distanceKm: 21,
+  },
+  {
+    id: "u3",
+    kind: "user",
+    name: "Xiao",
+    species: "giant",
+    age: 23,
+    bio: "Learning the erhu. Neighbours are patient.",
+    photos: [],
+    interests: ["music", "calligraphy", "naps"],
+    location: "Leshan",
+    distanceKm: 48,
+  },
+  {
+    id: "u4",
+    kind: "user",
+    name: "Rui",
+    species: "red",
+    age: 26,
+    bio: "Photographer chasing misty mornings.",
+    photos: [],
+    interests: ["photography", "stargazing", "cooking"],
+    location: "Ya'an",
+    distanceKm: 33,
   },
 ] satisfies Panda[];
 
@@ -309,7 +369,7 @@ const messages = [
     sentAt: "2026-12-01T22:10:00Z",
     read: false,
   },
-] satisfies Message[];
+] satisfies Omit<Message, "status">[];
 
 export const moods = [
   {
@@ -340,5 +400,7 @@ export function getPandaById(id: string): Panda | undefined {
 }
 
 export function getMessagesForMatch(matchId: string): Message[] {
-  return messages.filter((m) => m.matchId === matchId);
+  return messages
+    .filter((m) => m.matchId === matchId)
+    .map((m) => ({ ...m, status: "sent" as const }));
 }

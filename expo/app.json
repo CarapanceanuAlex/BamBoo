@@ -7,7 +7,11 @@
     "icon": "../assets/icon.png",
     "scheme": "bamboo",
     "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.bamboo.app"
+    },
     "android": {
+      "package": "com.bamboo.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "../assets/android-icon-foreground.png",
@@ -23,6 +27,12 @@
     "plugins": [
       "expo-router",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "BamBoo uses your photos to set your profile picture."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#f8faf1",
@@ -32,6 +42,20 @@
             "backgroundColor": "#171d19",
             "image": "../assets/splash-icon.png"
           }
+        }
+      ],
+      [
+        "react-native-auth0",
+        {
+          "domain": "dev-d7g2epe5cmyyqncf.eu.auth0.com",
+          "customScheme": "bamboo"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": { "minSdkVersion": 26 },
+          "ios": { "deploymentTarget": "16.4" }
         }
       ]
     ],

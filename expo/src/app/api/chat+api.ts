@@ -38,7 +38,8 @@ export async function POST(request: Request) {
 
   const panda =
     typeof body.pandaId === "string" ? getPandaById(body.pandaId) : undefined;
-  if (!panda) {
+  // Real users are never answered by the model.
+  if (!panda || panda.kind !== "ai" || !panda.personality) {
     return Response.json({ error: "Unknown panda." }, { status: 400 });
   }
   // Skips bad entries so one odd message can't block a chat for good.

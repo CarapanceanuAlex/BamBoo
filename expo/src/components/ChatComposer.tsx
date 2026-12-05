@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 
-import type { EmojiName } from "../emojis";
+import { emojiStandIns, standInsToTokens, type EmojiName } from "../emojis";
 import { useAppTheme } from "../theme";
 import { EmojiTray } from "./EmojiTray";
 
@@ -25,7 +25,7 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
 
   const send = () => {
     if (!canSend) return;
-    onSend(text.trim());
+    onSend(standInsToTokens(text.trim()));
     setText("");
     // Web never reports a smaller content height, so shrink back to one line here.
     setContentHeight(0);
@@ -38,7 +38,7 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
     >
       {trayOpen ? (
         <EmojiTray
-          onPick={(name: EmojiName) => setText((t) => `${t}:${name}:`)}
+          onPick={(name: EmojiName) => setText((t) => t + emojiStandIns[name])}
         />
       ) : null}
       <View className="flex-row items-end gap-2 px-[18px] py-3">
