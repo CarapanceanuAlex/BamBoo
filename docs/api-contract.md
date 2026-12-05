@@ -228,21 +228,25 @@ type Message = {
   id: string;
   matchId: string;
   sender: string; // sender's id; the app maps the logged-in user's id to "me"
-  text: string; // suggest a 1000-char cap (the app has none yet); custom emojis travel as ":name:" tokens, store as-is
+  text: string; // suggest a 1000-char cap (the app has none yet); custom emojis travel as ":name:" tokens, store as-is; the caption when `photos` is set, may be empty then
+  photos?: { url: string; width: number; height: number }[]; // 1 to 4 pictures; absent for text-only
   sentAt: string;
   read: boolean;
 };
 // The app adds a local `status` ("sending" | "sent" | "failed") to its own messages; the server doesn't store it.
 ```
 
-| Method | Path                                           | Body                 | Returns                                                                                                        |
-| ------ | ---------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------- |
-| GET    | `/matches/{matchId}/messages?since=<ISO date>` | –                    | `Message[]` oldest first; with `since`, only newer ones (**not wired yet:** the app loads whole threads today) |
-| POST   | `/matches/{matchId}/messages`                  | `{ text, clientId }` | `Message`                                                                                                      |
-| POST   | `/matches/{matchId}/read`                      | –                    | `204`, marks the other side's messages read, resets `unreadCount`                                              |
+| Method | Path                                           | Body                                                           | Returns                                                                                                        |
+| ------ | ---------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| GET    | `/matches/{matchId}/messages?since=<ISO date>` | –                                                              | `Message[]` oldest first; with `since`, only newer ones (**not wired yet:** the app loads whole threads today) |
+| POST   | `/matches/{matchId}/messages`                  | `{ text, clientId, photos? }`                                  | `Message`                                                                                                      |
+| POST   | `/matches/{matchId}/messages/photos`           | `multipart/form-data`, field `photo` (jpeg/png/webp, max 5 MB) | `{ url, width, height }`. Upload first, then reference the results in `photos`                                 |
+| POST   | `/matches/{matchId}/read`                      | –                                                              | `204`, marks the other side's messages read, resets `unreadCount`                                              |
 
 - `clientId`: a random id the app makes per message. Retrying a failed send reuses it, so the server must not store the same `clientId` twice in a match (return the existing message instead).
 - `404` "This chat no longer exists." if the match was deleted or you're blocked.
+- **Chat photos:** a message needs `text` or 1 to 4 `photos` (else `400`). Reject non-image types and more than 4 with `400`; store files in object storage, only `url`/`width`/`height` in Postgres. `GET` returns `photos` with URLs the other side can load. The mock keeps the local file URI and is not wired to the upload endpoint yet.
+- Match preview: for a photo message set `lastMessage` to `"📷 <caption>"`, or `"📷 Photo"` / `"📷 N photos"` when there is no caption.
 
 ### Live updates
 
@@ -256,6 +260,7 @@ Polling for now; no websocket needed for the first version.
 
 - The app keeps asking `POST /api/chat` (Expo API route in `expo/src/app/api/chat+api.ts`, key on the server) for an AI panda's reply.
 - **Needed from the backend:** store AI replies like any other message (sender = the AI panda's id), so they survive reloads and devices. Cleanest: the backend calls the AI itself after saving the user's message in an AI match, then saves the reply; the app just polls. Until then, the app saves nothing for AI replies.
+- Photos: the app sends the newest photo message's images (base64 data URLs, jpeg/png/webp, max 1.5 MB each, 4 MB total, at most 4) to `POST /api/chat`, which rejects anything else with `400`. If the backend calls the AI itself, it must give the model the stored image URLs. Older photo messages reach the model only as "[they sent you N photos]". Image input to Paralon is behind `PARALON_VISION=1` until confirmed; off, the model sees that note for every photo message.
 - Typing indicator: only shown for AI pandas while the reply is pending; no endpoint needed.
 
 ## Safety
@@ -279,7 +284,7 @@ Polling for now; no websocket needed for the first version.
 | `photos`   | `id`, `profile_id`, `url`, `thumb_url`, `alt`, `source`, `author`, `author_url`, `unsplash_url`, `position`                                                                                               |
 | `swipes`   | `from_user_id`, `to_profile_id`, `kind` (`like`/`superlike`/`pass`), `created_at`; unique pair                                                                                                            |
 | `matches`  | `id`, `user_a`, `profile_b`, `super_like`, `matched_at`, `deleted_at`                                                                                                                                     |
-| `messages` | `id`, `match_id`, `sender_id`, `client_id`, `text`, `sent_at`, `read_at`; unique (`match_id`, `client_id`)                                                                                                |
+| `messages` | `id`, `match_id`, `sender_id`, `client_id`, `text`, `photos jsonb` (url, width, height), `sent_at`, `read_at`; unique (`match_id`, `client_id`)                                                           |
 | `blocks`   | `blocker_id`, `blocked_id`, `created_at`                                                                                                                                                                  |
 | `reports`  | `id`, `reporter_id`, `reported_id`, `reason`, `created_at`                                                                                                                                                |
 
