@@ -5,6 +5,9 @@ import { messagePreview } from "../chatPhotos";
 import { defaultFilters } from "../filters";
 import {
   DAILY_BAMBOO,
+  exchangeById,
+  FLUTE_DURATION_MS,
+  isFluteActive,
   itemById,
   monthlyBonus,
   packById,
@@ -97,7 +100,11 @@ type UserData = {
   usage: Usage;
   boost: Boost;
   // Bamboo wallet; claimedOn is the local date (YYYY-MM-DD) of the last daily claim.
+  coins: number;
   bamboo: number;
+  lanterns: number;
+  flutes: number;
+  likesUnlockedUntil: string | null;
   extraSuperLikes: number;
   extraUndos: number;
   claimedOn: string | null;
@@ -131,7 +138,11 @@ function requireData(): { user: ApiUser; data: UserData } {
     renewsAt: null,
     usage: emptyUsage(new Date()),
     boost: { availableAt: new Date().toISOString(), activeUntil: null },
+    coins: 0,
     bamboo: 0,
+    lanterns: 0,
+    flutes: 0,
+    likesUnlockedUntil: null,
     extraSuperLikes: 0,
     extraUndos: 0,
     claimedOn: null,
@@ -538,7 +549,11 @@ export async function getLikesReceived(): Promise<LikesReceived> {
     .map(withMyDistance);
   return {
     count: liked.length,
-    pandas: tierHasPerk(data.tier, "whoLikedYou") ? liked : [],
+    pandas:
+      tierHasPerk(data.tier, "whoLikedYou") ||
+      isFluteActive(data.likesUnlockedUntil, new Date())
+        ? liked
+        : [],
   };
 }
 
@@ -550,7 +565,13 @@ function toWallet(data: UserData, now: Date): Wallet {
   const next = new Date(now);
   next.setHours(24, 0, 0, 0);
   return {
+    coins: data.coins,
     bamboo: data.bamboo,
+    lanterns: data.lanterns,
+    flutes: data.flutes,
+    likesUnlockedUntil: isFluteActive(data.likesUnlockedUntil, now)
+      ? data.likesUnlockedUntil
+      : null,
     extraSuperLikes: data.extraSuperLikes,
     extraUndos: data.extraUndos,
     nextDailyClaimAt: claimable ? null : next.toISOString(),
@@ -561,12 +582,13 @@ export async function getWallet(): Promise<Wallet> {
   return toWallet((await begin()).data, new Date());
 }
 
-// Mock only: the demo account starts with some bamboo (once).
-export function seedBamboo(amount: number) {
+// Mock only: the demo account starts with some bamboo and coins (once).
+export function seedBamboo(amount: number, coins = 0) {
   const { data } = requireData();
   if (data.seeded) return;
   data.seeded = true;
   data.bamboo += amount;
+  data.coins += coins;
 }
 
 // One free claim per local calendar day.
@@ -593,16 +615,62 @@ export async function buyItem(itemId: string): Promise<Wallet> {
   return toWallet(data, new Date());
 }
 
+// Spends coins on bamboo, a lantern or a flute.
+export async function exchange(itemId: string): Promise<Wallet> {
+  const { data } = await begin();
+  const item = exchangeById(itemId);
+  if (!item) throw new ApiError("Unknown item.", 400);
+  if (data.coins < item.cost) throw new ApiError("Not enough coins.", 400);
+  data.coins -= item.cost;
+  if (item.kind === "bamboo") data.bamboo += item.quantity;
+  else if (item.kind === "lantern") data.lanterns += item.quantity;
+  else data.flutes += item.quantity;
+  return toWallet(data, new Date());
+}
+
+// Uses a lantern: a 30-minute boost on any plan. Lighting one while a boost runs extends it; Premium's weekly cooldown is untouched.
+export async function lightLantern(): Promise<Subscription> {
+  const { data } = await begin();
+  const now = new Date();
+  if (data.lanterns < 1) throw new ApiError("You have no lanterns.", 400);
+  const running = data.boost.activeUntil
+    ? new Date(data.boost.activeUntil).getTime()
+    : 0;
+  data.lanterns -= 1;
+  data.boost = {
+    ...data.boost,
+    activeUntil: new Date(
+      Math.max(running, now.getTime()) + BOOST_DURATION_MS,
+    ).toISOString(),
+  };
+  return toSubscription(data, now);
+}
+
+// Uses a flute: see who liked you for 24 hours on any plan. One at a time (409 while it plays).
+export async function playFlute(): Promise<Wallet> {
+  const { data } = await begin();
+  const now = new Date();
+  if (data.flutes < 1) throw new ApiError("You have no flutes.", 400);
+  if (isFluteActive(data.likesUnlockedUntil, now)) {
+    throw new ApiError("Your flute is already playing.", 409);
+  }
+  data.flutes -= 1;
+  data.likesUnlockedUntil = new Date(
+    now.getTime() + FLUTE_DURATION_MS,
+  ).toISOString();
+  return toWallet(data, now);
+}
+
 // Mock backend: credits a pack after a paid Mollie test payment; the same paymentId never pays twice.
 // Security note: the client calling this after "paid" can be faked; the real backend must credit it itself from Mollie's webhook.
-export async function creditBambooPack(
+export async function creditCoinPack(
   packId: string,
   paymentId?: string,
 ): Promise<Wallet> {
   const { data } = await begin();
   if (!isPackId(packId)) throw new ApiError("Unknown pack.", 400);
   if (!paymentId || !data.creditedPayments.has(paymentId)) {
-    data.bamboo += packById(packId).bamboo;
+    data.coins += packById(packId).coins;
     if (paymentId) data.creditedPayments.add(paymentId);
   }
   return toWallet(data, new Date());

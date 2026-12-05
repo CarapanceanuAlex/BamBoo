@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 
 import { useAppTheme } from "../theme";
+import { Shine } from "./Shine";
 
 type ButtonProps = {
   label: string;
@@ -15,6 +16,8 @@ type ButtonProps = {
   loading?: boolean;
   // Read by screen readers instead of label, when the label alone (a price) says too little.
   accessibilityLabel?: string;
+  // Purchase buttons: a light sweep and twinkling sparkles (while enabled).
+  shiny?: boolean;
   // Replaces the default layout classes (min height, padding), like BambooFrame; the variant look stays.
   className?: string;
 };
@@ -41,6 +44,7 @@ export function Button({
   loading = false,
   className,
   accessibilityLabel,
+  shiny = false,
 }: ButtonProps) {
   const { colors, ui } = useAppTheme();
   const look = variants[variant];
@@ -58,6 +62,7 @@ export function Button({
         disabled ? "opacity-50" : ""
       } ${className ?? layout}`}
     >
+      {shiny && !inactive ? <Shine /> : null}
       {loading ? (
         <ActivityIndicator color={fg} />
       ) : leading ? (

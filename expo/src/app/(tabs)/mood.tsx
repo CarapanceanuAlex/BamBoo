@@ -14,12 +14,14 @@ import type { Panda } from "../../types";
 import { useAppTheme } from "../../theme";
 import { useMatches } from "../../state/matches";
 import { useBottomNavHeight } from "../../components/BottomNav";
+import { useScrollUnderTop } from "../../components/PushedScene";
 
 export default function MoodScreen() {
   const { colors } = useAppTheme();
   const router = useRouter();
   // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
+  const scrollTop = useScrollUnderTop();
   const { blockedPandaIds } = useMatches();
   const [moodId, setMoodId] = useState(moods[0].id);
   const mood = moods.find((m) => m.id === moodId) ?? moods[0];
@@ -30,9 +32,13 @@ export default function MoodScreen() {
 
   return (
     <ScrollView
+      {...scrollTop.scrollProps}
       className="flex-1"
       contentContainerClassName="px-6"
-      contentContainerStyle={{ paddingBottom: navHeight + 24 }}
+      contentContainerStyle={{
+        paddingTop: scrollTop.pad(),
+        paddingBottom: navHeight + 24,
+      }}
     >
       <View className="mt-3 flex-row justify-start">
         <BambooCounter />

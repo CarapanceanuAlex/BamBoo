@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import * as api from "../api";
-import type { PackId, ShopItemId, Wallet } from "../types";
+import type { ExchangeItemId, PackId, ShopItemId, Wallet } from "../types";
 import { useSession } from "./session";
 
 type WalletValue = {
@@ -19,6 +19,9 @@ type WalletValue = {
   // Extras owned; 0 until loaded.
   extraSuperLikes: number;
   extraUndos: number;
+  coins: number;
+  lanterns: number;
+  flutes: number;
   // The free daily claim is possible now (re-checked at the claim's next date).
   canClaim: boolean;
   // Quiet re-read after a swipe may have used an extra; never rejects.
@@ -26,6 +29,10 @@ type WalletValue = {
   // These reject with the ApiError so the screen can show its message.
   claimDaily: () => Promise<void>;
   buy: (itemId: ShopItemId) => Promise<void>;
+  // Coins for bamboo, a lantern or a flute.
+  exchange: (itemId: ExchangeItemId) => Promise<void>;
+  // Uses a flute: who liked you is visible for 24 hours.
+  playFlute: () => Promise<void>;
   // After a paid test payment (the mock stands in for the backend's webhook).
   creditPack: (packId: PackId, paymentId: string) => Promise<void>;
 };
@@ -98,9 +105,14 @@ function WalletStore({
     (itemId: ShopItemId) => apply(api.buyItem(itemId)),
     [apply],
   );
+  const exchange = useCallback(
+    (itemId: ExchangeItemId) => apply(api.exchange(itemId)),
+    [apply],
+  );
+  const playFlute = useCallback(() => apply(api.playFlute()), [apply]);
   const creditPack = useCallback(
     (packId: PackId, paymentId: string) =>
-      apply(api.creditBambooPack(packId, paymentId)),
+      apply(api.creditCoinPack(packId, paymentId)),
     [apply],
   );
 
@@ -111,6 +123,9 @@ function WalletStore({
       wallet,
       extraSuperLikes: wallet?.extraSuperLikes ?? 0,
       extraUndos: wallet?.extraUndos ?? 0,
+      coins: wallet?.coins ?? 0,
+      lanterns: wallet?.lanterns ?? 0,
+      flutes: wallet?.flutes ?? 0,
       canClaim: wallet
         ? !wallet.nextDailyClaimAt ||
           now >= new Date(wallet.nextDailyClaimAt).getTime()
@@ -118,9 +133,22 @@ function WalletStore({
       refresh,
       claimDaily,
       buy,
+      exchange,
+      playFlute,
       creditPack,
     }),
-    [wallet, failed, now, reload, refresh, claimDaily, buy, creditPack],
+    [
+      wallet,
+      failed,
+      now,
+      reload,
+      refresh,
+      claimDaily,
+      buy,
+      exchange,
+      playFlute,
+      creditPack,
+    ],
   );
 
   return <WalletContext value={value}>{children}</WalletContext>;

@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "../components/Button";
 import { BambooFrame, decorativeA11y, TierBadge } from "../components/Decor";
+import { useScrollUnderTop } from "../components/PushedScene";
 import { LoadingState } from "../components/LoadingState";
 import { SwipeBurst } from "../components/SwipeBurst";
 import { useSubscription } from "../state/subscription";
@@ -34,6 +35,7 @@ const formatDate = (iso: string) =>
 export default function PaymentSuccessScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const scrollTop = useScrollUnderTop();
   const { colors } = useAppTheme();
   const reduced = useReducedMotion();
   const params = useLocalSearchParams<{ tier?: string }>();
@@ -69,8 +71,10 @@ export default function PaymentSuccessScreen() {
       style={{ paddingBottom: insets.bottom + 16 }}
     >
       <ScrollView
+        {...scrollTop.scrollProps}
         className="flex-1"
         contentContainerClassName="gap-5 py-4"
+        contentContainerStyle={{ paddingTop: scrollTop.pad(16) }}
         showsVerticalScrollIndicator={false}
       >
         <BambooFrame className="mx-[26px] my-8">

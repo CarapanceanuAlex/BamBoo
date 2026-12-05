@@ -23,6 +23,7 @@ import { shadowStyle, useAppTheme } from "../theme";
 import type { SwipeDirection } from "../types";
 import { decorativeA11y } from "./Decor";
 import { AdCard } from "./AdCard";
+import { useLeafGust } from "./LeafGust";
 import { PandaCard } from "./PandaCard";
 
 export type SwipeCardHandle = { swipe: (direction: SwipeDirection) => void };
@@ -126,6 +127,7 @@ export function SwipeCard({
   ref,
 }: SwipeCardProps) {
   const reduced = useReducedMotion();
+  const leafGust = useLeafGust();
   const { colors } = useAppTheme();
   const { width, height } = useWindowDimensions();
   const span = Math.min(width, maxWidth);
@@ -244,6 +246,13 @@ export function SwipeCard({
     })
     .onEnd((e) => {
       if (flying.get()) return;
+      scheduleOnRN(
+        leafGust,
+        e.translationX,
+        e.translationY,
+        e.velocityX,
+        e.velocityY,
+      );
       // The dominant axis decides, so a diagonal drag is never both a like and a super-like.
       const upward = -e.translationY > Math.abs(e.translationX);
       if (

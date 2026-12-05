@@ -11,6 +11,7 @@ import { PandaRow } from "../components/PandaRow";
 import { SettingsScreen } from "../components/SettingsScreen";
 import { useMatches } from "../state/matches";
 import { useSubscription } from "../state/subscription";
+import { useWallet } from "../state/wallet";
 import type { LikesReceived, Match, Panda } from "../types";
 
 // Pandas that liked you, for Bamboo+ and Premium; liking back matches at once.
@@ -28,6 +29,16 @@ export default function LikesScreen() {
   } | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
+  // A flute starting or running out changes what the api shows, so read it again then too.
+  const until = useWallet().wallet?.likesUnlockedUntil ?? null;
+  const [expired, setExpired] = useState(0);
+  useEffect(() => {
+    if (!until) return;
+    const wait = new Date(until).getTime() - Date.now() + 500;
+    const timer = setTimeout(() => setExpired((n) => n + 1), Math.max(wait, 0));
+    return () => clearTimeout(timer);
+  }, [until]);
+
   // A new match changes who is left.
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +48,7 @@ export default function LikesScreen() {
     return () => {
       cancelled = true;
     };
-  }, [matches.length, reloadKey]);
+  }, [matches.length, reloadKey, until, expired]);
 
   const likeBack = async (panda: Panda) => {
     setError("");
@@ -70,7 +81,7 @@ export default function LikesScreen() {
           title={likes.count > 0 ? "Upgrade to see who" : "No new likes yet"}
           message={
             likes.count > 0
-              ? `${likes.count} pandas liked you. Bamboo+ shows who.`
+              ? `${likes.count} pandas liked you. Bamboo+ or a flute from the Shop shows who.`
               : "When someone likes you, they show up here."
           }
           action={

@@ -11,7 +11,7 @@ import {
 import { loginMethod, type LoginMethod } from "../account";
 import * as api from "../api";
 import photos from "../data/photos.json";
-import { DEMO_BAMBOO } from "../shop";
+import { DEMO_BAMBOO, DEMO_COINS } from "../shop";
 import type { Photo, User, UserProfile } from "../types";
 
 type SessionStatus = "loading" | "signedOut" | "signedIn" | "error";
@@ -96,7 +96,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       .getMe()
       // The demo account starts with a finished profile, so it lands on Discover.
       .then((me) => {
-        if (sub === demoSub) api.seedBamboo(DEMO_BAMBOO);
+        if (sub === demoSub) api.seedBamboo(DEMO_BAMBOO, DEMO_COINS);
         return sub === demoSub && !me.profile
           ? api.updateMyProfile(demoProfile)
           : me;

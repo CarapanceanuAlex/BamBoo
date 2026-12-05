@@ -14,10 +14,12 @@ import { getPandaById } from "../../data";
 import { useMatches } from "../../state/matches";
 import { useAppTheme } from "../../theme";
 import { useBottomNavHeight } from "../../components/BottomNav";
+import { useScrollUnderTop } from "../../components/PushedScene";
 
 export default function MatchesScreen() {
   // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
+  const scrollTop = useScrollUnderTop();
   const { matches, status, reload, safetyError, dismissSafetyError } =
     useMatches();
   const { colors } = useAppTheme();
@@ -30,8 +32,12 @@ export default function MatchesScreen() {
     : matches;
   return (
     <ScrollView
+      {...scrollTop.scrollProps}
       className="flex-1 px-[18px]"
-      contentContainerStyle={{ paddingBottom: navHeight + 24 }}
+      contentContainerStyle={{
+        paddingTop: scrollTop.pad(),
+        paddingBottom: navHeight + 24,
+      }}
     >
       {/* Instagram-style: search on top, then the notes row right under it. */}
       <View className="mt-3 flex-row items-center gap-3">

@@ -51,6 +51,8 @@ module.exports = {
         shadow: "var(--color-shadow)",
         "shadow-deep": "var(--color-shadow-deep)",
         "lantern-glyph": "var(--color-lantern-glyph)",
+        lacquer: "var(--color-lacquer)",
+        paper: "var(--color-paper)",
       },
     },
   },

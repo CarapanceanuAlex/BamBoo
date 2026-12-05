@@ -62,7 +62,9 @@ function ViewerBody({
   reduced: boolean;
   onClose: () => void;
 }) {
-  const { cssVars, ui } = useAppTheme();
+  const { cssVars, ui, colors, isDark } = useAppTheme();
+  // Always a near-black backdrop (ink is light in dark mode), so the cream lantern-glyph text stays readable.
+  const backdrop = isDark ? colors.background : colors.ink;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(startIndex);
@@ -88,7 +90,11 @@ function ViewerBody({
 
   return (
     // On web the Modal is portalled outside ThemeProvider, so re-apply the colour variables.
-    <View className="flex-1 bg-ink" style={cssVars} {...pan.panHandlers}>
+    <View
+      className="flex-1"
+      style={[cssVars, { backgroundColor: backdrop }]}
+      {...pan.panHandlers}
+    >
       <Animated.View style={{ flex: 1, transform: [{ translateY: dy }] }}>
         <ScrollView
           horizontal
@@ -97,8 +103,9 @@ function ViewerBody({
           ref={scrollRef}
           // contentOffset is iOS-only; scrolling on layout opens the tapped photo everywhere.
           onLayout={() =>
+            // The photo shown now (not the first one tapped), so a resize or rotation keeps the place.
             scrollRef.current?.scrollTo({
-              x: startIndex * width,
+              x: index * width,
               animated: false,
             })
           }
@@ -110,7 +117,8 @@ function ViewerBody({
             <Pressable
               key={`${i}-${photo.uri}`}
               accessibilityRole="button"
-              accessibilityLabel={`Photo ${i + 1} of ${photos.length}. Tap to close`}
+              accessibilityLabel={`Photo ${i + 1} of ${photos.length}`}
+              accessibilityHint={i === index ? "Closes the viewer" : undefined}
               onPress={onClose}
               style={{ width, height }}
             >
@@ -140,7 +148,11 @@ function ViewerBody({
           onPress={onClose}
           className="h-11 w-11 items-center justify-center rounded-full active:opacity-80"
         >
-          <MaterialCommunityIcons name="close" size={ui(28)} color="#fff4d4" />
+          <MaterialCommunityIcons
+            name="close"
+            size={ui(28)}
+            color={colors.lanternGlyph}
+          />
         </Pressable>
       </View>
     </View>

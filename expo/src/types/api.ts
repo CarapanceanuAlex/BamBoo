@@ -88,13 +88,14 @@ export type LikesReceived = {
   pandas: Panda[];
 };
 
-// Bamboo packs and what bamboo buys; the catalogue lives in expo/src/shop.ts and the server owns the prices.
+// Coin packs (bought with money), what coins buy and what bamboo buys; the catalogue lives in expo/src/shop.ts and the server owns the prices.
 export type PackId = "small" | "medium" | "large";
 export type ShopItemId = "superLike1" | "superLike3" | "undo1" | "undo5";
+export type ExchangeItemId = "bamboo50" | "bamboo220" | "lantern" | "flute";
 
-export type BambooPack = {
+export type CoinPack = {
   id: PackId;
-  bamboo: number;
+  coins: number;
   // EUR, Mollie test mode.
   price: number;
   tag?: "Popular" | "Best value";
@@ -108,9 +109,24 @@ export type ShopItem = {
   cost: number;
 };
 
+// Bought with coins: bamboo bundles, a lantern (30-minute boost) or a flute (24 hours of seeing who liked you).
+export type ExchangeItem = {
+  id: ExchangeItemId;
+  kind: "bamboo" | "lantern" | "flute";
+  quantity: number;
+  // Price in coins.
+  cost: number;
+};
+
 // GET /me/wallet. Extras are used after the daily tier limit is reached.
 export type Wallet = {
+  // Bought with money; spent on bamboo, lanterns and flutes.
+  coins: number;
   bamboo: number;
+  lanterns: number;
+  flutes: number;
+  // While in the future, who liked you is visible on any plan (a flute was played).
+  likesUnlockedUntil: string | null;
   extraSuperLikes: number;
   extraUndos: number;
   // When the free daily claim is possible again (next local midnight); null = claimable now.

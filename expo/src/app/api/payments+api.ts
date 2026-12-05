@@ -9,7 +9,7 @@ import {
 import { packById } from "../../shop";
 import { tiers } from "../../tiers";
 
-// Creates a Mollie payment for a tier's first month, or for a bamboo pack ({ pack }). Amount and description always come from the server tables. No webhookUrl: Mollie can't reach localhost, so the
+// Creates a Mollie payment for a tier's first month, or for a coin pack ({ pack }). Amount and description always come from the server tables. No webhookUrl: Mollie can't reach localhost, so the
 // client polls GET /api/payments/<id> instead. Interim only: the real backend must create the payment for the
 // authenticated user, set webhookUrl and do the upgrade itself (the client calling updateSubscription after
 // "paid" can be faked).
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
   const item = isPackId(body.pack)
     ? {
         amount: mollieAmountForPack(body.pack),
-        description: `BamBoo ${packById(body.pack).bamboo} bamboo (test)`,
+        description: `BamBoo ${packById(body.pack).coins} coins (test)`,
         metadata: { pack: body.pack },
       }
     : isPaidTier(body.tier)

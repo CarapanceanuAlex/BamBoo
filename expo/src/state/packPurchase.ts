@@ -1,12 +1,12 @@
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState } from "react";
-import { Platform, type View } from "react-native";
+import { Platform } from "react-native";
 
 import { userMessage } from "../api";
+import { useCurrencyBurst } from "../components/CurrencyBurst";
 import { pendingPayment, startCheckout, waitForPayment } from "../api/payments";
 import { packById } from "../shop";
-import { useBambooFly } from "./bambooFly";
 import type { PackId } from "../types";
 import { useWallet } from "./wallet";
 
@@ -16,22 +16,12 @@ const failureNotice: Record<"failed" | "canceled" | "expired", string> = {
   expired: "The payment expired. Please try again.",
 };
 
-// Buying a bamboo pack through Mollie test checkout: same flow as the paywall (hosted page, poll or resume from
-// sessionStorage on web), then credits the wallet. `returning` = the screen was opened with ?payment=pending.
-export function usePackPurchase(
-  returning: boolean,
-  // The pack card to burst from; absent (web resume) the bundles start at the screen centre.
-  sourceRef?: React.RefObject<View | null>,
-) {
+// Buying a coin pack through Mollie test checkout: same flow as the paywall (hosted page, poll or resume from
+// sessionStorage on web), then credits the wallet (the Shop hero counts the coins up). `returning` = the screen was opened with ?payment=pending.
+export function usePackPurchase(returning: boolean) {
   const router = useRouter();
-  const { status, wallet, creditPack } = useWallet();
-  const fly = useBambooFly();
-  // Read at credit time, after awaits, so it must not be a stale closure value.
-  const bambooNow = useRef(0);
-  const bamboo = wallet?.bamboo ?? 0;
-  useEffect(() => {
-    bambooNow.current = bamboo;
-  }, [bamboo]);
+  const { status, creditPack } = useWallet();
+  const burst = useCurrencyBurst();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -61,28 +51,21 @@ export function usePackPurchase(
       return;
     }
     if (result.status === "paid" && result.pack) {
-      const before = bambooNow.current;
-      const added = packById(result.pack).bamboo;
-      fly.hold(before);
       try {
         await creditPack(result.pack, paymentId);
       } catch {
-        fly.release();
         // The money is taken; keep the id so Check again credits it (the mock never credits one payment twice).
         if (mounted.current) {
           setPendingId(paymentId);
-          setNotice("Payment received — adding bamboo failed. Try again.");
+          setNotice("Payment received — adding coins failed. Try again.");
         }
         return;
       }
       clearStored();
-      // Never lets the animation break the purchase; the counter falls back to the real number.
-      void fly
-        .fly({ from: sourceRef, fromValue: before, toValue: before + added })
-        .catch(() => fly.release());
       if (!mounted.current) return;
+      burst("coin");
       setPendingId(null);
-      setNotice(`+${packById(result.pack).bamboo} bamboo added. Thank you!`);
+      setNotice(`+${packById(result.pack).coins} coins added. Thank you!`);
       return;
     }
     clearStored();

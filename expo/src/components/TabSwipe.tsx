@@ -9,12 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Animated as RNAnimated,
-  View,
-  type ViewProps,
-  useWindowDimensions,
-} from "react-native";
+import { View, type ViewProps, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import {
   Easing,
@@ -32,13 +27,9 @@ import {
   swipeActivatePx,
   swipeFailPx,
   tabRoutes,
-  tabTransitionMs,
 } from "../tabSwipe";
 import { useBottomNavHeight } from "./BottomNav";
-
-// 1 while a tab swipe (drag, landing) is under way: the tab animation in `app/(tabs)/_layout.tsx`
-// then keeps every scene opaque and in place, because the swipe moves the scenes itself.
-export const tabSwipeMode = new RNAnimated.Value(0);
+import { useLeafGust } from "./LeafGust";
 
 const tabHrefs = {
   discover: "/discover",
@@ -91,6 +82,7 @@ export function NoTabSwipe(props: ViewProps) {
 // moves with it and the neighbour tab slides in beside it. Scenes position themselves in `FocusedScene`.
 export function TabSwipe({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const leafGust = useLeafGust();
   const reduced = useReducedMotion();
   const screen = useWindowDimensions();
   const navHeight = useBottomNavHeight();
@@ -126,7 +118,6 @@ export function TabSwipe({ children }: { children: React.ReactNode }) {
 
   const endSwipe = useCallback(() => {
     clearEndTimer();
-    tabSwipeMode.setValue(0);
     setFrom(null);
     swiping.set(false);
     target.set(-1);
@@ -135,16 +126,15 @@ export function TabSwipe({ children }: { children: React.ReactNode }) {
   const beginSwipe = useCallback(
     (index: number) => {
       clearEndTimer();
-      tabSwipeMode.setValue(1);
       setFrom(index);
     },
     [clearEndTimer],
   );
 
-  // After landing, keep the old scene in place until the tab animation is over.
+  // The landing slide is over: tab taps have no animation, so the swipe can end right away.
   const scheduleEnd = useCallback(() => {
     clearEndTimer();
-    js.endTimers.add(setTimeout(endSwipe, tabTransitionMs + 120));
+    js.endTimers.add(setTimeout(endSwipe, 0));
   }, [js, clearEndTimer, endSwipe]);
 
   const goTo = useCallback(
@@ -215,7 +205,7 @@ export function TabSwipe({ children }: { children: React.ReactNode }) {
       target.set(to);
       scheduleOnRN(goTo, to);
     }
-    // Navigating at once updates the nav; the slide below is the only motion (see `tabSwipeMode`).
+    // Navigating at once updates the nav; the slide below is the only motion (tab taps don't animate).
     pos.set(
       withTiming(
         to,
@@ -276,7 +266,15 @@ export function TabSwipe({ children }: { children: React.ReactNode }) {
       );
     })
     .onEnd((e) => {
-      if (dragging.get()) release(e.velocityX);
+      if (!dragging.get()) return;
+      scheduleOnRN(
+        leafGust,
+        e.translationX,
+        e.translationY,
+        e.velocityX,
+        e.velocityY,
+      );
+      release(e.velocityX);
     })
     .onFinalize(() => {
       // Cancelled by the system: settle back.

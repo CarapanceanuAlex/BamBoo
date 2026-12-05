@@ -18,7 +18,7 @@ export const mollieAmount = (tier: PaidTier) => ({
   value: tiers[tier].priceMonthly.toFixed(2),
 });
 
-// Same for a bamboo pack: the price always comes from shop.ts.
+// Same for a coin pack: the price always comes from shop.ts.
 export const mollieAmountForPack = (pack: PackId) => ({
   currency: CURRENCY,
   value: packById(pack).price.toFixed(2),

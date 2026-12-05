@@ -35,6 +35,8 @@ type SubscriptionValue = {
   // Applies a plan after a paid test payment (or Cancel back to Free); the mock stands in for the backend.
   changeTier: (tier: TierId) => Promise<void>;
   startBoost: () => Promise<void>;
+  // Uses a lantern: a 30-minute boost on any plan (extends a running one).
+  lightLantern: () => Promise<void>;
 };
 
 const SubscriptionContext = createContext<SubscriptionValue | null>(null);
@@ -116,6 +118,11 @@ function SubscriptionStore({
     [apply, refreshWallet],
   );
   const startBoost = useCallback(() => apply(api.startBoost()), [apply]);
+  // The lantern count lives in the wallet, so that is re-read too.
+  const lightLantern = useCallback(
+    () => apply(api.lightLantern()).then(() => refreshWallet()),
+    [apply, refreshWallet],
+  );
 
   const value = useMemo<SubscriptionValue>(() => {
     // Usage from a past day reads as 0, even if the app stayed open past midnight.
@@ -148,6 +155,7 @@ function SubscriptionStore({
       },
       changeTier,
       startBoost,
+      lightLantern,
     };
   }, [
     subscription,
@@ -156,6 +164,7 @@ function SubscriptionStore({
     refresh,
     changeTier,
     startBoost,
+    lightLantern,
     today,
     extraSuperLikes,
     extraUndos,

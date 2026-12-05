@@ -25,6 +25,7 @@ import { timeAgo } from "../../time";
 import { scaleSteps, type ScaleValue } from "../../scale";
 import type { ThemeMode } from "../../types";
 import { useBottomNavHeight } from "../../components/BottomNav";
+import { useScrollUnderTop } from "../../components/PushedScene";
 
 // Shadows stay on style: no Tailwind class maps to this exact shadow.
 const sectionShadow = { y: 5, blur: 9, opacity: 0.1 };
@@ -112,6 +113,7 @@ export default function AccountScreen() {
   const profile = user?.profile;
   // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
+  const scrollTop = useScrollUnderTop();
   const { myStatus, setMyStatus } = useMyStatus();
   const { tier, status: planStatus } = useSubscription();
   const premium = tierHasPerk(tier, "goldSeal");
@@ -146,9 +148,13 @@ export default function AccountScreen() {
 
   return (
     <ScrollView
+      {...scrollTop.scrollProps}
       className="flex-1"
       contentContainerClassName="px-6 pt-3 gap-[18px]"
-      contentContainerStyle={{ paddingBottom: navHeight + 24 }}
+      contentContainerStyle={{
+        paddingTop: scrollTop.pad(12),
+        paddingBottom: navHeight + 24,
+      }}
     >
       <View className="-mb-1 flex-row justify-start">
         <BambooCounter />

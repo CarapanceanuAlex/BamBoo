@@ -26,7 +26,7 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
   return data;
 }
 
-// A plan goes back to the paywall, a bamboo pack back to the Shop.
+// A plan goes back to the paywall, a coin pack back to the Shop.
 export type CheckoutTarget = { tier: TierId } | { pack: PackId };
 
 export async function startCheckout(target: CheckoutTarget): Promise<Checkout> {

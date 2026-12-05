@@ -28,6 +28,7 @@ import { useSwipeRequest } from "../../state/swipeRequest";
 import { tierHasPerk } from "../../tiers";
 import { useAppTheme } from "../../theme";
 import type { Match, Panda, Perk, SwipeDirection } from "../../types";
+import { useSceneTop } from "../../components/PushedScene";
 import { useBottomNavHeight } from "../../components/BottomNav";
 
 export default function DiscoverScreen() {
@@ -35,6 +36,7 @@ export default function DiscoverScreen() {
   const { colors } = useAppTheme();
   // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
+  const sceneTop = useSceneTop();
   const {
     status: matchesStatus,
     reload: reloadMatches,
@@ -260,7 +262,11 @@ export default function DiscoverScreen() {
   ]);
 
   return (
-    <View className="flex-1 px-6" style={{ paddingBottom: navHeight + 16 }}>
+    <View
+      className="flex-1 px-6"
+      // Tabs reserve the top strip themselves (see RootScene); Discover doesn't scroll, so it just pads.
+      style={{ paddingTop: sceneTop, paddingBottom: navHeight + 16 }}
+    >
       <View className="mt-3 flex-row items-center justify-between gap-3">
         <BambooCounter />
         <Pressable

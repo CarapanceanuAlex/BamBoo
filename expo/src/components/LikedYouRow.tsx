@@ -6,6 +6,8 @@ import { Pressable, Text, View } from "react-native";
 import { getLikesReceived } from "../api";
 import { useMatches } from "../state/matches";
 import { useSubscription } from "../state/subscription";
+import { useWallet } from "../state/wallet";
+import { isFluteActive } from "../shop";
 import { tierHasPerk } from "../tiers";
 import { useAppTheme } from "../theme";
 import type { LikesReceived } from "../types";
@@ -14,7 +16,7 @@ import { decorativeA11y } from "./Decor";
 
 const AVATAR = 44;
 
-// Teaser at the top of Matches: who liked you. Free sees blurred photos and a count; paid plans open the list.
+// Teaser at the top of Matches: who liked you. Free sees placeholders and a count; paid plans, or a playing flute, open the list.
 export function LikedYouRow() {
   const router = useRouter();
   const { colors } = useAppTheme();
@@ -22,7 +24,18 @@ export function LikedYouRow() {
   // A new match changes who is left, so the count is read again.
   const { matches } = useMatches();
   const [likes, setLikes] = useState<LikesReceived | null>(null);
-  const unlocked = tierHasPerk(tier, "whoLikedYou");
+  const { wallet, flutes } = useWallet();
+  const until = wallet?.likesUnlockedUntil ?? null;
+  const [now, setNow] = useState(() => new Date());
+  // Re-check when a flute runs out, so the list locks again without a reload.
+  useEffect(() => {
+    if (!until) return;
+    const wait = new Date(until).getTime() - Date.now() + 500;
+    const timer = setTimeout(() => setNow(new Date()), Math.max(wait, 0));
+    return () => clearTimeout(timer);
+  }, [until]);
+  const unlocked =
+    tierHasPerk(tier, "whoLikedYou") || isFluteActive(until, now);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,7 +45,7 @@ export function LikedYouRow() {
     return () => {
       cancelled = true;
     };
-  }, [tier, matches.length]);
+  }, [tier, matches.length, until, now]);
 
   if (!likes || likes.count === 0) return null;
   const label = `${likes.count} ${likes.count === 1 ? "panda" : "pandas"} liked you`;
@@ -40,15 +53,23 @@ export function LikedYouRow() {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={unlocked ? label : `${label}. Upgrade to see who`}
+      accessibilityLabel={
+        unlocked
+          ? label
+          : flutes > 0
+            ? `${label}. Use a flute to see them`
+            : `${label}. Upgrade to see who`
+      }
       className="mb-5 active:opacity-80"
       onPress={() =>
         unlocked
           ? router.push("/likes")
-          : router.push({
-              pathname: "/paywall",
-              params: { perk: "whoLikedYou" },
-            })
+          : flutes > 0
+            ? router.push("/shop")
+            : router.push({
+                pathname: "/paywall",
+                params: { perk: "whoLikedYou" },
+              })
       }
     >
       <Card className="flex-row items-center gap-3 rounded-[7px] p-3">
@@ -75,7 +96,11 @@ export function LikedYouRow() {
         <View className="min-w-0 flex-1">
           <Text className="text-body font-extrabold text-ink">{label}</Text>
           <Text className="text-caption text-muted">
-            {unlocked ? "See who and like back" : "Upgrade to see who"}
+            {unlocked
+              ? "See who and like back"
+              : flutes > 0
+                ? "Use a flute to see them"
+                : "Upgrade to see who"}
           </Text>
         </View>
         <MaterialCommunityIcons

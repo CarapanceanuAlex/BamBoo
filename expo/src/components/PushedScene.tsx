@@ -9,10 +9,13 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppTheme } from "../theme";
-import { BambooCanopy, decorativeA11y, SumiBackdrop } from "./Decor";
-
-// Space between the status bar and every screen's content.
-const shellTopSpacer = 42;
+import {
+  BambooCanopy,
+  decorativeA11y,
+  shellTopSpacer,
+  SumiBackdrop,
+  TopFade,
+} from "./Decor";
 
 // Scenes start at the very top of the screen, so each one reserves the status bar and spacer itself.
 // That keeps the top strip part of the scene: it slides with the screen instead of jumping after a swipe-back.
@@ -20,27 +23,48 @@ export function useSceneTop() {
   return useSafeAreaInsets().top + shellTopSpacer;
 }
 
+// For a page's main vertical ScrollView in a scene that doesn't pad the top (tabs, `padTop={false}` pushed pages):
+// it pads its content by the strip, so content scrolls up under the faded `TopFade` instead of being cut at the strip's lower edge. At rest the content
+// sits where it did. `pad(n)` = the top padding to use (strip + the page's own top padding).
+export function useScrollUnderTop() {
+  const top = useSceneTop();
+  return {
+    pad: (extra = 0) => top + extra,
+    scrollProps: {
+      scrollIndicatorInsets: { top },
+    },
+  };
+}
+
 const isWeb = Platform.OS === "web";
 const slideMs = 280;
 
-// Deeper pages (chat, profile, settings) slide in from the right; sheets (paywall, Likes, payment success) rise
-// from the bottom. The native stack gets the same per route through `animation` in app/_layout.tsx.
+// Web: pages (chat, profile, settings) fade in with a small rise; sheets (paywall, Likes, payment success) rise
+// from the bottom. Phones use the platform push (from the right) and `slide_from_bottom` for sheets, set in
+// app/_layout.tsx.
 export type SceneMotion = "push" | "sheet";
 
 // Web's stack has no transition of its own, so pushed scenes animate in and back out on Back, like the native
 // stack. Native: left to the stack (no double animation).
 function useWebSlide(motion: SceneMotion) {
   const reduced = useReducedMotion();
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
   if (!isWeb) return {};
   if (reduced) {
     return { entering: FadeIn.duration(120), exiting: FadeOut.duration(120) };
   }
   const ease = Easing.out(Easing.cubic);
-  const away =
-    motion === "sheet"
-      ? { translateY: height, translateX: 0 }
-      : { translateX: Math.min(width, 448), translateY: 0 };
+  // Pages: a short fade with a small rise, like Instagram on the web; sheets rise from the bottom.
+  if (motion === "push") {
+    return {
+      entering: new Keyframe({
+        0: { transform: [{ translateY: 8 }], opacity: 0 },
+        100: { transform: [{ translateY: 0 }], opacity: 1, easing: ease },
+      }).duration(180),
+      exiting: FadeOut.duration(120),
+    };
+  }
+  const away = { translateY: height, translateX: 0 };
   const rest = { translateX: 0, translateY: 0 };
   const frame = (t: { translateX: number; translateY: number }) => [
     { translateX: t.translateX },
@@ -64,6 +88,8 @@ type PushedSceneProps = {
   dimmed?: boolean;
   motion?: SceneMotion;
   canopy?: boolean;
+  // False for pages that scroll under the top strip and reserve it in their scroll content.
+  padTop?: boolean;
 };
 
 // Opaque scene for stack-pushed screens: covers the screen underneath once on top, while that
@@ -73,6 +99,7 @@ export function PushedScene({
   dimmed,
   canopy,
   motion = "push",
+  padTop = true,
 }: PushedSceneProps) {
   const sceneTop = useSceneTop();
   const slide = useWebSlide(motion);
@@ -95,9 +122,10 @@ export function PushedScene({
           className="pointer-events-none absolute inset-0 bg-background opacity-75"
         />
       )}
-      <View className="flex-1" style={{ paddingTop: sceneTop }}>
+      <View className="flex-1" style={{ paddingTop: padTop ? sceneTop : 0 }}>
         {children}
       </View>
+      <TopFade />
       {canopy && <BambooCanopy />}
     </Animated.View>
   );

@@ -8,14 +8,16 @@ import {
 } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Auth0Provider } from "react-native-auth0";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { userMessage } from "../api";
 import { useNativePageViews } from "../analytics";
-import { BambooCanopy, SumiBackdrop } from "../components/Decor";
+import { BambooCanopy, SumiBackdrop, TopFade } from "../components/Decor";
+import { CurrencyBurst } from "../components/CurrencyBurst";
+import { LeafGust } from "../components/LeafGust";
 import { PushedScene, useSceneTop } from "../components/PushedScene";
 import { Button } from "../components/Button";
 import { ErrorState } from "../components/ErrorState";
@@ -60,6 +62,8 @@ const webSessionOptions = {
 // Sheet-like screens rise from the bottom (web: PushedScene's motion; native: the stack animation).
 const sheetRoutes = new Set(["paywall", "payment-success", "likes"]);
 const sheetOptions = { animation: "slide_from_bottom" } as const;
+// Pushed pages that scroll under the faded top strip and reserve it themselves (`useScrollUnderTop`).
+const scrollUnderRoutes = new Set(["profile-setup", "payment-success"]);
 
 export default function RootLayout() {
   return (
@@ -105,7 +109,8 @@ export default function RootLayout() {
   );
 }
 
-// Landing and tabs: transparent, so the shell backdrop shows through.
+// Landing and tabs: transparent, so the shell backdrop shows through. Tabs reserve the top strip themselves
+// (the tab navigator clips its scenes, so a page can only run under the faded strip if it starts at the top).
 function RootScene({
   children,
   canopy,
@@ -116,9 +121,10 @@ function RootScene({
   const sceneTop = useSceneTop();
   return (
     <View className="flex-1">
-      <View className="flex-1" style={{ paddingTop: sceneTop }}>
+      <View className="flex-1" style={{ paddingTop: canopy ? 0 : sceneTop }}>
         {children}
       </View>
+      {canopy && <TopFade />}
       {canopy && <BambooCanopy />}
     </View>
   );
@@ -153,62 +159,72 @@ function AppShell() {
       <StatusBar style={isDark ? "light" : "dark"} />
       <SumiBackdrop />
       {/* No top edge: each scene reserves the status bar itself (see PushedScene). */}
-      <SafeAreaView style={safeContentStyle} edges={["left", "right"]}>
-        <NavigationThemeProvider
-          value={isDark ? darkNavigationTheme : lightNavigationTheme}
-        >
-          {/* The Stack stays mounted while loading, so the landing keeps its state across a login. */}
-          <Stack
-            screenLayout={({ route, children }) =>
-              route.name === "index" || route.name === "(tabs)" ? (
-                <RootScene canopy={route.name === "(tabs)"}>
-                  {children}
-                </RootScene>
-              ) : (
-                <PushedScene
-                  motion={sheetRoutes.has(route.name) ? "sheet" : "push"}
-                  dimmed={route.name === "chat/[id]"}
-                  canopy={route.name !== "chat/[id]"}
-                >
-                  {children}
-                </PushedScene>
-              )
-            }
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: "transparent" },
-            }}
-          >
-            <Stack.Screen name="index" options={{ animation: "fade" }} />
-            <Stack.Screen name="onboarding" />
-            {/* Guards: logging out (or no profile yet) removes these routes and sends the user back to the landing. */}
-            <Stack.Protected guard={signedIn}>
-              <Stack.Screen name="profile-setup" />
-            </Stack.Protected>
-            <Stack.Protected guard={ready}>
-              <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
-              <Stack.Screen name="chat/[id]" />
-              <Stack.Screen name="profile" />
-              <Stack.Screen name="paywall" options={sheetOptions} />
-              <Stack.Screen name="payment-success" options={sheetOptions} />
-              <Stack.Screen name="likes" options={sheetOptions} />
-              <Stack.Screen name="settings/account" />
-              <Stack.Screen name="settings/subscription" />
-              <Stack.Screen name="settings/preferences" />
-              <Stack.Screen name="settings/notifications" />
-              <Stack.Screen name="settings/privacy" />
-              <Stack.Screen name="settings/blocked" />
-            </Stack.Protected>
-          </Stack>
-          {status === "loading" ? (
-            <View className="absolute inset-0 bg-background">
-              <LoadingState />
-            </View>
-          ) : status === "error" ? (
-            <SessionError />
-          ) : null}
-        </NavigationThemeProvider>
-      </SafeAreaView>
+      <LeafGust>
+        <CurrencyBurst>
+          <SafeAreaView style={safeContentStyle} edges={["left", "right"]}>
+            <NavigationThemeProvider
+              value={isDark ? darkNavigationTheme : lightNavigationTheme}
+            >
+              {/* The Stack stays mounted while loading, so the landing keeps its state across a login. */}
+              <Stack
+                screenLayout={({ route, children }) =>
+                  route.name === "index" || route.name === "(tabs)" ? (
+                    <RootScene canopy={route.name === "(tabs)"}>
+                      {children}
+                    </RootScene>
+                  ) : (
+                    <PushedScene
+                      motion={sheetRoutes.has(route.name) ? "sheet" : "push"}
+                      dimmed={route.name === "chat/[id]"}
+                      canopy={route.name !== "chat/[id]"}
+
+                      padTop={!scrollUnderRoutes.has(route.name)}
+                    >
+                      {children}
+                    </PushedScene>
+                  )
+                }
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: "transparent" },
+                  // Pages push in from the right on both phones (iOS does by default; Android's default is a fade),
+                  // like Instagram and Tinder. Web animates in PushedScene instead.
+                  animation:
+                    Platform.OS === "android" ? "slide_from_right" : "default",
+                }}
+              >
+                <Stack.Screen name="index" options={{ animation: "fade" }} />
+                <Stack.Screen name="onboarding" />
+                {/* Guards: logging out (or no profile yet) removes these routes and sends the user back to the landing. */}
+                <Stack.Protected guard={signedIn}>
+                  <Stack.Screen name="profile-setup" />
+                </Stack.Protected>
+                <Stack.Protected guard={ready}>
+                  <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+                  <Stack.Screen name="chat/[id]" />
+                  <Stack.Screen name="profile" />
+                  <Stack.Screen name="paywall" options={sheetOptions} />
+                  <Stack.Screen name="payment-success" options={sheetOptions} />
+                  <Stack.Screen name="likes" options={sheetOptions} />
+                  <Stack.Screen name="settings/account" />
+                  <Stack.Screen name="settings/subscription" />
+                  <Stack.Screen name="settings/preferences" />
+                  <Stack.Screen name="settings/notifications" />
+                  <Stack.Screen name="settings/privacy" />
+                  <Stack.Screen name="settings/blocked" />
+                </Stack.Protected>
+              </Stack>
+              {status === "loading" ? (
+                <View className="absolute inset-0 bg-background">
+                  <LoadingState />
+                </View>
+              ) : status === "error" ? (
+                <SessionError />
+              ) : null}
+            </NavigationThemeProvider>
+          </SafeAreaView>
+        </CurrencyBurst>
+      </LeafGust>
     </View>
   );
 }

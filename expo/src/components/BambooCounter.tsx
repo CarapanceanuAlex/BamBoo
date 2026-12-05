@@ -12,10 +12,11 @@ import Animated, {
 
 import { useBambooFly } from "../state/bambooFly";
 import { useWallet } from "../state/wallet";
+import { useCountUp } from "../useCountUp";
 import { useAppTheme } from "../theme";
 import { CurrencyIcon } from "./Decor";
 
-// Top-left counter on every tab (no pill around it): the bamboo balance, a link to the Shop. While a claim animation
+// Top-left counter on every tab (no pill around it): the bamboo and coin balances, a link to the Shop. Only the bamboo part is the flight target. While a claim animation
 // runs it shows the fly state's number, which lags the wallet until the last bundle lands.
 export function BambooCounter({ link = true }: { link?: boolean }) {
   const { ui } = useAppTheme();
@@ -35,6 +36,7 @@ export function BambooCounter({ link = true }: { link?: boolean }) {
 
   const ready = wallet.status === "ready" && wallet.wallet !== null;
   const shown = fly.override ?? wallet.wallet?.bamboo ?? 0;
+  const coins = useCountUp(wallet.wallet?.coins ?? 0, ready);
 
   // Only the focused tab's counter is the flight target.
   const { register } = fly;
@@ -83,20 +85,7 @@ export function BambooCounter({ link = true }: { link?: boolean }) {
 
   if (!ready) return null;
 
-  const content = (
-    <>
-      <CurrencyIcon kind="bamboo" size={ui(40)} />
-      <Text
-        className="text-heading font-extrabold text-ink"
-        style={{ fontVariant: ["tabular-nums"] }}
-      >
-        {shown}
-      </Text>
-    </>
-  );
-  const box = "min-h-11 min-w-11 flex-row items-center justify-center gap-1";
-
-  return (
+  const bamboo = (
     <Animated.View ref={viewRef} collapsable={false} style={style}>
       {spent && !reduced ? (
         // Position in style (NativeWind does not style Reanimated views); the plain Text keeps the scaled classes.
@@ -118,24 +107,46 @@ export function BambooCounter({ link = true }: { link?: boolean }) {
           </Text>
         </Animated.View>
       ) : null}
-      {link ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${wallet.wallet?.bamboo} bamboo, open Shop`}
-          onPress={() => router.navigate("/shop")}
-          className={`${box} active:opacity-80`}
+      <View className="min-h-11 flex-row items-center gap-1">
+        <CurrencyIcon kind="bamboo" size={ui(40)} />
+        <Text
+          className="text-heading font-extrabold text-ink"
+          style={{ fontVariant: ["tabular-nums"] }}
         >
-          {content}
-        </Pressable>
-      ) : (
-        <View
-          accessible
-          accessibilityLabel={`${wallet.wallet?.bamboo} bamboo`}
-          className={box}
-        >
-          {content}
-        </View>
-      )}
+          {shown}
+        </Text>
+      </View>
     </Animated.View>
+  );
+  const content = (
+    <>
+      {bamboo}
+      <View className="min-h-11 flex-row items-center gap-1">
+        <CurrencyIcon kind="coin" size={ui(32)} />
+        <Text
+          className="text-section font-extrabold text-ink"
+          style={{ fontVariant: ["tabular-nums"] }}
+        >
+          {coins}
+        </Text>
+      </View>
+    </>
+  );
+  const balances = `${wallet.wallet?.bamboo} bamboo, ${wallet.wallet?.coins} coins`;
+  const box = "min-h-11 min-w-11 flex-row items-center justify-center gap-2";
+
+  return link ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${balances}. Open the Shop`}
+      onPress={() => router.navigate("/shop")}
+      className={`${box} active:opacity-80`}
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View accessible accessibilityLabel={balances} className={box}>
+      {content}
+    </View>
   );
 }

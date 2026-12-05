@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { shadowStyle, useAppTheme } from "../theme";
 import type { TierId } from "../types";
@@ -12,14 +13,18 @@ const sealShadow = { y: 2, blur: 3, opacity: 0.18 };
 const currencyImages = {
   bamboo: require("../../../assets/bamboo-currency.png"),
   coin: require("../../../assets/coin-currency.png"),
+  lantern: require("../../../assets/lantern.png"),
+  flute: require("../../../assets/flute.png"),
 };
 
-// The Shop's currency art: the bamboo bundle is the currency itself, the panda coin marks packs bought with (test) money.
+export type CurrencyKind = keyof typeof currencyImages;
+
+// The Shop's currency art: the bamboo bundle is the currency itself, the panda coin is bought with (test) money, and the lantern and flute are bought with coins.
 export function CurrencyIcon({
   kind,
   size,
 }: {
-  kind: keyof typeof currencyImages;
+  kind: CurrencyKind;
   size: number;
 }) {
   return (
@@ -207,6 +212,44 @@ export function TierBadge({
         size={px * 0.6}
         color={premium ? colors.onGold : colors.onPrimary}
       />
+    </View>
+  );
+}
+
+// Space between the status bar and every screen's content (the faded part of the top strip).
+export const shellTopSpacer = 42;
+
+const fadeStrip = 2;
+const fadeCount = shellTopSpacer / fadeStrip;
+// Ease-out from opaque to clear, so no band shows (no gradient library; strips work on every platform).
+const fadeOpacities = Array.from({ length: fadeCount }, (_, i) => {
+  const t = (i + 0.5) / fadeCount;
+  return (1 - t) ** 2;
+});
+
+// The scene's top strip: solid background over the safe area (status bar stays readable), then a fade to clear
+// over the spacer. Scrolling pages run under it (`useScrollUnderTop`), so content fades out instead of being cut.
+export function TopFade() {
+  const top = useSafeAreaInsets().top;
+  return (
+    <View
+      {...decorativeA11y}
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        pointerEvents: "none",
+      }}
+    >
+      <View className="bg-background" style={{ height: top }} />
+      {fadeOpacities.map((opacity, i) => (
+        <View
+          key={i}
+          className="bg-background"
+          style={{ height: fadeStrip, opacity }}
+        />
+      ))}
     </View>
   );
 }

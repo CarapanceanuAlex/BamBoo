@@ -43,6 +43,10 @@ type ThemeColors = {
   shadow: string;
   shadowDeep: string;
   lanternGlyph: string;
+  // Red lacquer fill (Shop red envelope, ribbons, seals); text on it is lanternGlyph.
+  lacquer: string;
+  // Warm paper card tint (Shop cards); ink and muted text only, no gold text on it.
+  paper: string;
 };
 
 const lightTheme: ThemeColors = {
@@ -65,6 +69,8 @@ const lightTheme: ThemeColors = {
   shadow: "#293b2b",
   shadowDeep: "#000000",
   lanternGlyph: "#fff4d4",
+  lacquer: "#a82a16",
+  paper: "#fff3d9",
 };
 
 const darkTheme: ThemeColors = {
@@ -87,6 +93,8 @@ const darkTheme: ThemeColors = {
   shadow: "#000000",
   shadowDeep: "#000000",
   lanternGlyph: "#fff4d4",
+  lacquer: "#8a2a1c",
+  paper: "#2b2a21",
 };
 
 type ThemeContextValue = {

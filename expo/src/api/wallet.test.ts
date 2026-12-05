@@ -3,12 +3,17 @@ import {
   blockPanda,
   buyItem,
   claimDailyBamboo,
-  creditBambooPack,
+  creditCoinPack,
+  exchange,
+  getLikesReceived,
   getSubscription,
   getWallet,
+  lightLantern,
   likeProfile,
+  playFlute,
   seedBamboo,
   setApiUser,
+  startBoost,
   undoSwipe,
   updateSubscription,
 } from "./index";
@@ -136,12 +141,83 @@ describe("wallet mock", () => {
     expect((await run(getWallet())).bamboo).toBe(200);
   });
 
-  it("credits a pack once per payment", async () => {
-    expect((await run(creditBambooPack("medium", "tr_1"))).bamboo).toBe(150);
-    expect((await run(creditBambooPack("medium", "tr_1"))).bamboo).toBe(150);
-    expect((await run(creditBambooPack("small", "tr_2"))).bamboo).toBe(200);
-    await expect(run(creditBambooPack("huge", "tr_3"))).rejects.toMatchObject({
+  it("credits a pack in coins once per payment", async () => {
+    const first = await run(creditCoinPack("medium", "tr_1"));
+    expect(first).toMatchObject({ coins: 200, bamboo: 0 });
+    expect((await run(creditCoinPack("medium", "tr_1"))).coins).toBe(200);
+    expect((await run(creditCoinPack("small", "tr_2"))).coins).toBe(260);
+    await expect(run(creditCoinPack("huge", "tr_3"))).rejects.toMatchObject({
       status: 400,
     });
+  });
+
+  it("exchanges coins for bamboo, a lantern and a flute", async () => {
+    seedBamboo(0, 140);
+    expect(await run(exchange("bamboo50"))).toMatchObject({
+      coins: 130,
+      bamboo: 50,
+    });
+    expect(await run(exchange("bamboo220"))).toMatchObject({
+      coins: 90,
+      bamboo: 270,
+    });
+    expect(await run(exchange("lantern"))).toMatchObject({
+      coins: 60,
+      lanterns: 1,
+    });
+    expect(await run(exchange("flute"))).toMatchObject({
+      coins: 0,
+      flutes: 1,
+    });
+  });
+
+  it("refuses an exchange when short of coins or for an unknown item", async () => {
+    seedBamboo(0, 20);
+    const error = await run(exchange("lantern")).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).message).toBe("Not enough coins.");
+    expect((error as ApiError).status).toBe(400);
+    await expect(run(exchange("nope"))).rejects.toMatchObject({ status: 400 });
+    expect((await run(getWallet())).coins).toBe(20);
+  });
+
+  it("lights a lantern for a 30-minute boost on Free and extends it", async () => {
+    await expect(run(lightLantern())).rejects.toMatchObject({ status: 400 });
+    seedBamboo(0, 60);
+    await run(exchange("lantern"));
+    await run(exchange("lantern"));
+    const first = await run(lightLantern());
+    const second = await run(lightLantern());
+    const until = (sub: typeof first) =>
+      new Date(sub.boost.activeUntil ?? 0).getTime();
+    // The mock delay moves the fake clock a little, so check the length, not the exact start.
+    expect(until(first) - Date.now()).toBeGreaterThan(29 * 60 * 1000);
+    expect(until(first) - Date.now()).toBeLessThanOrEqual(30 * 60 * 1000);
+    expect(until(second) - until(first)).toBe(30 * 60 * 1000);
+    expect((await run(getWallet())).lanterns).toBe(0);
+    // Free still cannot use Premium's own boost.
+    await expect(run(startBoost())).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("plays a flute to show who liked you for 24 hours on Free", async () => {
+    expect((await run(getLikesReceived())).pandas).toEqual([]);
+    seedBamboo(0, 120);
+    await expect(run(playFlute())).rejects.toMatchObject({ status: 400 });
+    await run(exchange("flute"));
+    await run(exchange("flute"));
+    const played = await run(playFlute());
+    expect(played.flutes).toBe(1);
+    expect(played.likesUnlockedUntil).not.toBeNull();
+    expect((await run(getLikesReceived())).pandas.length).toBeGreaterThan(0);
+    await expect(run(playFlute())).rejects.toMatchObject({ status: 409 });
+    jest.setSystemTime(new Date(2026, 11, 6, 12, 1, 0));
+    expect((await run(getLikesReceived())).pandas).toEqual([]);
+    expect((await run(getWallet())).likesUnlockedUntil).toBeNull();
+  });
+
+  it("gives the demo account bamboo and coins once", async () => {
+    seedBamboo(20, 30);
+    seedBamboo(20, 30);
+    expect(await run(getWallet())).toMatchObject({ bamboo: 20, coins: 30 });
   });
 });

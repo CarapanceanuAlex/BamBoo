@@ -1,11 +1,34 @@
-// The one source for the bamboo shop: packs, spend items, daily claim and monthly bonus. The backend must use the same values.
-import type { BambooPack, PackId, ShopItem, ShopItemId, TierId } from "./types";
+// The one source for the shop: coin packs, exchange items, bamboo spend items, daily claim and monthly bonus. The backend must use the same values.
+import type {
+  CoinPack,
+  ExchangeItem,
+  ExchangeItemId,
+  PackId,
+  ShopItem,
+  ShopItemId,
+  TierId,
+} from "./types";
 
-export const bambooPacks: BambooPack[] = [
-  { id: "small", bamboo: 50, price: 1.99 },
-  { id: "medium", bamboo: 150, price: 4.99, tag: "Popular" },
-  { id: "large", bamboo: 400, price: 9.99, tag: "Best value" },
+// Panda coins are the only thing bought with money.
+export const coinPacks: CoinPack[] = [
+  { id: "small", coins: 60, price: 1.99 },
+  { id: "medium", coins: 200, price: 4.99, tag: "Popular" },
+  { id: "large", coins: 500, price: 9.99, tag: "Best value" },
 ];
+
+// What coins buy. The bigger bamboo bundle is the better rate.
+export const exchangeItems: ExchangeItem[] = [
+  { id: "bamboo50", kind: "bamboo", quantity: 50, cost: 10 },
+  { id: "bamboo220", kind: "bamboo", quantity: 220, cost: 40 },
+  { id: "lantern", kind: "lantern", quantity: 1, cost: 30 },
+  { id: "flute", kind: "flute", quantity: 1, cost: 60 },
+];
+
+// A flute shows who liked you for this long, on any plan. A lantern boosts for BOOST_DURATION_MS (tiers.ts).
+export const FLUTE_DURATION_MS = 24 * 60 * 60 * 1000;
+
+export const isFluteActive = (until: string | null | undefined, now: Date) =>
+  !!until && new Date(until).getTime() > now.getTime();
 
 // What bamboo buys: extras used once the daily tier limit is reached.
 export const shopItems: ShopItem[] = [
@@ -24,14 +47,15 @@ export const monthlyBonus: Record<TierId, number> = {
   premium: 150,
 };
 
-// The demo account starts with some bamboo.
+// The demo account starts with some bamboo and coins, so the exchange can be tried.
 export const DEMO_BAMBOO = 20;
+export const DEMO_COINS = 30;
 
-export const packById = (id: PackId): BambooPack =>
-  bambooPacks.find((pack) => pack.id === id) as BambooPack;
+export const packById = (id: PackId): CoinPack =>
+  coinPacks.find((pack) => pack.id === id) as CoinPack;
 
 export const isPackId = (value: unknown): value is PackId =>
-  bambooPacks.some((pack) => pack.id === value);
+  coinPacks.some((pack) => pack.id === value);
 
 export const itemById = (id: unknown): ShopItem | undefined =>
   shopItems.find((item) => item.id === id);
@@ -39,5 +63,11 @@ export const itemById = (id: unknown): ShopItem | undefined =>
 export const isShopItemId = (value: unknown): value is ShopItemId =>
   itemById(value) !== undefined;
 
-export const formatPackPrice = (pack: BambooPack) =>
+export const exchangeById = (id: unknown): ExchangeItem | undefined =>
+  exchangeItems.find((item) => item.id === id);
+
+export const isExchangeItemId = (value: unknown): value is ExchangeItemId =>
+  exchangeById(value) !== undefined;
+
+export const formatPackPrice = (pack: CoinPack) =>
   `€${pack.price.toFixed(2)}`;

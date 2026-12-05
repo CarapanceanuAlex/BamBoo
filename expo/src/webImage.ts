@@ -24,6 +24,9 @@ export async function shrinkForWeb(
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) return null;
+  // JPEG has no transparency: paint white first, or transparent PNG areas turn black.
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
   context.drawImage(img, 0, 0, width, height);
   return { dataUrl: canvas.toDataURL("image/jpeg", 0.7), width, height };
 }

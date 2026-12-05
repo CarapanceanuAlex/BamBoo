@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useScrollUnderTop } from "../components/PushedScene";
 import { ProfileForm } from "../components/ProfileForm";
 import { ProfileSteps } from "../components/ProfileSteps";
 import { useEntry, useSession } from "../state/session";
@@ -11,6 +12,7 @@ import { useEntry, useSession } from "../state/session";
 export default function ProfileSetupScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const scrollTop = useScrollUnderTop();
   const params = useLocalSearchParams<{ edit?: string }>();
   const editing = params.edit === "1";
   const { user, saveProfile } = useSession();
@@ -29,9 +31,13 @@ export default function ProfileSetupScreen() {
   return (
     // No bottom nav here, so only the safe area is reserved.
     <ScrollView
+      {...scrollTop.scrollProps}
       className="flex-1 px-[18px]"
       contentContainerClassName="gap-4"
-      contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
+      contentContainerStyle={{
+        paddingTop: scrollTop.pad(),
+        paddingBottom: insets.bottom + 16,
+      }}
       keyboardShouldPersistTaps="handled"
     >
       <View className="mt-3 h-11 flex-row items-center">

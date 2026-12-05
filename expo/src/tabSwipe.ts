@@ -9,9 +9,6 @@ export const tabRoutes = [
   "account",
 ] as const;
 
-// Tab switch duration; keep in step with `transitionSpec` in `app/(tabs)/_layout.tsx`.
-export const tabTransitionMs = 250;
-
 // Finger travel before the swipe starts / vertical travel that hands the touch to the page scroll.
 export const swipeActivatePx = 20;
 export const swipeFailPx = 12;

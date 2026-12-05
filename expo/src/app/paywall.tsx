@@ -387,6 +387,7 @@ export default function PaywallScreen() {
           />
         ) : null}
         <Button
+          shiny={selected !== "free"}
           variant="gold"
           label={isCurrent ? "Your current plan" : "Continue"}
           disabled={isCurrent}

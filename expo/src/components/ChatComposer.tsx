@@ -12,10 +12,10 @@ import {
 } from "react-native";
 
 import {
-  base64Bytes,
   dataUrlBytes,
   MAX_CHAT_PHOTOS,
   MAX_IMAGE_BYTES,
+  MAX_TOTAL_IMAGE_BYTES,
   toDataUrl,
 } from "../chatPhotos";
 import { shrinkForWeb } from "../webImage";
@@ -78,27 +78,40 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
       if (result.canceled) return;
       const added: ChatPhoto[] = [];
       let tooBig = false;
+      let unreadable = false;
+      // The server caps a message's photos in total too, so stop adding before that cap, not after.
+      let total = photos.reduce(
+        (sum, p) => sum + (p.dataUrl ? dataUrlBytes(p.dataUrl) : 0),
+        0,
+      );
       for (const asset of result.assets.slice(0, room)) {
+        let photo: ChatPhoto | null = null;
         if (Platform.OS === "web") {
           const shrunk = await shrinkForWeb(asset.uri);
-          if (shrunk && dataUrlBytes(shrunk.dataUrl) <= MAX_IMAGE_BYTES) {
-            added.push({ uri: asset.uri, ...shrunk });
-          } else tooBig = true;
-          continue;
-        }
-        if (!asset.base64 || base64Bytes(asset.base64) > MAX_IMAGE_BYTES) {
+          if (shrunk) photo = { uri: asset.uri, ...shrunk };
+          else unreadable = true;
+        } else if (asset.base64) {
+          photo = {
+            uri: asset.uri,
+            width: asset.width,
+            height: asset.height,
+            dataUrl: toDataUrl(asset.base64),
+          };
+        } else unreadable = true;
+        if (!photo) continue;
+        const bytes = dataUrlBytes(photo.dataUrl ?? "");
+        if (bytes > MAX_IMAGE_BYTES || total + bytes > MAX_TOTAL_IMAGE_BYTES) {
           tooBig = true;
           continue;
         }
-        added.push({
-          uri: asset.uri,
-          width: asset.width,
-          height: asset.height,
-          dataUrl: toDataUrl(asset.base64),
-        });
+        total += bytes;
+        added.push(photo);
       }
-      if (tooBig) {
-        setPhotoError("That photo is too large to send. Try a smaller one.");
+      if (unreadable) setPhotoError("Could not add the photo.");
+      else if (tooBig) {
+        setPhotoError(
+          "Some photos are too large to send together. Try fewer or smaller ones.",
+        );
       }
       setPhotos((prev) => [...prev, ...added].slice(0, MAX_CHAT_PHOTOS));
     } catch {
