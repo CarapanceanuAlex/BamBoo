@@ -7,7 +7,7 @@ School project: a panda-themed dating app (swipe profiles, match, chat). Bamboo 
 One app, built twice:
 
 - `expo/` — Expo + React Native + Expo Router + NativeWind, TypeScript strict. **Current focus**: finish the frontend here.
-- `flutter/` — Flutter port, started after the Expo frontend is done. Same screens, same look.
+- `flutter/` — Flutter port, started after the Expo frontend is done. Same screens, same look. Empty for now (only a placeholder `Flutter.txt`).
 - `assets/` — images shared by both apps. Add new images here, never inside an app folder.
 
 A colleague builds the backend and database. Data in the frontend is local/mock until then.
@@ -16,11 +16,12 @@ A colleague builds the backend and database. Data in the frontend is local/mock 
 
 ## Commands (bun)
 
-- Repo root: `bun install` — installs git hooks (husky + commitlint + lint-staged).
+- Repo root: `bun install` — installs git hooks (husky + commitlint + lint-staged). The pre-commit hook runs `eslint --fix` + `prettier --write` on staged JS/TS files in `expo/`, and `prettier --write` on staged JSON/MD/CSS.
 - From `expo/`:
   - Install: `bun install`; add packages with `bunx expo install <pkg>`
   - Dev: `bun start`
   - Full check: `bun run check` (lint + `tsc --noEmit` + expo-doctor)
+  - Format: `bun run format` (Prettier)
   - Chat replies need `expo/.env.local` (copy `.env.example`, add the key).
   - Photos: `bun run photos` — fetches Unsplash photos into `src/data/photos.json` only for pandas that have none (key `UNSPLASH_ACCESS_KEY` in `expo/.env.local`); the app never calls the API.
   - No tests exist yet.
@@ -39,10 +40,11 @@ Conventional Commits (`feat:`, `fix:`, `chore:` …), enforced by the commit-msg
 - `app/chat/[id].tsx`, `app/profile.tsx` (`?id=<pandaId>`) — pushed on the stack, no bottom nav. Back = `router.back()`, falling back to `router.replace` for deep links.
 - `components/` — shared UI (`Button`, `Card`, `EmptyState`, `ErrorState`, `LoadingState`, `AppModal`, `PandaAvatar`) and `Decor.tsx` (`SumiBackdrop`, `BambooCanopy`, `BambooFrame`, `InkSeal` …). Reuse these before writing new markup.
 - `types/` — data models (`Panda.species` is `giant` or `red`; red pandas show a "Red panda" tag and talk as red pandas in chat); `data/` — mock data and lookups (`getPandaById`, `getMessagesForMatch`) until the colleague's backend exists.
-- `state/matches.tsx` — in-memory store for matches and messages (`useMatches()`: `matches`, `seenPandaIds`, `getMatch`, `addMatch`, `removeMatch`, `getMessages`, `sendMessage`, `typingMatchIds`, `replyFailed`, `retryReply`), seeded from mock data, reset on reload. Read matches and messages from here, not from `data/`. Panda replies come from the server route `src/app/api/chat+api.ts` (Paralon, key in `expo/.env.local`, see `.env.example`). Unmatched pandas stay in `seenPandaIds`, so Discover never shows them again.
+- `state/matches.tsx` — in-memory store for matches and messages (`useMatches()`: `matches`, `seenPandaIds`, `getMatch`, `addMatch`, `removeMatch`, `getMessages`, `sendMessage`, `typingMatchIds`, `replyFailed`, `retryReply`), seeded from mock data, reset on reload. Read matches and messages from here, not from `data/`. Panda replies come from the server route `src/app/api/chat+api.ts` (Paralon, key in `expo/.env.local`, see `.env.example`), called through `api/chat.ts` (`fetchPandaReply`) so the key never reaches the client. Unmatched pandas stay in `seenPandaIds`, so Discover never shows them again.
 - Panda photos are hotlinked Unsplash images (`Panda.photos`, from `data/photos.json`); anywhere they show, the "Photo by <author> on Unsplash" credit must stay with them.
 - `state/status.tsx` — the user's Notes-style status in memory (`useMyStatus()`: `myStatus`, `setMyStatus`), edited on Account; pandas carry theirs in `Panda.status`. `components/NotesRow.tsx` (top of Matches) shows both; `time.ts` has `timeAgo`.
 - `emojis.ts` — custom emoji registry. Messages store emojis as `:name:` tokens; `splitEmojiTokens` turns them into inline images. New emoji = PNG in `assets/emojis/` + one line in `customEmojis`.
+- `analytics.ts` — Umami page-view tracking, wired up in `app/_layout.tsx` and `app/+html.tsx`. The website id in it is public on purpose.
 - `storage/preferences.ts` — preferences saved with AsyncStorage; `theme.tsx` loads them and holds the splash until then.
 - `theme.tsx` — `ThemeProvider` + `useAppTheme()` returning `{ isDark, colors, cssVars, themeMode, setThemeMode }`. `themeMode` is `system | light | dark`, picked on Account. `cssVars` re-applies the palette inside portals (web `Modal`).
 
@@ -53,10 +55,12 @@ Conventional Commits (`feat:`, `fix:`, `chore:` …), enforced by the commit-msg
 - `<Image>` sizes go on `style` (`style={{ width: 76, height: 76 }}`), not `className`: in Expo Go the class sizes were dropped and images rendered at full file size.
 - Opacity modifiers (`bg-primary/40`) don't work on the theme colors because they are CSS variables; use `opacity-40` on the element.
 - `theme.tsx` is the single source for colors; `tailwind.config.js` maps each to a CSS variable. A new color goes into `ThemeColors`, both palettes, and `tailwind.config.js`.
+- Shadows: `boxShadow: shadowStyle(colors.shadow, { y, blur, opacity })` (helper in `theme.tsx`), never the deprecated `shadow*` props or `elevation`.
 - Use `useAppTheme().colors` only where a raw value is required (shadow colors, icon `color` props, `StatusBar`).
 - Navigate with `useRouter()` in `onPress`, not `Link asChild`: on web NativeWind turns `className` + `style` (or `active:` classes) into a style array, and `Link asChild` throws on it.
 - Icons: `@expo/vector-icons` `MaterialCommunityIcons`. `expo-symbols` is installed but iOS-only.
 - Tab pages have no title row (the bottom nav names them); their content starts at `mt-3`. Pushed screens with a title (Profile) use a header row `mt-3 h-11 flex-row items-center` with `text-[29px] font-extrabold text-ink`.
 - `EmptyState` / `ErrorState` are borderless and take an `emoji` (a custom emoji name) shown above the title.
 - Imports are relative (`../theme`).
+- `expo/patches/` holds a `bun patch` for `react-native-gesture-handler@2.32.0` (Firefox mobile-mode swipe error). If an Expo upgrade changes that version, redo or drop the patch.
 - Images load with `require("../../../assets/<file>.png")`. Metro watches `../assets` via `metro.config.js`.

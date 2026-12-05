@@ -3,15 +3,10 @@ import { useRouter } from "expo-router";
 import { Image, Text, TouchableOpacity, View } from "react-native";
 
 import { BambooFrame } from "../components/Decor";
-import { useAppTheme } from "../theme";
+import { shadowStyle, useAppTheme } from "../theme";
 
 // Shadows stay on style: no Tailwind class maps to this exact shadow.
-const buttonShadow = {
-  shadowOpacity: 0.15,
-  shadowRadius: 10,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 3,
-} as const;
+const buttonShadow = { y: 4, blur: 10, opacity: 0.15 };
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -35,7 +30,7 @@ export default function HomeScreen() {
           accessibilityRole="button"
           accessibilityLabel="Get swiping"
           className="min-h-[48px] min-w-[190px] flex-row items-center justify-center gap-[10px] rounded-lg bg-primary py-[13px]"
-          style={{ ...buttonShadow, shadowColor: colors.shadow }}
+          style={{ boxShadow: shadowStyle(colors.shadow, buttonShadow) }}
           // replace: tabs are the app root, so back must not return to the landing.
           onPress={() => router.replace("/discover")}
         >

@@ -172,3 +172,14 @@ export function useAppTheme() {
   }
   return context;
 }
+
+// A `boxShadow` value; theme colors are 6-digit hex, so the opacity is appended as a hex alpha.
+export function shadowStyle(
+  color: string,
+  { y, blur, opacity }: { y: number; blur: number; opacity: number },
+) {
+  const alpha = Math.round(opacity * 255)
+    .toString(16)
+    .padStart(2, "0");
+  return `0px ${y}px ${blur}px ${color}${alpha}`;
+}

@@ -1,21 +1,10 @@
 import { Image, Text, View } from "react-native";
 
-import { useAppTheme } from "../theme";
+import { shadowStyle, useAppTheme } from "../theme";
 
 // Shadows stay on style: no Tailwind class maps to these exact shadows.
-const frameShadow = {
-  shadowOpacity: 0.18,
-  shadowRadius: 17,
-  shadowOffset: { width: 0, height: 10 },
-  elevation: 5,
-} as const;
-
-const sealShadow = {
-  shadowOpacity: 0.18,
-  shadowRadius: 3,
-  shadowOffset: { width: 0, height: 2 },
-  elevation: 2,
-} as const;
+const frameShadow = { y: 10, blur: 17, opacity: 0.18 };
+const sealShadow = { y: 2, blur: 3, opacity: 0.18 };
 
 // Spread on decorative wrappers so screen readers skip them.
 export const decorativeA11y = {
@@ -124,7 +113,7 @@ export function BambooFrame({
       </View>
       <View
         className="rounded-[11px] border border-accent bg-card p-[3px]"
-        style={[frameShadow, { shadowColor: colors.shadow }]}
+        style={{ boxShadow: shadowStyle(colors.shadow, frameShadow) }}
       >
         <View className="overflow-hidden rounded-[7px] border-2 border-primary bg-card">
           {children}
@@ -158,7 +147,7 @@ export function InkSeal({ glyph }: { glyph: string }) {
     <View
       {...decorativeA11y}
       className="h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-ink bg-ink"
-      style={[sealShadow, { shadowColor: colors.shadowDeep }]}
+      style={{ boxShadow: shadowStyle(colors.shadowDeep, sealShadow) }}
     >
       <Text className="text-[19px] font-extrabold text-card">{glyph}</Text>
     </View>

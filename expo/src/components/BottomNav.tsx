@@ -3,7 +3,7 @@ import type { BottomTabBarProps } from "expo-router/tabs";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useAppTheme } from "../theme";
+import { shadowStyle, useAppTheme } from "../theme";
 import { BambooTabStripe } from "./Decor";
 
 const tabs = [
@@ -22,12 +22,7 @@ const tabs = [
 ] as const;
 
 // Shadows stay on style: no Tailwind class maps to this exact shadow.
-const tabButtonsShadow = {
-  shadowOpacity: 0.12,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: -4 },
-  elevation: 12,
-} as const;
+const tabButtonsShadow = { y: -4, blur: 12, opacity: 0.12 };
 
 // Height of the tab row itself, above the safe-area padding.
 const navBaseHeight = 83;
@@ -59,8 +54,7 @@ export function BottomNav({ state, navigation }: BottomTabBarProps) {
         className="absolute inset-x-0 flex-row items-center justify-around px-1 pt-2"
         style={[
           { bottom: safeBottom, height: navBaseHeight },
-          tabButtonsShadow,
-          { shadowColor: colors.shadow },
+          { boxShadow: shadowStyle(colors.shadow, tabButtonsShadow) },
         ]}
       >
         {tabs.map((tab) => {

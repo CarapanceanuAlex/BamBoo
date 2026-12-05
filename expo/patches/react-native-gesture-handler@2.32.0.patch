@@ -1,0 +1,57 @@
+diff --git a/lib/commonjs/web/tools/PointerEventManager.js b/lib/commonjs/web/tools/PointerEventManager.js
+index 76eb80875921cc1d3b5068d28b296cddbdd4183c..bcfc9eeed3c25f62d3c763f68114eec84fa11908 100644
+--- a/lib/commonjs/web/tools/PointerEventManager.js
++++ b/lib/commonjs/web/tools/PointerEventManager.js
+@@ -58,7 +58,13 @@ class PointerEventManager extends _EventManager.default {
+     const adaptedEvent = this.mapEvent(event, _interfaces.EventTypes.UP);
+     const target = event.target;
+     if (!POINTER_CAPTURE_EXCLUDE_LIST.has(target.tagName)) {
+-      target.releasePointerCapture(adaptedEvent.pointerId);
++      // Firefox touch simulation forgets the pointer before pointerup, so releasing it throws
++      // NotFoundError even while hasPointerCapture() is still true; the capture is gone anyway.
++      try {
++        target.releasePointerCapture(adaptedEvent.pointerId);
++      } catch {
++        // Ignored on purpose.
++      }
+     }
+     this.markAsOutOfBounds(adaptedEvent.pointerId);
+     this.trackedPointers.delete(adaptedEvent.pointerId);
+diff --git a/lib/module/web/tools/PointerEventManager.js b/lib/module/web/tools/PointerEventManager.js
+index 6ce3b8f9eb4518411860df3f46f9214e49e89eb9..9c29881e091354cbf37b196fe0145bc1e6fa8eec 100644
+--- a/lib/module/web/tools/PointerEventManager.js
++++ b/lib/module/web/tools/PointerEventManager.js
+@@ -53,7 +53,13 @@ export default class PointerEventManager extends EventManager {
+     const adaptedEvent = this.mapEvent(event, EventTypes.UP);
+     const target = event.target;
+     if (!POINTER_CAPTURE_EXCLUDE_LIST.has(target.tagName)) {
+-      target.releasePointerCapture(adaptedEvent.pointerId);
++      // Firefox touch simulation forgets the pointer before pointerup, so releasing it throws
++      // NotFoundError even while hasPointerCapture() is still true; the capture is gone anyway.
++      try {
++        target.releasePointerCapture(adaptedEvent.pointerId);
++      } catch {
++        // Ignored on purpose.
++      }
+     }
+     this.markAsOutOfBounds(adaptedEvent.pointerId);
+     this.trackedPointers.delete(adaptedEvent.pointerId);
+diff --git a/src/web/tools/PointerEventManager.ts b/src/web/tools/PointerEventManager.ts
+index 18d3627bc772c4968416eaeb0cdaaed28193dc1f..df01c2e243062708970e1450e20756ef99a45dbe 100644
+--- a/src/web/tools/PointerEventManager.ts
++++ b/src/web/tools/PointerEventManager.ts
+@@ -67,7 +67,13 @@ export default class PointerEventManager extends EventManager<HTMLElement> {
+     const target = event.target as HTMLElement;
+ 
+     if (!POINTER_CAPTURE_EXCLUDE_LIST.has(target.tagName)) {
+-      target.releasePointerCapture(adaptedEvent.pointerId);
++      // Firefox touch simulation forgets the pointer before pointerup, so releasing it throws
++      // NotFoundError even while hasPointerCapture() is still true; the capture is gone anyway.
++      try {
++        target.releasePointerCapture(adaptedEvent.pointerId);
++      } catch {
++        // Ignored on purpose.
++      }
+     }
+ 
+     this.markAsOutOfBounds(adaptedEvent.pointerId);

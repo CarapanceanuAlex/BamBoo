@@ -5,18 +5,13 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Button } from "../../components/Button";
 import { EmojiText } from "../../components/EmojiText";
 import { STATUS_MAX_LENGTH, useMyStatus } from "../../state/status";
-import { useAppTheme } from "../../theme";
+import { shadowStyle, useAppTheme } from "../../theme";
 import { timeAgo } from "../../time";
 import type { ThemeMode } from "../../types";
 import { useBottomNavHeight } from "../../components/BottomNav";
 
 // Shadows stay on style: no Tailwind class maps to this exact shadow.
-const sectionShadow = {
-  shadowOpacity: 0.1,
-  shadowRadius: 9,
-  shadowOffset: { width: 0, height: 5 },
-  elevation: 2,
-} as const;
+const sectionShadow = { y: 5, blur: 9, opacity: 0.1 };
 
 const themeOptions: {
   mode: ThemeMode;
@@ -52,7 +47,7 @@ export default function AccountScreen() {
 
       <View
         className="gap-3 rounded-[7px] border-2 border-primary bg-card p-[17px]"
-        style={[sectionShadow, { shadowColor: colors.shadow }]}
+        style={{ boxShadow: shadowStyle(colors.shadow, sectionShadow) }}
       >
         <Text className="text-[18px] font-extrabold text-ink">Your note</Text>
         <View
@@ -109,7 +104,7 @@ export default function AccountScreen() {
 
       <View
         className="gap-3 rounded-[7px] border-2 border-primary bg-card p-[17px]"
-        style={[sectionShadow, { shadowColor: colors.shadow }]}
+        style={{ boxShadow: shadowStyle(colors.shadow, sectionShadow) }}
       >
         <Text className="text-[18px] font-extrabold text-ink">Appearance</Text>
         <View accessibilityRole="radiogroup" className="flex-row gap-2">
