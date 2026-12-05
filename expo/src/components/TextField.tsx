@@ -31,11 +31,11 @@ export function TextField({
   const [focused, setFocused] = useState(false);
   return (
     <View className="gap-1">
-      <Text className="text-[14px] font-bold text-ink">{label}</Text>
+      <Text className="text-label font-bold text-ink">{label}</Text>
       <View
         className={`min-h-11 justify-center border bg-background px-4 ${
           multiline ? "rounded-2xl" : "rounded-full"
-        } ${error ? "border-danger" : focused ? "border-primary" : "border-border"}`}
+        } ${error ? "border-danger" : focused ? "border-primary" : "border-border-strong"}`}
       >
         <TextInput
           accessibilityLabel={label}
@@ -44,7 +44,7 @@ export function TextField({
           onBlur={() => setFocused(false)}
           multiline={multiline}
           textAlignVertical={multiline ? "top" : "center"}
-          className={`py-2 text-[15px] text-ink ${multiline ? "min-h-[88px]" : ""}`}
+          className={`py-2 text-body text-ink ${multiline ? "min-h-[88px]" : ""}`}
           {...input}
         />
       </View>

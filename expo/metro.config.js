@@ -11,5 +11,5 @@ config.watchFolders = [path.resolve(__dirname, "../assets")];
 
 module.exports = withNativeWind(config, {
   input: "./global.css",
-  inlineRem: 16,
+  inlineRem: false,
 });

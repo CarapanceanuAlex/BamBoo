@@ -26,6 +26,8 @@ import { OnboardingProvider } from "../state/onboarding";
 import { SessionProvider, useEntry, useSession } from "../state/session";
 import { SettingsProvider } from "../state/settings";
 import { StatusProvider } from "../state/status";
+import { SubscriptionProvider } from "../state/subscription";
+import { WalletProvider } from "../state/wallet";
 import { SwipeRequestProvider } from "../state/swipeRequest";
 import { ThemeProvider, useAppTheme } from "../theme";
 
@@ -46,6 +48,15 @@ const withTransparentBackground = (theme: typeof DefaultTheme) => ({
 const lightNavigationTheme = withTransparentBackground(DefaultTheme);
 const darkNavigationTheme = withTransparentBackground(DarkTheme);
 
+// Web only (react-native-auth0 passes them to auth0-spa-js; its prop type omits them): keep tokens across
+// reloads and renew with the refresh token, so a reload never waits on Auth0's hidden iframe (slow, and
+// blocked by Firefox's cookie rules).
+const webSessionOptions = {
+  cacheLocation: "localstorage",
+  useRefreshTokens: true,
+  useRefreshTokensFallback: false,
+} as const;
+
 export default function RootLayout() {
   return (
     // Gesture Handler needs a root view for the swipe deck's pan gestures.
@@ -53,17 +64,25 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider>
           {auth0Domain && auth0ClientId ? (
-            <Auth0Provider domain={auth0Domain} clientId={auth0ClientId}>
+            <Auth0Provider
+              domain={auth0Domain}
+              clientId={auth0ClientId}
+              {...webSessionOptions}
+            >
               <SessionProvider>
                 <OnboardingProvider>
                   <SettingsProvider>
-                    <MatchesProvider>
-                      <StatusProvider>
-                        <SwipeRequestProvider>
-                          <AppShell />
-                        </SwipeRequestProvider>
-                      </StatusProvider>
-                    </MatchesProvider>
+                    <WalletProvider>
+                      <SubscriptionProvider>
+                        <MatchesProvider>
+                          <StatusProvider>
+                            <SwipeRequestProvider>
+                              <AppShell />
+                            </SwipeRequestProvider>
+                          </StatusProvider>
+                        </MatchesProvider>
+                      </SubscriptionProvider>
+                    </WalletProvider>
                   </SettingsProvider>
                 </OnboardingProvider>
               </SessionProvider>
@@ -165,6 +184,11 @@ function AppShell() {
               <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
               <Stack.Screen name="chat/[id]" />
               <Stack.Screen name="profile" />
+              <Stack.Screen name="paywall" />
+              <Stack.Screen name="payment-success" />
+              <Stack.Screen name="likes" />
+              <Stack.Screen name="settings/account" />
+              <Stack.Screen name="settings/subscription" />
               <Stack.Screen name="settings/preferences" />
               <Stack.Screen name="settings/notifications" />
               <Stack.Screen name="settings/privacy" />

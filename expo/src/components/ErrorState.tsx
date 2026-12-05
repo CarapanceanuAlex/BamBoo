@@ -1,5 +1,6 @@
 import { Image, Text, View } from "react-native";
 
+import { useAppTheme } from "../theme";
 import { Button } from "./Button";
 import { customEmojis, type EmojiName } from "../emojis";
 import { decorativeA11y } from "./Decor";
@@ -25,6 +26,7 @@ export function ErrorState({
   emoji,
   className,
 }: ErrorStateProps) {
+  const { ui } = useAppTheme();
   const handler = action?.onPress ?? onRetry;
   return (
     <View className={`items-center ${className ?? "p-7"}`}>
@@ -34,16 +36,16 @@ export function ErrorState({
           source={customEmojis[emoji]}
           resizeMode="contain"
           className="mb-3"
-          style={{ width: 72, height: 72 }}
+          style={{ width: ui(72), height: ui(72) }}
         />
       ) : null}
       <Text
         accessibilityRole="alert"
-        className="mb-2 text-center text-[22px] font-extrabold text-danger"
+        className="mb-2 text-center text-heading font-extrabold text-danger"
       >
         {title}
       </Text>
-      <Text className="text-center text-[15px] leading-[22px] text-muted">
+      <Text className="text-center text-body leading-body text-muted">
         {message}
       </Text>
       {handler ? (

@@ -1,29 +1,59 @@
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 
 import { getPandaById } from "../data";
 import { useMatches } from "../state/matches";
 import { useSession } from "../state/session";
 import { useMyStatus } from "../state/status";
+import { TierBadge } from "./Decor";
 import { EmojiText } from "./EmojiText";
 import { PandaAvatar } from "./PandaAvatar";
 
 const AVATAR = 64;
-// Room for a 3-line bubble plus its tail; shorter bubbles sit at the bottom so every avatar lines up.
-const BUBBLE_AREA = 70;
+// Instagram-style: the bubble sits on the avatar's top edge, so the row only reserves room for the part
+// above it (a 2-line bubble), not a tall empty area above every avatar.
+const OVERLAP = 14;
+const ABOVE = 28;
 
 function Bubble({ text, muted }: { text: string; muted?: boolean }) {
   return (
-    <View className="items-center justify-end" style={{ height: BUBBLE_AREA }}>
-      <View className="max-w-[100px] rounded-2xl border border-border bg-card px-2 py-[5px]">
+    <View
+      className="absolute left-0 right-0 z-[1] items-center"
+      style={{ bottom: -OVERLAP }}
+    >
+      <View className="max-w-[100px] rounded-2xl border border-border bg-card px-2 py-1">
         <EmojiText
           text={text}
-          numberOfLines={3}
-          className={`text-center text-[12px] leading-[15px] ${muted ? "text-muted" : "text-ink"}`}
+          numberOfLines={2}
+          className={`text-center text-meta leading-meta ${muted ? "text-muted" : "text-ink"}`}
         />
       </View>
-      {/* Tail: a small rotated square under the bubble, overlapping its bottom border. */}
-      <View className="-mt-[5px] h-[9px] w-[9px] rotate-45 border-b border-r border-border bg-card" />
+    </View>
+  );
+}
+
+// The avatar with its note bubble pinned to its top edge.
+function AvatarWithNote({
+  children,
+  note,
+  muted,
+}: {
+  children: React.ReactNode;
+  note: string;
+  muted?: boolean;
+}) {
+  return (
+    <View style={{ paddingTop: ABOVE }}>
+      <View>
+        {children}
+        <View
+          className="absolute left-[-20px] right-[-20px]"
+          // A zero-height anchor on the avatar's top edge; the bubble grows upward from OVERLAP below it.
+          style={{ top: 0, height: 0 }}
+        >
+          <Bubble text={note} muted={muted} />
+        </View>
+      </View>
     </View>
   );
 }
@@ -39,7 +69,11 @@ export function NotesRow() {
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerClassName="gap-3 pt-1"
+      // Web: keep the touch from the page's ScrollView (react-native-web "doesn't take rejection well" warning).
+      onTouchStart={(e) => {
+        if (Platform.OS === "web") e.stopPropagation();
+      }}
+      contentContainerClassName="gap-3"
     >
       <Pressable
         accessibilityRole="button"
@@ -49,12 +83,16 @@ export function NotesRow() {
         className="w-[104px] items-center active:opacity-80"
         onPress={() => router.navigate("/account")}
       >
-        <Bubble text={myStatus?.text ?? "+ Your note"} muted={!myStatus} />
-        <PandaAvatar
-          panda={user?.profile ?? { name: "You", photos: [] }}
-          size={AVATAR}
-        />
-        <Text className="mt-1 text-[12px] text-muted">You</Text>
+        <AvatarWithNote
+          note={myStatus?.text ?? "+ Your note"}
+          muted={!myStatus}
+        >
+          <PandaAvatar
+            panda={user?.profile ?? { name: "You", photos: [] }}
+            size={AVATAR}
+          />
+        </AvatarWithNote>
+        <Text className="mt-1 text-meta text-muted">You</Text>
       </Pressable>
       {matches.map((match) => {
         const panda = getPandaById(match.pandaId);
@@ -69,11 +107,15 @@ export function NotesRow() {
               router.push({ pathname: "/chat/[id]", params: { id: match.id } })
             }
           >
-            <Bubble text={panda.status.text} />
-            <PandaAvatar panda={panda} size={AVATAR} />
-            <Text numberOfLines={1} className="mt-1 text-[12px] text-muted">
-              {panda.name}
-            </Text>
+            <AvatarWithNote note={panda.status.text}>
+              <PandaAvatar panda={panda} size={AVATAR} />
+            </AvatarWithNote>
+            <View className="mt-1 max-w-full flex-row items-center gap-1">
+              <Text numberOfLines={1} className="shrink text-meta text-muted">
+                {panda.name}
+              </Text>
+              <TierBadge tier={panda.tier} size="sm" />
+            </View>
           </Pressable>
         );
       })}

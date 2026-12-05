@@ -10,16 +10,19 @@ import {
 } from "react-native";
 
 import { getInterests, sharedFirst } from "../interests";
+import { isImpostor } from "../data";
 import { useSession } from "../state/session";
+import { useSubscription } from "../state/subscription";
+import { tierHasPerk } from "../tiers";
 import { useAppTheme } from "../theme";
 import type { Panda, Photo } from "../types";
 import { timeAgo } from "../time";
 import { AiTag } from "./AiTag";
 import { Card } from "./Card";
-import { decorativeA11y } from "./Decor";
+import { decorativeA11y, TierBadge } from "./Decor";
 import { EmojiText } from "./EmojiText";
 
-const creditClass = "text-[12px] text-muted";
+const creditClass = "text-meta text-muted";
 
 // Swipe cards show plain text so no pressable fights the pan gesture; the gallery's links open Unsplash.
 export function PhotoCredit({
@@ -72,7 +75,7 @@ function PandaPhotos({ panda, gallery }: { panda: Panda; gallery: boolean }) {
         {...decorativeA11y}
         className="min-h-[100px] flex-1 items-center justify-center rounded-md bg-ink"
       >
-        <Text className="text-[96px] font-extrabold text-card">
+        <Text className="text-hero-glyph font-extrabold text-card">
           {panda.name.charAt(0)}
         </Text>
       </View>
@@ -131,7 +134,7 @@ function PandaPhotos({ panda, gallery }: { panda: Panda; gallery: boolean }) {
             {...decorativeA11y}
             className="absolute right-2 top-2 rounded-full bg-ink px-2 py-[2px]"
           >
-            <Text className="text-[12px] font-bold text-card">
+            <Text className="text-meta font-bold text-card">
               {index + 1}/{photos.length}
             </Text>
           </View>
@@ -146,49 +149,85 @@ function PandaPhotos({ panda, gallery }: { panda: Panda; gallery: boolean }) {
 export function PandaCard({
   panda,
   bioLines,
+  preview = false,
 }: {
   panda: Panda;
   bioLines?: number;
+  // Your own card on Account: no distance, which is only known to others.
+  preview?: boolean;
 }) {
   const { colors } = useAppTheme();
   const mine = useSession().user?.profile?.interests ?? [];
+  const { tier } = useSubscription();
+  // Premium radar: a hint only; reporting stays manual.
+  const suspicious = tierHasPerk(tier, "impostorRadar") && isImpostor(panda);
   // Only the profile page (no bio cap) shows the note; swipe cards stay compact.
   const status = bioLines === undefined ? panda.status : undefined;
   return (
-    <Card className="flex-1 gap-3 overflow-hidden rounded-lg p-4">
+    <Card className="flex-1 gap-3 overflow-hidden rounded-[7px] p-4">
       <PandaPhotos panda={panda} gallery={bioLines === undefined} />
       <View className="gap-1">
-        <Text className="text-[28px] font-extrabold text-ink">
-          {panda.name}, {panda.age}
-        </Text>
-        <Text className="text-[14px] text-muted">
-          {panda.distanceKm} km away · {panda.location}
+        <View className="flex-row items-center gap-2">
+          <Text
+            numberOfLines={1}
+            className="shrink text-card-name font-extrabold text-ink"
+          >
+            {panda.name}, {panda.age}
+          </Text>
+          <TierBadge tier={panda.tier} />
+        </View>
+        <Text className="text-label text-muted">
+          {preview
+            ? panda.location
+            : `${panda.distanceKm} km away · ${panda.location}`}
         </Text>
         {status ? (
           <View className="flex-row items-center gap-2 self-start rounded-2xl border border-border bg-background px-3 py-1">
             <EmojiText
               text={status.text}
               emojiSize={16}
-              className="shrink text-[14px] italic text-ink"
+              className="shrink text-label italic text-ink"
             />
-            <Text className="text-[12px] text-muted">
+            <Text className="text-meta text-muted">
               · {timeAgo(status.updatedAt)}
             </Text>
           </View>
         ) : null}
         {panda.trait ? (
-          <Text className="text-[15px] font-bold text-primary">
+          <Text className="text-body font-bold text-primary">
             {panda.trait}
           </Text>
         ) : null}
-        {panda.kind === "ai" ? (
-          <View className="flex-row gap-2">
-            <AiTag />
+        {panda.kind === "ai" || suspicious || panda.boosted ? (
+          <View className="flex-row items-center gap-2">
+            {panda.kind === "ai" ? <AiTag /> : null}
+            {panda.boosted ? (
+              <View className="flex-row items-center gap-1 rounded-full border border-lucky px-2 py-[1px]">
+                <MaterialCommunityIcons
+                  name="fire"
+                  size={14}
+                  color={colors.lucky}
+                />
+                <Text className="text-meta font-bold text-ink">Boosted</Text>
+              </View>
+            ) : null}
+            {suspicious ? (
+              <View className="flex-row items-center gap-1 rounded-full border border-gold px-2 py-[1px]">
+                <MaterialCommunityIcons
+                  name="incognito"
+                  size={14}
+                  color={colors.gold}
+                />
+                <Text className="text-meta font-bold text-ink">
+                  Something seems off…
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
         <Text
           numberOfLines={bioLines}
-          className="text-[15px] leading-[22px] text-ink"
+          className="text-body leading-body text-ink"
         >
           {panda.bio}
         </Text>
@@ -209,7 +248,7 @@ export function PandaCard({
                 {...decorativeA11y}
               />
               <Text
-                className={`text-[13px] ${shared ? "font-bold text-on-primary" : "text-primary"}`}
+                className={`text-caption ${shared ? "font-bold text-on-primary" : "text-primary"}`}
               >
                 {interest.label}
               </Text>

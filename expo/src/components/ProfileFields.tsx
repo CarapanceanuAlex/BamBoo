@@ -10,7 +10,14 @@ import { InterestPicker } from "./InterestPicker";
 import { PhotoGrid } from "./PhotoGrid";
 import { TextField } from "./TextField";
 
-const BIO_MAX_LENGTH = 200;
+export const NAME_MAX_LENGTH = 30;
+export const BIO_MAX_LENGTH = 200;
+
+// The one place for these two rules; the setup form and Account details both use them.
+export const nameProblem = (name: string) =>
+  name.trim() ? undefined : "Enter a name.";
+export const bioProblem = (bio: string) =>
+  bio.trim() ? undefined : "Write a short bio.";
 
 export type Field =
   "name" | "age" | "photos" | "bio" | "interests" | "location";
@@ -88,13 +95,13 @@ export function useProfileDraft(initial?: UserProfile | null) {
 
   const ageNumber = Number(age);
   const problems: Record<Field, string | undefined> = {
-    name: name.trim() ? undefined : "Enter a name.",
+    name: nameProblem(name),
     age:
       Number.isInteger(ageNumber) && ageNumber >= 18 && ageNumber <= 99
         ? undefined
         : "Enter an age from 18 to 99.",
     photos: photos.length > 0 ? undefined : "Add at least one photo.",
-    bio: bio.trim() ? undefined : "Write a short bio.",
+    bio: bioProblem(bio),
     interests:
       interests.length >= MIN_INTERESTS
         ? undefined
@@ -157,7 +164,7 @@ export function NameAgeFields({ draft }: { draft: ProfileDraft }) {
         label="Name"
         value={draft.name}
         onChangeText={draft.setName}
-        maxLength={30}
+        maxLength={NAME_MAX_LENGTH}
         error={draft.errors.name}
       />
       <TextField
@@ -175,7 +182,7 @@ export function NameAgeFields({ draft }: { draft: ProfileDraft }) {
 export function PhotosField({ draft }: { draft: ProfileDraft }) {
   return (
     <View className="gap-2">
-      <Text className="text-[14px] font-bold text-ink">Photos</Text>
+      <Text className="text-label font-bold text-ink">Photos</Text>
       <PhotoGrid
         photos={draft.photos}
         onChange={draft.setPhotos}
@@ -201,7 +208,7 @@ export function BioField({ draft }: { draft: ProfileDraft }) {
 export function InterestsField({ draft }: { draft: ProfileDraft }) {
   return (
     <View className="gap-2">
-      <Text className="text-[14px] font-bold text-ink">Interests</Text>
+      <Text className="text-label font-bold text-ink">Interests</Text>
       <InterestPicker
         selected={draft.interests}
         onChange={draft.setInterests}
@@ -232,7 +239,7 @@ export function LocationField({ draft }: { draft: ProfileDraft }) {
         onPress={() => void draft.locate(false)}
       />
       {draft.locationNote ? (
-        <Text className="-mt-2 text-[13px] text-muted">
+        <Text className="-mt-2 text-caption text-muted">
           {draft.locationNote}
         </Text>
       ) : null}

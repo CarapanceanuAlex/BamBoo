@@ -14,6 +14,7 @@ const tabs = [
   },
   { key: "matches", label: "Matches", icon: "heart-outline" },
   { key: "mood", label: "Mood", icon: "fire" },
+  { key: "shop", label: "Shop", icon: "storefront-outline" },
   {
     key: "account",
     label: "Account",
@@ -85,7 +86,7 @@ export function BottomNav({ state, navigation }: BottomTabBarProps) {
                 color={isActive ? colors.primary : colors.muted}
               />
               <Text
-                className={`text-[12px] font-bold ${isActive ? "text-primary" : "text-muted"}`}
+                className={`text-meta font-bold ${isActive ? "text-primary" : "text-muted"}`}
               >
                 {tab.label}
               </Text>

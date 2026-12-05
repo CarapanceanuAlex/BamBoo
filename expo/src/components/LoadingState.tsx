@@ -17,7 +17,7 @@ export function LoadingState({ label, className }: LoadingStateProps) {
     >
       <ActivityIndicator size="large" color={colors.primary} />
       {label ? (
-        <Text className="text-center text-[15px] leading-[22px] text-muted">
+        <Text className="text-center text-body leading-body text-muted">
           {label}
         </Text>
       ) : null}

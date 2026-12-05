@@ -1,5 +1,6 @@
 import { Image, Text, View } from "react-native";
 
+import { useAppTheme } from "../theme";
 import { Button } from "./Button";
 import { customEmojis, type EmojiName } from "../emojis";
 import { decorativeA11y, InkSeal } from "./Decor";
@@ -25,6 +26,7 @@ export function EmptyState({
   action,
   className,
 }: EmptyStateProps) {
+  const { ui } = useAppTheme();
   return (
     <View className={`items-center ${className ?? "p-7"}`}>
       {emoji ? (
@@ -33,17 +35,17 @@ export function EmptyState({
           source={customEmojis[emoji]}
           resizeMode="contain"
           className="mb-3"
-          style={{ width: 72, height: 72 }}
+          style={{ width: ui(72), height: ui(72) }}
         />
       ) : glyph ? (
         <View className="mb-3">
           <InkSeal glyph={glyph} />
         </View>
       ) : null}
-      <Text className="mb-2 text-center text-[22px] font-extrabold text-primary">
+      <Text className="mb-2 text-center text-heading font-extrabold text-primary">
         {title}
       </Text>
-      <Text className="text-center text-[15px] leading-[22px] text-muted">
+      <Text className="text-center text-body leading-body text-muted">
         {message}
       </Text>
       {action ? (

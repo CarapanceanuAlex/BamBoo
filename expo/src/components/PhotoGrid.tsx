@@ -112,7 +112,7 @@ export function PhotoGrid({
                 />
                 {index === 0 ? (
                   <View className="absolute left-1 top-1 rounded-full bg-primary px-2 py-[2px]">
-                    <Text className="text-[11px] font-bold text-on-primary">
+                    <Text className="text-meta font-bold text-on-primary">
                       Main
                     </Text>
                   </View>
@@ -123,7 +123,7 @@ export function PhotoGrid({
                     onPress={() => setMain(photo)}
                     className="absolute inset-x-1 bottom-1 items-center rounded-full border border-primary bg-card py-1 active:opacity-80"
                   >
-                    <Text className="text-[11px] font-bold text-primary">
+                    <Text className="text-meta font-bold text-primary">
                       Set as main
                     </Text>
                   </Pressable>
@@ -169,7 +169,7 @@ export function PhotoGrid({
           );
         })}
       </View>
-      <Text className="text-[13px] text-muted">
+      <Text className="text-caption text-muted">
         {photos.length}/{MAX_PHOTOS} photos. The main photo shows first.
       </Text>
       {error || actionError ? (
@@ -196,7 +196,7 @@ export function PhotoGrid({
         primaryAction={{ label: "Delete", onPress: confirmDelete }}
         secondaryAction={{ label: "Cancel", onPress: () => setDeleting(null) }}
       >
-        <Text className="text-[15px] text-ink">
+        <Text className="text-body text-ink">
           It will be removed from your profile.
         </Text>
       </AppModal>

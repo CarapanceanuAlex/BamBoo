@@ -1,5 +1,6 @@
 import { Image, Text, View } from "react-native";
 
+import { useAppTheme } from "../theme";
 import type { Panda } from "../types";
 import { decorativeA11y } from "./Decor";
 
@@ -7,11 +8,13 @@ import { decorativeA11y } from "./Decor";
 // Decorative: the name is always read next to it.
 export function PandaAvatar({
   panda,
-  size = 36,
+  size: baseSize = 36,
 }: {
   panda: Pick<Panda, "name" | "photos">;
   size?: number;
 }) {
+  const { ui } = useAppTheme();
+  const size = ui(baseSize);
   const photo = panda.photos[0];
   return (
     <View

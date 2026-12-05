@@ -7,7 +7,7 @@ import { customEmojis, splitEmojiTokens } from "../emojis";
 import { useAppTheme } from "../theme";
 import type { Match } from "../types";
 import { Card } from "./Card";
-import { decorativeA11y } from "./Decor";
+import { decorativeA11y, TierBadge } from "./Decor";
 import { PandaAvatar } from "./PandaAvatar";
 
 export function MatchRow({ match }: { match: Match }) {
@@ -37,7 +37,16 @@ export function MatchRow({ match }: { match: Match }) {
         <PandaAvatar panda={panda} />
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-1">
-            <Text className="text-[16px] font-extrabold text-ink">{name}</Text>
+            <Text
+              numberOfLines={1}
+              className="shrink text-button font-extrabold text-ink"
+            >
+              {name}
+            </Text>
+            <TierBadge
+              tier={"tier" in panda ? panda.tier : undefined}
+              size="sm"
+            />
             {match.superLike ? (
               <MaterialCommunityIcons
                 accessibilityLabel="Super-liked"
@@ -47,7 +56,7 @@ export function MatchRow({ match }: { match: Match }) {
               />
             ) : null}
           </View>
-          <Text numberOfLines={1} className="text-[13px] text-muted">
+          <Text numberOfLines={1} className="text-caption text-muted">
             {match.lastMessage
               ? splitEmojiTokens(match.lastMessage).map((part, i) =>
                   part.type === "emoji" ? (
@@ -67,9 +76,9 @@ export function MatchRow({ match }: { match: Match }) {
         {match.unreadCount > 0 ? (
           <View
             {...decorativeA11y}
-            className="min-w-[22px] items-center rounded-full bg-primary px-[6px] py-[2px]"
+            className="min-w-[22px] items-center rounded-full bg-primary px-1.5 py-[2px]"
           >
-            <Text className="text-[12px] font-bold text-on-primary">
+            <Text className="text-meta font-bold text-on-primary">
               {match.unreadCount}
             </Text>
           </View>

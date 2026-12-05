@@ -22,7 +22,7 @@ function Stepper({
     "h-11 w-11 items-center justify-center rounded-full border-2 border-primary active:opacity-80";
   return (
     <View className="flex-row items-center justify-between">
-      <Text className="text-[15px] text-ink">{label}</Text>
+      <Text className="text-body text-ink">{label}</Text>
       <View className="flex-row items-center gap-3">
         <Pressable
           accessibilityRole="button"
@@ -36,7 +36,7 @@ function Stepper({
             color={colors.primary}
           />
         </Pressable>
-        <Text className="min-w-[56px] text-center text-[16px] font-bold text-ink">
+        <Text className="min-w-[56px] text-center text-button font-bold text-ink">
           {valueLabel}
         </Text>
         <Pressable
@@ -56,7 +56,7 @@ function Stepper({
   );
 }
 
-const sectionTitle = "mb-2 text-[14px] font-bold text-muted";
+const sectionTitle = "mb-2 text-label font-bold text-muted";
 
 // Age, distance and interests; shared by Discover's filter sheet and the Discovery preferences screen.
 export function PreferencesFields({

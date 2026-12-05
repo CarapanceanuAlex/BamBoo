@@ -86,7 +86,7 @@ export function ProfileSteps({
   return (
     <View className="gap-4">
       <View className="gap-2">
-        <Text className="text-[14px] font-bold text-muted">
+        <Text className="text-label font-bold text-muted">
           Step {index + 1} of {steps.length}: {step.title}
         </Text>
         <View

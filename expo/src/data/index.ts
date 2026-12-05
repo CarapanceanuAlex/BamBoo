@@ -29,6 +29,7 @@ export const pandas = [
   {
     id: "p2",
     kind: "ai",
+    tier: "plus",
     name: "Bao",
     species: "giant",
     age: 27,
@@ -69,6 +70,7 @@ export const pandas = [
   {
     id: "p3",
     kind: "ai",
+    tier: "plus",
     name: "Lin",
     species: "giant",
     age: 25,
@@ -86,6 +88,7 @@ export const pandas = [
   {
     id: "p4",
     kind: "ai",
+    tier: "premium",
     name: "Tao",
     species: "giant",
     age: 29,
@@ -122,6 +125,7 @@ export const pandas = [
   {
     id: "p5",
     kind: "ai",
+    tier: "plus",
     name: "Xiao",
     species: "giant",
     age: 23,
@@ -142,6 +146,7 @@ export const pandas = [
   {
     id: "p6",
     kind: "ai",
+    tier: "premium",
     name: "Hua",
     species: "giant",
     age: 26,
@@ -198,6 +203,8 @@ export const pandas = [
   {
     id: "p8",
     kind: "ai",
+    // Mock: another user with a running boost, so the demo shows boosted profiles first.
+    boosted: true,
     name: "Yue",
     species: "giant",
     age: 28,

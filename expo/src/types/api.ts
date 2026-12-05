@@ -43,3 +43,76 @@ export type NotificationSettings = {
 };
 
 export type Block = { pandaId: string; blockedAt: string };
+
+export type TierId = "free" | "plus" | "premium";
+
+// Paid features; the first three are also the counted daily limits (UsageKind).
+export type Perk =
+  | "likes"
+  | "superLikes"
+  | "undos"
+  | "whoLikedYou"
+  | "impostorRadar"
+  | "boost"
+  | "goldSeal"
+  | "noAds"
+  | "bambooBonus";
+
+export type UsageKind = "likes" | "superLikes" | "undos";
+
+export type Usage = Record<UsageKind, number> & {
+  // Local midnight, when the counters go back to 0.
+  resetsAt: string;
+};
+
+export type Boost = {
+  // The next boost can start from here (a past time = available now).
+  availableAt: string;
+  // Set while a boost runs.
+  activeUntil: string | null;
+};
+
+// GET /me/subscription. Limits per tier live in expo/src/tiers.ts and are enforced by the server.
+export type Subscription = {
+  tier: TierId;
+  // Demo only: no real billing; null on Free.
+  renewsAt: string | null;
+  usage: Usage;
+  boost: Boost;
+};
+
+// GET /me/likes-received: pandas that liked the user and are not matched yet.
+export type LikesReceived = {
+  count: number;
+  // Empty on Free: the server sends only the count, never who they are.
+  pandas: Panda[];
+};
+
+// Bamboo packs and what bamboo buys; the catalogue lives in expo/src/shop.ts and the server owns the prices.
+export type PackId = "small" | "medium" | "large";
+export type ShopItemId = "superLike1" | "superLike3" | "undo1" | "undo5";
+
+export type BambooPack = {
+  id: PackId;
+  bamboo: number;
+  // EUR, Mollie test mode.
+  price: number;
+  tag?: "Popular" | "Best value";
+};
+
+export type ShopItem = {
+  id: ShopItemId;
+  kind: "superLikes" | "undos";
+  quantity: number;
+  // Price in bamboo.
+  cost: number;
+};
+
+// GET /me/wallet. Extras are used after the daily tier limit is reached.
+export type Wallet = {
+  bamboo: number;
+  extraSuperLikes: number;
+  extraUndos: number;
+  // When the free daily claim is possible again (next local midnight); null = claimable now.
+  nextDailyClaimAt: string | null;
+};

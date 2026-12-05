@@ -8,8 +8,11 @@ import {
   useState,
 } from "react";
 
+import { loginMethod, type LoginMethod } from "../account";
 import * as api from "../api";
-import type { User, UserProfile } from "../types";
+import photos from "../data/photos.json";
+import { DEMO_BAMBOO } from "../shop";
+import type { Photo, User, UserProfile } from "../types";
 
 type SessionStatus = "loading" | "signedOut" | "signedIn" | "error";
 
@@ -25,12 +28,35 @@ type SessionValue = {
   // Wipes the user's data through the API, then logs out.
   deleteAccount: () => Promise<void>;
   saveProfile: (profile: UserProfile) => Promise<void>;
+  // How the user signs in: the demo account, or Auth0 (password or a social provider). Null while signed out.
+  login: ({ kind: "demo" } | LoginMethod) | null;
+  updateEmail: (email: string) => Promise<void>;
+  // Asks Auth0 to email a password reset link (password logins only; the demo account sends nothing).
+  requestPasswordReset: () => Promise<void>;
 };
 
 // Must match the `scheme` in app.json and the react-native-auth0 plugin.
 const customScheme = "bamboo";
 // Only set when the colleague's API is registered in Auth0; then the access token is made for it.
 const audience = process.env.EXPO_PUBLIC_AUTH0_AUDIENCE || undefined;
+// The Auth0 database connection that holds the passwords (the tenant default unless renamed).
+const dbConnection =
+  process.env.EXPO_PUBLIC_AUTH0_DB_CONNECTION ||
+  "Username-Password-Authentication";
+
+// Temporary: "Log in" skips Auth0 and opens this ready-made demo account (in memory; a reload signs out).
+// "Create account" still uses Auth0.
+const demoSub = "demo|bamboo";
+const demoProfile: UserProfile = {
+  name: "Bao",
+  age: 24,
+  bio: "Demo account. Here for the bamboo.",
+  // A mock panda's Unsplash photo; its credit travels with it.
+  photos: [photos.p1[0] as Photo],
+  interests: ["tea", "hiking", "books"],
+  location: "Chengdu, China",
+  coords: { lat: 30.66, lng: 104.06 },
+};
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -46,9 +72,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     authorize,
     clearSession,
     clearCredentials,
+    resetPassword,
   } = useAuth0();
-  const sub = auth0User?.sub;
-  const email = auth0User?.email ?? "";
+  const [demo, setDemo] = useState(false);
+  const sub = demo ? demoSub : auth0User?.sub;
+  const email = demo ? "demo@bamboo.app" : (auth0User?.email ?? "");
   const [reloadKey, setReloadKey] = useState(0);
   // The result of loading the profile for one sub (user is null when that failed).
   const [loaded, setLoaded] = useState<{
@@ -66,6 +94,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     api
       .getMe()
+      // The demo account starts with a finished profile, so it lands on Discover.
+      .then((me) => {
+        if (sub === demoSub) api.seedBamboo(DEMO_BAMBOO);
+        return sub === demoSub && !me.profile
+          ? api.updateMyProfile(demoProfile)
+          : me;
+      })
       .then((me) => ({ sub, user: me }))
       .catch(() => ({ sub, user: null }))
       .then((result) => {
@@ -86,6 +121,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const logIn = useCallback(
     async ({ signUp = false } = {}) => {
+      if (!signUp) {
+        setDemo(true);
+        return true;
+      }
       try {
         await authorize(
           {
@@ -110,6 +149,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logOut = useCallback(async () => {
+    if (demo) {
+      setDemo(false);
+      return;
+    }
     try {
       await clearSession({}, { customScheme });
     } catch (error) {
@@ -117,10 +160,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       console.warn("Auth0 logout failed", error);
       throw new api.ApiError("Could not log out. Try again.");
     }
-  }, [clearSession]);
+  }, [clearSession, demo]);
 
   const deleteAccount = useCallback(async () => {
     await api.deleteAccount();
+    if (demo) {
+      setDemo(false);
+      return;
+    }
     // The account is gone, so the local session must end even if the Auth0 browser logout fails or is cancelled.
     try {
       await clearSession({}, { customScheme });
@@ -133,7 +180,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         );
       }
     }
-  }, [clearSession, clearCredentials]);
+  }, [clearSession, clearCredentials, demo]);
 
   const saveProfile = useCallback(
     async (profile: UserProfile) => {
@@ -159,28 +206,54 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [sub, loaded],
   );
 
+  const updateEmail = useCallback(
+    async (next: string) => {
+      if (!sub) throw new api.ApiError("You are not logged in.", 401);
+      const user = await api.updateEmail(next);
+      setLoaded({ sub, user });
+    },
+    [sub],
+  );
+
+  // Auth0's own address, not the profile email: an email change in the app only reaches Auth0 once the backend does it.
+  const requestPasswordReset = useCallback(async () => {
+    const to = email;
+    if (!to || demo) return;
+    try {
+      await resetPassword({ email: to, connection: dbConnection });
+    } catch (error) {
+      console.warn("Password reset failed", error);
+      throw new api.ApiError("Could not send the email. Try again.");
+    }
+  }, [email, demo, resetPassword]);
+
   const value = useMemo<SessionValue>(() => {
     const ready = sub !== undefined && loaded?.sub === sub;
     const user = ready ? loaded.user : null;
     return {
-      status: isLoading
-        ? "loading"
-        : !sub
-          ? "signedOut"
-          : !ready
-            ? "loading"
-            : user
-              ? "signedIn"
-              : "error",
+      status:
+        isLoading && !demo
+          ? "loading"
+          : !sub
+            ? "signedOut"
+            : !ready
+              ? "loading"
+              : user
+                ? "signedIn"
+                : "error",
       retry,
       user,
       logIn,
       logOut,
       deleteAccount,
       saveProfile,
+      login: !sub ? null : demo ? { kind: "demo" as const } : loginMethod(sub),
+      updateEmail,
+      requestPasswordReset,
     };
   }, [
     isLoading,
+    demo,
     sub,
     loaded,
     retry,
@@ -188,6 +261,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     logOut,
     deleteAccount,
     saveProfile,
+    updateEmail,
+    requestPasswordReset,
   ]);
 
   return <SessionContext value={value}>{children}</SessionContext>;

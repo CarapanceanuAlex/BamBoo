@@ -1,11 +1,16 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import { defaultScale, isScaleValue } from "../scale";
 import type { ThemeMode, UserPreferences } from "../types";
 
 // Versioned key so a future shape change can migrate instead of crashing.
 const STORAGE_KEY = "bamboo.preferences.v1";
 
-const defaultPreferences: UserPreferences = { themeMode: "system" };
+const defaultPreferences: UserPreferences = {
+  themeMode: "system",
+  textScale: defaultScale,
+  uiScale: defaultScale,
+};
 
 function isThemeMode(value: unknown): value is ThemeMode {
   return value === "light" || value === "dark" || value === "system";
@@ -19,11 +24,13 @@ export async function loadPreferences(): Promise<UserPreferences> {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null)
       return defaultPreferences;
-    const { themeMode } = parsed as Record<string, unknown>;
+    const { themeMode, textScale, uiScale } = parsed as Record<string, unknown>;
     return {
       themeMode: isThemeMode(themeMode)
         ? themeMode
         : defaultPreferences.themeMode,
+      textScale: isScaleValue(textScale) ? textScale : defaultScale,
+      uiScale: isScaleValue(uiScale) ? uiScale : defaultScale,
     };
   } catch {
     return defaultPreferences;

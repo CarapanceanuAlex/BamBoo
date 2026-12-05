@@ -21,14 +21,14 @@ export function PandaRow({
       <Card className="flex-row items-center gap-3 rounded-[7px] p-3">
         <PandaAvatar panda={panda} />
         <View className="min-w-0 flex-1">
-          <Text className="text-[16px] font-extrabold text-ink">
+          <Text className="text-button font-extrabold text-ink">
             {panda.name}, {panda.age}
           </Text>
-          <Text numberOfLines={1} className="text-[13px] text-muted">
+          <Text numberOfLines={1} className="text-caption text-muted">
             {panda.trait ?? panda.bio}
           </Text>
         </View>
-        <Text className="text-[12px] text-muted">{panda.distanceKm} km</Text>
+        <Text className="text-meta text-muted">{panda.distanceKm} km</Text>
       </Card>
     </Pressable>
   );

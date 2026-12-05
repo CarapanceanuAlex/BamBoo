@@ -1,8 +1,10 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
+import { BambooCounter } from "../../components/BambooCounter";
+import { Chip } from "../../components/Chip";
 import { decorativeA11y } from "../../components/Decor";
 import { EmptyState } from "../../components/EmptyState";
 import { PandaRow } from "../../components/PandaRow";
@@ -32,6 +34,9 @@ export default function MoodScreen() {
       contentContainerClassName="px-6"
       contentContainerStyle={{ paddingBottom: navHeight + 24 }}
     >
+      <View className="mt-3 flex-row justify-start">
+        <BambooCounter />
+      </View>
       <View className="mt-3 flex-row items-center justify-center gap-2">
         <MaterialCommunityIcons
           name="eye-off-outline"
@@ -39,7 +44,7 @@ export default function MoodScreen() {
           color={colors.muted}
           {...decorativeA11y}
         />
-        <Text className="shrink text-[12px] text-muted">
+        <Text className="shrink text-meta text-muted">
           For panda eyes only. Humans, look away.
         </Text>
       </View>
@@ -49,7 +54,7 @@ export default function MoodScreen() {
         {...decorativeA11y}
       >
         <View className="h-px flex-1 bg-primary opacity-40" />
-        <Text className="text-[14px] text-primary">福</Text>
+        <Text className="text-label text-primary">福</Text>
         <View className="h-px flex-1 bg-primary opacity-40" />
       </View>
 
@@ -57,32 +62,19 @@ export default function MoodScreen() {
         {moods.map((m) => {
           const selected = m.id === moodId;
           return (
-            <Pressable
+            <Chip
               key={m.id}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: selected }}
+              fill
+              role="radio"
+              label={`${m.glyph} ${m.name}`}
               accessibilityLabel={`${m.name} mood`}
+              selected={selected}
               onPress={() => setMoodId(m.id)}
-              className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-[6px] rounded-full border-2 border-primary px-2 active:opacity-80 ${
-                selected ? "bg-primary" : "bg-card"
-              }`}
-            >
-              <Text
-                {...decorativeA11y}
-                className={`text-[15px] ${selected ? "text-on-primary" : "text-primary"}`}
-              >
-                {m.glyph}
-              </Text>
-              <Text
-                className={`text-[14px] font-bold ${selected ? "text-on-primary" : "text-primary"}`}
-              >
-                {m.name}
-              </Text>
-            </Pressable>
+            />
           );
         })}
       </View>
-      <Text className="mb-4 mt-3 text-center text-[13px] text-muted">
+      <Text className="mb-4 mt-3 text-center text-caption text-muted">
         {mood.description}
       </Text>
 

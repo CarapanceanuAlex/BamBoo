@@ -45,7 +45,7 @@ export function ReportModal({
         title="Impostor caught!"
         primaryAction={{ label: "Done", onPress: () => onSubmit(reason) }}
       >
-        <Text className="text-[15px] text-ink">
+        <Text className="text-body text-ink">
           Thanks for keeping BamBoo pandas-only.
         </Text>
       </AppModal>
@@ -70,7 +70,7 @@ export function ReportModal({
       }}
       secondaryAction={{ label: "Cancel", onPress: close }}
     >
-      <Text className="mb-3 text-[15px] text-ink">
+      <Text className="mb-3 text-body text-ink">
         Why are you reporting {name}? They will be blocked afterwards.
       </Text>
       <View accessibilityRole="radiogroup" className="gap-2">
@@ -102,7 +102,7 @@ export function BlockModal({
       primaryAction={{ label: "Block", onPress: onConfirm }}
       secondaryAction={{ label: "Cancel", onPress: onClose }}
     >
-      <Text className="text-[15px] text-ink">
+      <Text className="text-body text-ink">
         {name} will be removed from your matches and chats and you won&apos;t
         see each other again.
       </Text>

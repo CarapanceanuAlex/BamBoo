@@ -68,7 +68,7 @@ export function ChatOptionsModal({
         primaryAction={{ label: "Unmatch", onPress: done(onUnmatch) }}
         secondaryAction={{ label: "Cancel", onPress: close }}
       >
-        <Text className="text-[15px] text-ink">
+        <Text className="text-body text-ink">
           Unmatch {name}? This can&apos;t be undone.
         </Text>
       </AppModal>

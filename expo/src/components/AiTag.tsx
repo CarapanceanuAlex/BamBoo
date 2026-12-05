@@ -4,7 +4,7 @@ import { Text, View } from "react-native";
 export function AiTag() {
   return (
     <View className="self-start rounded-full border border-primary px-2 py-[1px]">
-      <Text className="text-[12px] font-bold text-primary">AI</Text>
+      <Text className="text-meta font-bold text-primary">AI</Text>
     </View>
   );
 }

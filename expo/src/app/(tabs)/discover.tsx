@@ -9,15 +9,25 @@ import { LoadingState } from "../../components/LoadingState";
 import { FilterModal } from "../../components/FilterModal";
 import { MatchModal } from "../../components/MatchModal";
 import { FieldError } from "../../components/FieldError";
+import { useSwipeBursts } from "../../components/SwipeBurst";
 import { SwipeDeck } from "../../components/SwipeDeck";
 import type { SwipeCardHandle } from "../../components/SwipeCard";
-import { listDiscoverProfiles, userMessage } from "../../api";
+import {
+  limitPerk,
+  listDiscoverProfiles,
+  undoSwipe,
+  userMessage,
+} from "../../api";
+import { BambooCounter } from "../../components/BambooCounter";
+import { deckWithAds, type DeckItem } from "../../deckAds";
 import { defaultFilters, filtersActive, matchesFilters } from "../../filters";
 import { useMatches } from "../../state/matches";
 import { useSettings } from "../../state/settings";
+import { useSubscription } from "../../state/subscription";
 import { useSwipeRequest } from "../../state/swipeRequest";
+import { tierHasPerk } from "../../tiers";
 import { useAppTheme } from "../../theme";
-import type { Match, Panda, SwipeDirection } from "../../types";
+import type { Match, Panda, Perk, SwipeDirection } from "../../types";
 import { useBottomNavHeight } from "../../components/BottomNav";
 
 export default function DiscoverScreen() {
@@ -42,9 +52,17 @@ export default function DiscoverScreen() {
     dismissSafetyError,
   } = useMatches();
   const settings = useSettings();
+  const plan = useSubscription();
+  const { refresh: refreshPlan } = plan;
+  // A limit hit opens the paywall on that perk; the card stays.
+  const openPaywall = useCallback(
+    (perk: Perk) => router.push({ pathname: "/paywall", params: { perk } }),
+    [router],
+  );
   const { pendingSwipe, clearPendingSwipe } = useSwipeRequest();
   const focused = useIsFocused();
   const deckRef = useRef<SwipeCardHandle>(null);
+  const bursts = useSwipeBursts();
   const [profiles, setProfiles] = useState<Panda[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   // Pandas whose like is still with the API: hidden so the card does not flash back.
@@ -61,7 +79,11 @@ export default function DiscoverScreen() {
   const [lastSwipe, setLastSwipe] = useState<{
     pandaId: string;
     matchId?: string;
+    // Cards swiped before this one, so an undo puts the ads back where they were.
+    slot?: number;
   } | null>(null);
+  // Cards swiped off this deck, ads included: keeps each card's slot (and so the ads) stable as the deck shrinks.
+  const [consumed, setConsumed] = useState(0);
   // The undone panda goes back on top of the deck.
   const [returnedId, setReturnedId] = useState<string | null>(null);
 
@@ -112,6 +134,8 @@ export default function DiscoverScreen() {
   const deck = available
     .filter((p) => p.id === returnedId || matchesFilters(p, filters))
     .sort((a, b) => Number(b.id === returnedId) - Number(a.id === returnedId));
+  const showAds = plan.status === "ready" && !tierHasPerk(plan.tier, "noAds");
+  const items = deckWithAds(deck, { enabled: showAds, consumed });
   const filtersActiveNow = filtersActive(filters);
 
   // Undo needs the match to still exist and no message sent in it.
@@ -128,37 +152,84 @@ export default function DiscoverScreen() {
       : passedIds.includes(lastSwipe.pandaId));
 
   const handleSwiped = useCallback(
-    (panda: Panda, direction: SwipeDirection) => {
+    (panda: Panda, direction: SwipeDirection, slot?: number) => {
       setReturnedId(null);
       setLikeError("");
       if (direction === "pass") {
         passPanda(panda.id);
-        setLastSwipe({ pandaId: panda.id });
+        setLastSwipe({ pandaId: panda.id, slot });
         return;
       }
       setLikingIds((prev) => [...prev, panda.id]);
       addMatch(panda.id, { superLike: direction === "superlike" })
         .then((match) => {
           if (!match) return;
-          setLastSwipe({ pandaId: panda.id, matchId: match.id });
+          setLastSwipe({
+            pandaId: panda.id,
+            matchId: match.id,
+            slot,
+          });
           setJustMatched({ match, panda });
           setModalOpen(true);
         })
-        // The like did not go through: the card returns to the deck.
-        .catch((e) =>
-          setLikeError(userMessage(e, "Could not send your like. Try again.")),
-        )
-        .finally(() =>
-          setLikingIds((prev) => prev.filter((id) => id !== panda.id)),
-        );
+        // The like did not go through: the card returns to the deck, and so does its slot, so ads don't shift.
+        .catch((e) => {
+          if (slot !== undefined) setConsumed((c) => Math.max(0, c - 1));
+          const perk = limitPerk(e);
+          if (perk) openPaywall(perk);
+          else
+            setLikeError(
+              userMessage(e, "Could not send your like. Try again."),
+            );
+        })
+        .finally(() => {
+          setLikingIds((prev) => prev.filter((id) => id !== panda.id));
+          // The server counts likes, so the remaining counts are read again.
+          void refreshPlan();
+        });
     },
-    [addMatch, passPanda],
+    [addMatch, passPanda, openPaywall, refreshPlan],
   );
 
-  const handleUndo = () => {
+  // The deck's swipes: an ad never likes, uses a limit or can be undone. Swiping it right opens the Shop (which also
+  // lists the plans); left or up just dismisses it. A panda goes on to handleSwiped.
+  const handleItemSwiped = (item: DeckItem, direction: SwipeDirection) => {
+    setConsumed((c) => c + 1);
+    if (item.kind === "panda") {
+      handleSwiped(item.panda, direction, consumed);
+      return;
+    }
+    if (direction === "like") router.navigate("/shop");
+  };
+
+  // A card at its limit snaps back instead of flying off (drag, buttons and profile choices alike).
+  const lockedDirections = (["like", "superlike"] as const).filter((d) =>
+    plan.blockedPerk(d),
+  );
+  const handleBlocked = (direction: SwipeDirection) => {
+    const perk = plan.blockedPerk(direction);
+    if (perk) openPaywall(perk);
+  };
+
+  const handleUndo = async () => {
     if (!lastSwipe || !canUndo) return;
+    if (plan.left("undos") === 0) {
+      openPaywall("undos");
+      return;
+    }
+    try {
+      await undoSwipe(lastSwipe.pandaId);
+    } catch (e) {
+      const perk = limitPerk(e);
+      if (perk) openPaywall(perk);
+      else setLikeError(userMessage(e, "Could not undo. Try again."));
+      return;
+    } finally {
+      void refreshPlan();
+    }
     if (lastSwipe.matchId) undoMatch(lastSwipe.matchId);
     else unpassPanda(lastSwipe.pandaId);
+    if (lastSwipe.slot !== undefined) setConsumed(lastSwipe.slot);
     setReturnedId(lastSwipe.pandaId);
     setLastSwipe(null);
   };
@@ -167,7 +238,7 @@ export default function DiscoverScreen() {
   const pendingPanda = pendingSwipe
     ? deck.find((p) => p.id === pendingSwipe.pandaId)
     : undefined;
-  const topId = deck[0]?.id;
+  const topId = items[0]?.kind === "panda" ? items[0].panda.id : undefined;
   useEffect(() => {
     if (!focused || !pendingSwipe) return;
     // Only a panda gone from the deck drops the request; the top card animates, others commit directly.
@@ -190,7 +261,8 @@ export default function DiscoverScreen() {
 
   return (
     <View className="flex-1 px-6" style={{ paddingBottom: navHeight + 16 }}>
-      <View className="mt-3 flex-row justify-end">
+      <View className="mt-3 flex-row items-center justify-between gap-3">
+        <BambooCounter />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={filtersActiveNow ? "Filters, active" : "Filters"}
@@ -221,7 +293,7 @@ export default function DiscoverScreen() {
             onPress={settings.reload}
             className="min-h-11 justify-center px-2 active:opacity-80"
           >
-            <Text className="text-[13px] font-bold text-primary">Retry</Text>
+            <Text className="text-caption font-bold text-primary">Retry</Text>
           </Pressable>
         </View>
       ) : null}
@@ -273,18 +345,24 @@ export default function DiscoverScreen() {
         ) : (
           <SwipeDeck
             ref={deckRef}
-            pandas={deck}
-            onSwiped={handleSwiped}
+            items={items}
+            onSwiped={handleItemSwiped}
             onOpenProfile={(panda) =>
               router.push({
                 pathname: "/profile",
                 params: { id: panda.id, from: "discover" },
               })
             }
-            onUndo={handleUndo}
+            onUndo={() => void handleUndo()}
             canUndo={canUndo}
+            lockedDirections={lockedDirections}
+            onBlocked={handleBlocked}
+            onBurst={bursts.fire}
+            superLikesLeft={plan.left("superLikes")}
+            undosLeft={plan.left("undos")}
           />
         )}
+        {bursts.layer}
       </View>
       <FilterModal
         visible={filterOpen}

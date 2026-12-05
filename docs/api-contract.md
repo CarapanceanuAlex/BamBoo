@@ -8,7 +8,8 @@ What the app needs from the backend (Neon Postgres). The app already calls these
 - Base path `/api/v1`.
 - Auth: login runs on Auth0 (Universal Login, in the app). Every endpoint gets `Authorization: Bearer <Auth0 access token>`; see **Auth** below.
 - Errors: non-2xx with `{ "error": "<message>" }`. The app shows `error` to the user, so write it for people ("This chat no longer exists.").
-  - `400` bad input, `401` no or expired session, `403` not yours (e.g. someone else's match), `404` not found, `409` conflict (e.g. undo after messages were sent).
+  - `400` bad input, `401` no or expired session, `403` not yours (e.g. someone else's match), `404` not found, `409` conflict (e.g. undo after messages were sent), `429` a plan limit was reached.
+  - Plan errors also carry `{ "error", "code": "limit_reached" | "upgrade_required", "perk": "likes" | "superLikes" | "undos" | "boost" … }`: `429 limit_reached` (daily counter used up, boost cooling down) or `403 upgrade_required` (perk not in the plan). The app opens the paywall on that `perk`.
 
 ## Profiles: one shape for people and AI pandas
 
@@ -17,24 +18,34 @@ Discover, Matches and chat show real users and AI pandas the same way, as a `Pan
 ```ts
 type Panda = {
   id: string;
-  kind: "ai" | "user";        // "ai" = bot panda, replies come from /api/chat
+  kind: "ai" | "user"; // "ai" = bot panda, replies come from /api/chat
   name: string;
-  species: "giant" | "red";   // never shown in the app; "red" = impostor (see below)
+  species: "giant" | "red"; // never shown in the app; "red" = impostor (see below)
   age: number;
   bio: string;
-  photos: Photo[];            // users: 1 to 6, main first; AI pandas may have none
-  interests: string[];        // ids from expo/src/interests.ts (3 to 5 per profile)
-  location: string;           // "City, Country"
+  photos: Photo[]; // users: 1 to 6, main first; AI pandas may have none
+  interests: string[]; // ids from expo/src/interests.ts (3 to 5 per profile)
+  location: string; // "City, Country"
   coords?: { lat: number; lng: number };
-  distanceKm: number;         // computed by the server (haversine) from the logged-in user's coords; if the user has none, any fallback value
-  trait?: string;             // short line, e.g. "Bamboo sommelier"
-  status?: { text: string; updatedAt: string };  // Notes-style, max 60 chars
-  personality?: string;       // AI pandas only; never needed by the app for real users
+  distanceKm: number; // computed by the server (haversine) from the logged-in user's coords; if the user has none, any fallback value
+  trait?: string; // short line, e.g. "Bamboo sommelier"
+  status?: { text: string; updatedAt: string }; // Notes-style, max 60 chars
+  personality?: string; // AI pandas only; never needed by the app for real users
+  tier?: "free" | "plus" | "premium"; // paid members get a badge; absent = free
 };
 
 type Photo =
-  | { id; url; thumbUrl; alt; source?: "unsplash"; author; authorUrl; unsplashUrl }  // credit must be shown
-  | { id; url; thumbUrl; alt; source: "user" };                                     // uploaded by the user
+  | {
+      id;
+      url;
+      thumbUrl;
+      alt;
+      source?: "unsplash";
+      author;
+      authorUrl;
+      unsplashUrl;
+    } // credit must be shown
+  | { id; url; thumbUrl; alt; source: "user" }; // uploaded by the user
 ```
 
 - **Species / impostors:** BamBoo is giant pandas only. Every real user is stored with `species: "giant"` (the server sets it; the client never sends it). `"red"` profiles are impostors seeded to showcase reporting: they claim to be giant pandas in their bio and chat, and the app never shows the species. Reporting one with the reason `"Impostor (not a giant panda)"` shows "Impostor caught!" in the app (the app knows from `species`).
@@ -42,7 +53,7 @@ type Photo =
 
 ## Auth (Auth0)
 
-Sign-up, log-in, log-out, password reset and email checks all happen on Auth0; the backend has no auth endpoints and stores no passwords.
+Sign-up, log-in, log-out, password reset and email checks all happen on Auth0; the backend has no auth endpoints and stores no passwords. The app asks Auth0 to email the password reset link itself (public `change_password` call); only the email change goes through the backend (`PUT /me/email`), which must also update the Auth0 user, since the reset link goes to the address Auth0 has.
 
 - Create an **API** in the Auth0 dashboard (e.g. identifier `https://api.bamboo`); the app requests access tokens for it (`EXPO_PUBLIC_AUTH0_AUDIENCE`).
 - On every request, validate the JWT: signature via the tenant's JWKS (`https://<tenant>/.well-known/jwks.json`), `iss` = `https://<tenant>/`, `aud` = the API identifier, not expired. A JWT middleware does this (e.g. `express-oauth2-jwt-bearer`, `jose`).
@@ -50,31 +61,58 @@ Sign-up, log-in, log-out, password reset and email checks all happen on Auth0; t
 - `401` when the token is missing, invalid or expired; the app then sends the user back through login.
 
 ```ts
-type User = { id: string; email: string; profile: (UserProfile & { species: "giant" }) | null };  // id = Auth0 sub; profile null until setup is done
-type UserProfile = { name; age; bio; photos: Photo[]; interests: string[]; location; coords?: { lat: number; lng: number } };  // no species: the server sets "giant"
+type User = {
+  id: string;
+  email: string;
+  profile: (UserProfile & { species: "giant" }) | null;
+}; // id = Auth0 sub; profile null until setup is done
+type UserProfile = {
+  name;
+  age;
+  bio;
+  photos: Photo[];
+  interests: string[];
+  location;
+  coords?: { lat: number; lng: number };
+}; // no species: the server sets "giant"
 ```
 
 ## Me
 
-| Method | Path | Body | Returns |
-| --- | --- | --- | --- |
-| GET | `/me` | – | `User` (creates the user on first call, `profile: null`) · `401` without a valid token |
-| PUT | `/me/profile` | `UserProfile` | `User` |
-| POST | `/me/photos` | `multipart/form-data`, field `photo` (jpeg/png/webp) | `Photo` with `source: "user"` and a unique `id` |
-| DELETE | `/me/photos/{photoId}` | – | `User`. Removes the photo from the saved profile and storage |
-| GET | `/me/preferences` | – | `DiscoveryPreferences` |
-| PUT | `/me/preferences` | `DiscoveryPreferences` | `DiscoveryPreferences` |
-| GET | `/me/privacy` | – | `PrivacySettings` |
-| PUT | `/me/privacy` | `PrivacySettings` | `PrivacySettings` |
-| GET | `/me/notification-settings` | – | `NotificationSettings` |
-| PUT | `/me/notification-settings` | `NotificationSettings` | `NotificationSettings` |
-| DELETE | `/me` | – | `204`. Deletes the user's data (profile, photos, swipes, matches, messages, blocks, settings) |
+| Method | Path                        | Body                                                 | Returns                                                                                                                                                                                    |
+| ------ | --------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/me`                       | –                                                    | `User` (creates the user on first call, `profile: null`) · `401` without a valid token                                                                                                     |
+| PUT    | `/me/email`                 | `{ email }`                                          | `User`. `400` for a malformed email. The backend must change it in Auth0 through the Management API (`update:users`) and have Auth0 re-verify it; the app never changes it in Auth0 itself |
+| PUT    | `/me/profile`               | `UserProfile`                                        | `User`                                                                                                                                                                                     |
+| POST   | `/me/photos`                | `multipart/form-data`, field `photo` (jpeg/png/webp) | `Photo` with `source: "user"` and a unique `id`                                                                                                                                            |
+| DELETE | `/me/photos/{photoId}`      | –                                                    | `User`. Removes the photo from the saved profile and storage                                                                                                                               |
+| GET    | `/me/preferences`           | –                                                    | `DiscoveryPreferences`                                                                                                                                                                     |
+| PUT    | `/me/preferences`           | `DiscoveryPreferences`                               | `DiscoveryPreferences`                                                                                                                                                                     |
+| GET    | `/me/privacy`               | –                                                    | `PrivacySettings`                                                                                                                                                                          |
+| PUT    | `/me/privacy`               | `PrivacySettings`                                    | `PrivacySettings`                                                                                                                                                                          |
+| GET    | `/me/notification-settings` | –                                                    | `NotificationSettings`                                                                                                                                                                     |
+| PUT    | `/me/notification-settings` | `NotificationSettings`                               | `NotificationSettings`                                                                                                                                                                     |
+| DELETE | `/me`                       | –                                                    | `204`. Deletes the user's data (profile, photos, swipes, matches, messages, blocks, settings)                                                                                              |
 
 - `coords` come from the device (expo-location) during profile setup; on web, or when permission is denied, the user types the city and `coords` may be missing. The server computes every `distanceKm` from the user's `coords`. **Mock only:** `expo/src/api/index.ts` scatters the mock pandas 1 to 50 km around the user (seeded by panda id) so distances look right anywhere; the real backend uses true positions. If the user edits the city text, the app drops `coords`, so send none and fall back.
+
 ```ts
-type DiscoveryPreferences = { minAge: number; maxAge: number; maxDistanceKm: number | null; interests: string[] };  // null = any distance; defaults: full age range, any distance, no interests
-type PrivacySettings = { showDistance: boolean; showStatus: boolean; paused: boolean };       // defaults: true, true, false
-type NotificationSettings = { newMatches: boolean; messages: boolean; superLikes: boolean };  // defaults: all true
+type DiscoveryPreferences = {
+  minAge: number;
+  maxAge: number;
+  maxDistanceKm: number | null;
+  interests: string[];
+}; // null = any distance; defaults: full age range, any distance, no interests
+type PrivacySettings = {
+  showDistance: boolean;
+  showStatus: boolean;
+  paused: boolean;
+}; // defaults: true, true, false
+type NotificationSettings = {
+  newMatches: boolean;
+  messages: boolean;
+  superLikes: boolean;
+}; // defaults: all true
 ```
 
 - **Photos:** up to 6 per profile, `photos[0]` is the main photo. Reorder (set as main) and removal both arrive as the new `photos` array in `PUT /me/profile`; on Save the app uploads new photos (`POST /me/photos`), sends `PUT /me/profile`, then calls `DELETE /me/photos/{photoId}` for removed ones (best effort). A user profile needs 1 to 6 photos: reject anything else with `400`, and never let a delete leave 0. Photo `id`s must be unique.
@@ -84,13 +122,77 @@ type NotificationSettings = { newMatches: boolean; messages: boolean; superLikes
 - **Delete account:** `DELETE /me` must also delete the user in Auth0 through the Auth0 Management API (scope `delete:users`, from the backend only); the app cannot delete Auth0 users. After the call the app logs out of Auth0.
 - **Not wired yet:** the app currently puts the picked image's local `uri` straight into `photos`. With the backend it will first upload to `POST /me/photos`, then send the returned `Photo` in `PUT /me/profile`. Store files in object storage (e.g. R2/S3/Vercel Blob), not in Postgres.
 
+## Subscription (tiers, Mollie test checkout)
+
+Free, Bamboo+ (`plus`, €4.99/month) and Bamboo Premium (`premium`, €14.99/month). Prices are in EUR (chosen for the Mollie test setup). **Test mode only: the first month is paid on Mollie's hosted test checkout, no real money.** The limits table is in `expo/src/tiers.ts`; the server must enforce the same numbers (the app also checks them, only to avoid a pointless swipe).
+
+|                             | Free                     | Bamboo+   | Premium   |
+| --------------------------- | ------------------------ | --------- | --------- |
+| Likes per day               | 50                       | unlimited | unlimited |
+| Super-likes per day         | 1                        | 5         | unlimited |
+| Undos per day               | 1                        | unlimited | unlimited |
+| See who liked you           | count and blurred photos | yes       | yes       |
+| Impostor radar              | –                        | –         | yes       |
+| Boost (30 min, once a week) | –                        | –         | yes       |
+| Gold seal on your card      | –                        | –         | yes       |
+| Ads                         | shown                    | hidden    | hidden    |
+
+```ts
+type TierId = "free" | "plus" | "premium";
+type Subscription = {
+  tier: TierId;
+  renewsAt: string | null; // demo: one month after the last change; null on Free
+  usage: { likes: number; superLikes: number; undos: number; resetsAt: string }; // counters reset at the user's local midnight (see below)
+  boost: { availableAt: string; activeUntil: string | null }; // availableAt in the past = ready; the next boost opens a week after the last start
+};
+type LikesReceived = { count: number; pandas: Panda[] }; // pandas = [] without "See who liked you"
+```
+
+| Method | Path                       | Body       | Returns                                                                                                                                                                                             |
+| ------ | -------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/me/subscription`         | –          | `Subscription` (counters already rolled over if the day changed)                                                                                                                                    |
+| PUT    | `/me/subscription`         | `{ tier }` | `Subscription`. Mock only: the app calls it after a paid test payment (or for Cancel, back to Free). The real backend must not offer it; it upgrades by itself once Mollie says `paid`              |
+| POST   | `/me/boost`                | –          | `Subscription`. `403 upgrade_required` below Premium, `429 limit_reached` while running or cooling down. While `activeUntil` is in the future, show the user's profile first in others' `/discover` |
+| GET    | `/me/likes-received`       | –          | `LikesReceived`: users who liked the user and are not matched yet. On Free send only `count`                                                                                                        |
+| POST   | `/discover/{pandaId}/undo` | –          | `204`. Takes back the last like or pass (drops the match too); counts against the daily undo limit (`429 limit_reached`, perk `undos`) and refunds the like or super-like (see below)               |
+
+- **Mollie checkout (interim Expo API routes, `expo/src/app/api/payments*`):** `POST /api/payments` `{ tier, redirectUrl }` or `{ pack, redirectUrl }` (a bamboo pack, never both) returns `{ paymentId, checkoutUrl }`; `GET /api/payments/{id}` returns `{ status: "open" | "paid" | "failed" | "canceled" | "expired", tier, pack }` (one of the two is null). Price comes from `tiers.ts` / `shop.ts` (never from the client), the tier or pack from the payment's metadata, and `redirectUrl` must be `bamboo://…`, `http://localhost:8081` or an origin in the server-only env `PAYMENT_RETURN_ORIGINS` (never the Host header). These interim routes are unauthenticated (anyone can create test payments or read a status by id); the backend must require the Auth0 token and tie payments to the user. The key is `MOLLIE_API_KEY`, server-only; an organization access token (`access_…`) also needs `MOLLIE_PROFILE_ID` and is sent with `testmode: true`. No `webhookUrl` (Mollie can't reach localhost), so the app polls. The app opens `checkoutUrl` (native: `openAuthSessionAsync`, then polls; web: page redirect, id kept in `sessionStorage`) and, on `paid`, calls `PUT /me/subscription`. That is fakeable by a user.
+- **Bamboo wallet (Shop tab):** bamboo is an in-app currency spent only on extra super-likes and extra undos, used after the daily tier limit (`429` only when no extras are left; likes are never extra). Catalogue and amounts: `expo/src/shop.ts`.
+
+```ts
+type Wallet = {
+  bamboo: number;
+  extraSuperLikes: number;
+  extraUndos: number;
+  nextDailyClaimAt: string | null; // null = claimable now; else the next local midnight
+};
+```
+
+| Method | Path                   | Body                                                             | Returns                                                                                                                                                                      |
+| ------ | ---------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/me/wallet`           | –                                                                | `Wallet`                                                                                                                                                                     |
+| POST   | `/me/wallet/daily`     | –                                                                | `Wallet`, +5 bamboo. `409` if already claimed on the user's local date                                                                                                       |
+| POST   | `/me/wallet/purchases` | `{ itemId: "superLike1" \| "superLike3" \| "undo1" \| "undo5" }` | `Wallet` with bamboo deducted and extras added. `400 "Not enough bamboo."` when short, `400` for an unknown item                                                             |
+| POST   | `/me/wallet/packs`     | `{ packId, paymentId }`                                          | `Wallet`. Mock only (the app calls it after a paid pack payment, once per `paymentId`). The real backend credits the pack itself from Mollie's webhook and must not offer it |
+
+- Monthly bonus: moving to Bamboo+ credits 50 bamboo, to Premium 150 (the backend repeats it on each renewal).
+- `POST /discover/{pandaId}/like` with `superLike` and `POST /discover/{pandaId}/undo` consume one extra when the daily limit is used up, before answering `429`.
+- **Real backend:** create the payment server-side for the authenticated user, set `webhookUrl`, verify the payment status with Mollie itself before upgrading, and use Mollie customers, mandates and subscriptions for renewals (the mock only sets `renewsAt` one month ahead). Phone store releases need Apple/Google in-app purchases for digital subscriptions; Mollie is fine for web.
+- **Reset time:** daily counters reset at the user's local midnight, so the server needs the timezone. The app should send it on every request as an `X-Timezone: Europe/Paris` header (IANA name; the mock uses the device clock). `resetsAt` is the next midnight in that zone.
+- **What counts:** a like spends only a like and a super-like only a super-like (a super-like does not spend a like). An undo, of a like or of a pass, spends one undo and refunds the like or super-like it took back: a bought extra goes back to the wallet, a daily count goes back down if it is still the same day (after the local-midnight reset there is nothing to refund). Unmatching or blocking forgets the refund, so a later undo of that panda refunds nothing.
+- `POST /discover/{pandaId}/like` counts one like (or one super-like with `superLike: true`) and answers `429 limit_reached` with perk `likes` or `superLikes` when the day's allowance is used. A like on an existing match is free.
+- Premium **impostor radar**: the app flags red-species profiles with a hint on the card (reporting stays manual). The real backend may send a flag instead of `species` for Premium users only.
+- A user with a running boost has `boosted: true` on their `Panda` (the app shows a "Boosted" flame) and comes first in others' `/discover`; the mock marks one panda as boosted.
+- Paid users carry `tier` (`plus` or `premium`) on their `Panda`, shown as a badge (green leaf / gold star) next to the name in Discover, profile, Matches and chat.
+- **Mock only:** `likeProfile` matches instantly, so "like back" on `/likes-received` does too; the mock's likers are a fixed list in `expo/src/api/index.ts`.
+
 ## Discover
 
-| Method | Path | Body | Returns |
-| --- | --- | --- | --- |
-| GET | `/discover` | – | `Panda[]` |
-| POST | `/discover/{pandaId}/like` | `{ superLike?: boolean }` | `{ match: Match \| null }` |
-| POST | `/discover/{pandaId}/pass` | – | `204` |
+| Method | Path                       | Body                      | Returns                    |
+| ------ | -------------------------- | ------------------------- | -------------------------- |
+| GET    | `/discover`                | –                         | `Panda[]`                  |
+| POST   | `/discover/{pandaId}/like` | `{ superLike?: boolean }` | `{ match: Match \| null }` |
+| POST   | `/discover/{pandaId}/pass` | –                         | `204`                      |
 
 - `/discover` returns AI pandas and other users with a finished profile. Leave out: yourself, anyone you liked, passed, matched, unmatched, blocked, or who blocked you.
 - Like on an **AI panda** → match right away. Like on a **user** → store the like; return a `Match` only when they already liked you (mutual), else `{ match: null }`.
@@ -102,20 +204,20 @@ type NotificationSettings = { newMatches: boolean; messages: boolean; superLikes
 ```ts
 type Match = {
   id: string;
-  pandaId: string;          // the other side: an AI panda id or the other user's id
+  pandaId: string; // the other side: an AI panda id or the other user's id
   matchedAt: string;
   lastMessage?: string;
   lastMessageAt?: string;
-  unreadCount: number;      // messages from the other side you haven't read
-  superLike?: boolean;      // you super-liked them
+  unreadCount: number; // messages from the other side you haven't read
+  superLike?: boolean; // you super-liked them
 };
 ```
 
-| Method | Path | Body | Returns |
-| --- | --- | --- | --- |
-| GET | `/matches` | – | `Match[]`, newest activity first |
-| DELETE | `/matches/{matchId}` | – | `204`. Unmatch: both sides lose the match and chat; the pair never shows in Discover again |
-| POST | `/matches/{matchId}/undo` | – | `204`. Like undone right after swiping: drop the like/match and let the profile show in Discover again. Only allowed while the chat has no messages (`409` otherwise) |
+| Method | Path                      | Body | Returns                                                                                                                                                               |
+| ------ | ------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/matches`                | –    | `Match[]`, newest activity first                                                                                                                                      |
+| DELETE | `/matches/{matchId}`      | –    | `204`. Unmatch: both sides lose the match and chat; the pair never shows in Discover again                                                                            |
+| POST   | `/matches/{matchId}/undo` | –    | `204`. Like undone right after swiping: drop the like/match and let the profile show in Discover again. Only allowed while the chat has no messages (`409` otherwise) |
 
 - **Not wired yet:** undo is local in the app today.
 
@@ -125,19 +227,19 @@ type Match = {
 type Message = {
   id: string;
   matchId: string;
-  sender: string;   // sender's id; the app maps the logged-in user's id to "me"
-  text: string;     // suggest a 1000-char cap (the app has none yet); custom emojis travel as ":name:" tokens, store as-is
+  sender: string; // sender's id; the app maps the logged-in user's id to "me"
+  text: string; // suggest a 1000-char cap (the app has none yet); custom emojis travel as ":name:" tokens, store as-is
   sentAt: string;
   read: boolean;
 };
 // The app adds a local `status` ("sending" | "sent" | "failed") to its own messages; the server doesn't store it.
 ```
 
-| Method | Path | Body | Returns |
-| --- | --- | --- | --- |
-| GET | `/matches/{matchId}/messages?since=<ISO date>` | – | `Message[]` oldest first; with `since`, only newer ones (**not wired yet:** the app loads whole threads today) |
-| POST | `/matches/{matchId}/messages` | `{ text, clientId }` | `Message` |
-| POST | `/matches/{matchId}/read` | – | `204`, marks the other side's messages read, resets `unreadCount` |
+| Method | Path                                           | Body                 | Returns                                                                                                        |
+| ------ | ---------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| GET    | `/matches/{matchId}/messages?since=<ISO date>` | –                    | `Message[]` oldest first; with `since`, only newer ones (**not wired yet:** the app loads whole threads today) |
+| POST   | `/matches/{matchId}/messages`                  | `{ text, clientId }` | `Message`                                                                                                      |
+| POST   | `/matches/{matchId}/read`                      | –                    | `204`, marks the other side's messages read, resets `unreadCount`                                              |
 
 - `clientId`: a random id the app makes per message. Retrying a failed send reuses it, so the server must not store the same `clientId` twice in a match (return the existing message instead).
 - `404` "This chat no longer exists." if the match was deleted or you're blocked.
@@ -158,28 +260,28 @@ Polling for now; no websocket needed for the first version.
 
 ## Safety
 
-| Method | Path | Body | Returns |
-| --- | --- | --- | --- |
-| GET | `/blocks` | – | `{ pandaId: string; blockedAt: string }[]`, newest first |
-| POST | `/blocks` | `{ pandaId }` | `204`. Deletes any match and chat with them; hides both sides from each other everywhere |
-| DELETE | `/blocks/{pandaId}` | – | `204`. Unblock: they can show in Discover again; the deleted match and chat stay deleted |
-| POST | `/reports` | `{ pandaId, reason }` | `204`. Saves the report, then blocks |
+| Method | Path                | Body                  | Returns                                                                                  |
+| ------ | ------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
+| GET    | `/blocks`           | –                     | `{ pandaId: string; blockedAt: string }[]`, newest first                                 |
+| POST   | `/blocks`           | `{ pandaId }`         | `204`. Deletes any match and chat with them; hides both sides from each other everywhere |
+| DELETE | `/blocks/{pandaId}` | –                     | `204`. Unblock: they can show in Discover again; the deleted match and chat stay deleted |
+| POST   | `/reports`          | `{ pandaId, reason }` | `204`. Saves the report, then blocks                                                     |
 
 - `reason` is one of: `"Impostor (not a giant panda)"`, `"Fake profile"`, `"Inappropriate photos"`, `"Harassment"`, `"Spam"`, `"Other"`.
 - Block, report, the blocked list and unblock all go through `src/api/`; the app keeps a cache of the blocked ids.
 
 ## Tables (suggestion)
 
-| Table | Columns |
-| --- | --- |
-| `users` | `id` (= Auth0 `sub`), `email`, `created_at` |
+| Table      | Columns                                                                                                                                                                                                   |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`    | `id` (= Auth0 `sub`), `email`, `created_at`                                                                                                                                                               |
 | `profiles` | `id` (= user id, or an id for AI pandas), `kind` (`ai`/`user`), `name`, `species`, `age`, `bio`, `interests text[]`, `location`, `lat`, `lng`, `trait`, `status_text`, `status_updated_at`, `personality` |
-| `photos` | `id`, `profile_id`, `url`, `thumb_url`, `alt`, `source`, `author`, `author_url`, `unsplash_url`, `position` |
-| `swipes` | `from_user_id`, `to_profile_id`, `kind` (`like`/`superlike`/`pass`), `created_at`; unique pair |
-| `matches` | `id`, `user_a`, `profile_b`, `super_like`, `matched_at`, `deleted_at` |
-| `messages` | `id`, `match_id`, `sender_id`, `client_id`, `text`, `sent_at`, `read_at`; unique (`match_id`, `client_id`) |
-| `blocks` | `blocker_id`, `blocked_id`, `created_at` |
-| `reports` | `id`, `reporter_id`, `reported_id`, `reason`, `created_at` |
+| `photos`   | `id`, `profile_id`, `url`, `thumb_url`, `alt`, `source`, `author`, `author_url`, `unsplash_url`, `position`                                                                                               |
+| `swipes`   | `from_user_id`, `to_profile_id`, `kind` (`like`/`superlike`/`pass`), `created_at`; unique pair                                                                                                            |
+| `matches`  | `id`, `user_a`, `profile_b`, `super_like`, `matched_at`, `deleted_at`                                                                                                                                     |
+| `messages` | `id`, `match_id`, `sender_id`, `client_id`, `text`, `sent_at`, `read_at`; unique (`match_id`, `client_id`)                                                                                                |
+| `blocks`   | `blocker_id`, `blocked_id`, `created_at`                                                                                                                                                                  |
+| `reports`  | `id`, `reporter_id`, `reported_id`, `reason`, `created_at`                                                                                                                                                |
 
 - AI pandas are rows in `profiles` with `kind = 'ai'` and no `users` row; seed them from `expo/src/data/`.
 - `distanceKm` is computed from `lat`/`lng` of both profiles; the app sends `coords` with the profile (mock pandas have them too). Without user coords, fall back to a default.

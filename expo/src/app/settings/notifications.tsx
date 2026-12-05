@@ -36,7 +36,7 @@ function NotificationsBody({ settings }: { settings: ReadySettings }) {
           />
         ))}
       </Card>
-      <Text className="text-[13px] text-muted">
+      <Text className="text-caption text-muted">
         BamBoo does not send notifications yet. Your choices are saved for when
         it does.
       </Text>

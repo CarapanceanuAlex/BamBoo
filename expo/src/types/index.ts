@@ -1,5 +1,8 @@
+import type { ScaleValue } from "../scale";
 // Plain, JSON-serialisable shapes so the backend can return them unchanged.
 // All ids are strings; all dates are ISO-8601 strings.
+import type { TierId } from "./api";
+
 export type * from "./api";
 
 type PhotoBase = {
@@ -47,6 +50,10 @@ export type Panda = {
   status?: { text: string; updatedAt: string };
   // How this panda talks in chat; drives AI replies. Only for kind "ai".
   personality?: string;
+  // Paid members carry a badge (Premium gold, Bamboo+ green); the server sets it. Absent = free.
+  tier?: TierId;
+  // A boost is running: shown first in Discover.
+  boosted?: boolean;
 };
 
 export type Match = {
@@ -93,4 +100,7 @@ export type ThemeMode = "light" | "dark" | "system";
 
 export type UserPreferences = {
   themeMode: ThemeMode;
+  // Multipliers from src/scale.ts; text scales the named font sizes, UI the spacing and sizes.
+  textScale: ScaleValue;
+  uiScale: ScaleValue;
 };

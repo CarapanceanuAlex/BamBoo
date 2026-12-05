@@ -53,7 +53,7 @@ export function AppModal({
         />
         <View className="w-full max-w-[400px]">
           <Card>
-            <Text className="mb-3 text-[22px] font-extrabold text-primary">
+            <Text className="mb-3 text-heading font-extrabold text-primary">
               {title}
             </Text>
             {children}

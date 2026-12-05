@@ -1,4 +1,4 @@
-import { vars } from "nativewind";
+import { rem, vars } from "nativewind";
 import * as SplashScreen from "expo-splash-screen";
 import React, {
   createContext,
@@ -13,6 +13,7 @@ import React, {
 import { Appearance, Platform, useColorScheme, View } from "react-native";
 
 import { loadPreferences, savePreferences } from "./storage/preferences";
+import { BASE_REM, defaultScale, scaled, type ScaleValue } from "./scale";
 import type { ThemeMode } from "./types";
 
 // Keep the splash up until saved prefs load, so the first visible frame already uses the saved theme.
@@ -28,10 +29,15 @@ type ThemeColors = {
   onPrimary: string;
   secondary: string;
   accent: string;
+  // Premium plan and its seal.
+  gold: string;
+  onGold: string;
   lucky: string;
   ink: string;
   muted: string;
   border: string;
+  // Control borders (inputs, search bars): 3:1 against card and background.
+  borderStrong: string;
   danger: string;
   cardOverlay: string;
   shadow: string;
@@ -46,11 +52,14 @@ const lightTheme: ThemeColors = {
   primaryDark: "#194a2b",
   onPrimary: "#ffffff",
   secondary: "#dcecc5",
-  accent: "#c7a359",
+  accent: "#a88339",
+  gold: "#946a08",
+  onGold: "#ffffff",
   lucky: "#c4341b",
   ink: "#202620",
   muted: "#697267",
   border: "#c7d4b8",
+  borderStrong: "#7f9071",
   danger: "#b23e32",
   cardOverlay: "rgba(255,254,251,0.97)",
   shadow: "#293b2b",
@@ -66,10 +75,13 @@ const darkTheme: ThemeColors = {
   onPrimary: "#171d19",
   secondary: "#303e33",
   accent: "#b99b60",
+  gold: "#e0bd62",
+  onGold: "#171d19",
   lucky: "#db725c",
   ink: "#e8eee7",
   muted: "#aab5aa",
   border: "#536354",
+  borderStrong: "#72857a",
   danger: "#ed8578",
   cardOverlay: "rgba(34,42,36,0.97)",
   shadow: "#000000",
@@ -84,28 +96,43 @@ type ThemeContextValue = {
   cssVars: ReturnType<typeof toCssVars>;
   themeMode: ThemeMode;
   setThemeMode: (mode: ThemeMode) => void;
+  // Text size and UI size multipliers (src/scale.ts), saved on the device.
+  textScale: ScaleValue;
+  uiScale: ScaleValue;
+  setTextScale: (scale: ScaleValue) => void;
+  setUiScale: (scale: ScaleValue) => void;
+  // Scales a layout number (icon, avatar, image size) by the UI size; Tailwind classes scale through rem already.
+  ui: (px: number) => number;
 };
 
-// Exposes the palette as CSS variables so Tailwind classes (bg-primary, text-ink …) follow the theme.
-function toCssVars(colors: ThemeColors) {
-  return vars(
-    Object.fromEntries(
+// Exposes the palette as CSS variables so Tailwind classes (bg-primary, text-ink …) follow the theme,
+// plus --text-scale, which the named font sizes in tailwind.config.js multiply.
+function toCssVars(colors: ThemeColors, textScale: number) {
+  return vars({
+    ...Object.fromEntries(
       Object.entries(colors).map(([key, value]) => [
         `--color-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`,
         value,
       ]),
     ),
-  );
+    "--text-scale": textScale,
+  });
 }
 
-const lightVars = toCssVars(lightTheme);
-const darkVars = toCssVars(darkTheme);
+// UI size = the root rem: every rem-based class (p-6, h-11, min-h-11 …) follows it. Native keeps rem at runtime
+// (metro inlineRem is off); on web NativeWind writes it to the root font size.
+function applyUiScale(scale: number) {
+  rem.set(BASE_REM * scale);
+}
+applyUiScale(defaultScale);
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [themeMode, setThemeModeState] = useState<ThemeMode>("system");
+  const [textScale, setTextScaleState] = useState<ScaleValue>(defaultScale);
+  const [uiScale, setUiScaleState] = useState<ScaleValue>(defaultScale);
   // Set once the user picks a mode, so a slow preferences load can't overwrite that choice.
   const userChose = useRef(false);
   // Hydration-safe "mounted": false in the web static pre-render and first hydration pass, true afterwards.
@@ -115,11 +142,23 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     () => false,
   );
 
+  // The other saved values, so saving one setting never overwrites the rest.
+  const latest = useRef({ themeMode, textScale, uiScale });
+  useEffect(() => {
+    latest.current = { themeMode, textScale, uiScale };
+  });
+
   useEffect(() => {
     let active = true;
     loadPreferences().then((prefs) => {
       if (!active) return;
-      if (!userChose.current) setThemeModeState(prefs.themeMode);
+      if (!userChose.current) {
+        setThemeModeState(prefs.themeMode);
+        setTextScaleState(prefs.textScale);
+        setUiScaleState(prefs.uiScale);
+        // Before the splash hides, so the first visible frame is already at the saved size.
+        applyUiScale(prefs.uiScale);
+      }
       SplashScreen.hideAsync().catch(() => {});
     });
     return () => {
@@ -130,7 +169,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const setThemeMode = useCallback((mode: ThemeMode) => {
     userChose.current = true;
     setThemeModeState(mode);
-    void savePreferences({ themeMode: mode });
+    void savePreferences({ ...latest.current, themeMode: mode });
+  }, []);
+
+  const setTextScale = useCallback((scale: ScaleValue) => {
+    userChose.current = true;
+    setTextScaleState(scale);
+    void savePreferences({ ...latest.current, textScale: scale });
+  }, []);
+
+  const setUiScale = useCallback((scale: ScaleValue) => {
+    userChose.current = true;
+    setUiScaleState(scale);
+    applyUiScale(scale);
+    void savePreferences({ ...latest.current, uiScale: scale });
   }, []);
 
   // Tell native UI (keyboard, Switch, Modal) about an explicit choice; "unspecified" follows the phone again.
@@ -145,20 +197,39 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     mounted &&
     (themeMode === "system" ? systemScheme === "dark" : themeMode === "dark");
 
+  const cssVars = useMemo(
+    () => toCssVars(isDark ? darkTheme : lightTheme, textScale),
+    [isDark, textScale],
+  );
+
   const value = useMemo<ThemeContextValue>(
     () => ({
       isDark,
       colors: isDark ? darkTheme : lightTheme,
-      cssVars: isDark ? darkVars : lightVars,
+      cssVars,
       themeMode,
       setThemeMode,
+      textScale,
+      uiScale,
+      setTextScale,
+      setUiScale,
+      ui: (px: number) => scaled(px, uiScale),
     }),
-    [isDark, themeMode, setThemeMode],
+    [
+      isDark,
+      cssVars,
+      themeMode,
+      setThemeMode,
+      textScale,
+      uiScale,
+      setTextScale,
+      setUiScale,
+    ],
   );
 
   return (
     <ThemeContext.Provider value={value}>
-      <View className="flex-1" style={isDark ? darkVars : lightVars}>
+      <View className="flex-1" style={cssVars}>
         {children}
       </View>
     </ThemeContext.Provider>

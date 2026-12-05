@@ -92,7 +92,7 @@ export default function OnboardingScreen() {
             onPress={finish}
             className="min-h-11 justify-center px-3 active:opacity-80"
           >
-            <Text className="text-[15px] font-bold text-primary">Skip</Text>
+            <Text className="text-body font-bold text-primary">Skip</Text>
           </Pressable>
         )}
       </View>
@@ -122,11 +122,11 @@ export default function OnboardingScreen() {
             </View>
             <Text
               accessibilityRole="header"
-              className="text-center text-[29px] font-extrabold text-primary"
+              className="text-center text-title font-extrabold text-primary"
             >
               {slide.title}
             </Text>
-            <Text className="text-center text-[16px] leading-6 text-ink">
+            <Text className="text-center text-button leading-6 text-ink">
               {slide.text}
             </Text>
           </View>

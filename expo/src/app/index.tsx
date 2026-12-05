@@ -32,7 +32,8 @@ export default function HomeScreen() {
   }, [seen, status, router]);
 
   const start = async (signUp: boolean) => {
-    if (destination !== "login") {
+    // "Log in" always opens the demo account, even over a remembered Auth0 session (temporary).
+    if (signUp && destination !== "login") {
       router.replace(destination);
       return;
     }
@@ -68,7 +69,7 @@ export default function HomeScreen() {
             />
           </View>
         </BambooFrame>
-        <Text className="text-center text-[18px] font-bold text-ink">
+        <Text className="text-center text-button font-bold text-ink">
           Swipe, match and chat with pandas who love bamboo as much as you do.
         </Text>
         <View className="w-full gap-3">
@@ -86,7 +87,7 @@ export default function HomeScreen() {
           onPress={() => router.push("/onboarding")}
           className="min-h-11 justify-center px-3 active:opacity-80"
         >
-          <Text className="text-[14px] font-bold text-primary underline">
+          <Text className="text-label font-bold text-primary underline">
             How it works
           </Text>
         </Pressable>

@@ -101,21 +101,22 @@ export default function ChatScreen() {
   const status = typing ? (
     <Text
       accessibilityLiveRegion="polite"
-      className="text-[13px] italic text-muted"
+      className="text-caption italic text-muted"
     >
       {name} is typing…
     </Text>
   ) : failed ? (
     <View className="flex-row items-center gap-2">
-      <Text className="text-[13px] text-muted">
+      <Text className="text-caption text-muted">
         Couldn&apos;t reach {name}.
       </Text>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={`Retry reply from ${name}`}
         className="min-h-11 justify-center px-2"
         onPress={() => match && retryReply(match.id)}
       >
-        <Text className="text-[13px] font-bold text-primary">Retry</Text>
+        <Text className="text-caption font-bold text-primary">Retry</Text>
       </Pressable>
     </View>
   ) : null;
@@ -169,20 +170,20 @@ export default function ChatScreen() {
                 // Empty thread: a quiet intro like messaging apps, not a boxed empty state.
                 <View className="flex-1 items-center justify-center gap-2 py-8">
                   <PandaAvatar panda={pandaForAvatar} size={88} />
-                  <Text className="mt-2 text-[20px] font-extrabold text-ink">
+                  <Text className="mt-2 text-section font-extrabold text-ink">
                     {name}
                   </Text>
-                  <Text className="text-[13px] text-muted">
+                  <Text className="text-caption text-muted">
                     You matched on{" "}
                     {new Date(match.matchedAt).toLocaleDateString()}
                   </Text>
-                  <Text className="text-[13px] text-muted">
+                  <Text className="text-caption text-muted">
                     Say hi to start the conversation.
                   </Text>
                 </View>
               ) : (
                 <>
-                  <Text className="mb-2 text-center text-[13px] text-muted">
+                  <Text className="mb-2 text-center text-caption text-muted">
                     You matched with {name} on{" "}
                     {new Date(match.matchedAt).toLocaleDateString()}
                   </Text>

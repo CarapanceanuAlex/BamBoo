@@ -1,16 +1,44 @@
 // Mock stand-in for the colleague's Neon backend: same async shape as the future REST calls, so only this folder changes then.
 import { getMessagesForMatch, initialMatches, pandas } from "../data";
+import { isValidEmail } from "../account";
 import { defaultFilters } from "../filters";
+import {
+  DAILY_BAMBOO,
+  itemById,
+  monthlyBonus,
+  packById,
+  isPackId,
+} from "../shop";
+import {
+  addMonth,
+  BOOST_COOLDOWN_MS,
+  BOOST_DURATION_MS,
+  boostPhase,
+  currentUsage,
+  emptyUsage,
+  formatCountdown,
+  remaining,
+  tierHasPerk,
+  tierIds,
+} from "../tiers";
 import type {
   Block,
+  Boost,
   Coords,
   DiscoveryPreferences,
   LikeOptions,
+  LikesReceived,
   Match,
   Message,
   NotificationSettings,
   Panda,
+  Perk,
   PrivacySettings,
+  Wallet,
+  Subscription,
+  TierId,
+  Usage,
+  UsageKind,
   User,
   UserPhoto,
   UserProfile,
@@ -23,13 +51,26 @@ const mockDelayMs = 300;
 const delay = () => new Promise((resolve) => setTimeout(resolve, mockDelayMs));
 
 // Thrown for expected failures; the message is safe to show to the user. status mirrors an HTTP status.
+// A paid-tier limit adds code (429 "limit_reached", 403 "upgrade_required") and the perk to show on the paywall.
 export class ApiError extends Error {
   status?: number;
-  constructor(message: string, status?: number) {
+  code?: "limit_reached" | "upgrade_required";
+  perk?: Perk;
+  constructor(
+    message: string,
+    status?: number,
+    limit?: { code: "limit_reached" | "upgrade_required"; perk: Perk },
+  ) {
     super(message);
     this.status = status;
+    this.code = limit?.code;
+    this.perk = limit?.perk;
   }
 }
+
+// The perk a paywall should highlight when this error is a tier limit.
+export const limitPerk = (error: unknown): Perk | undefined =>
+  error instanceof ApiError && error.code ? error.perk : undefined;
 
 // Only ApiError text is meant for users; anything else gets the generic message.
 export const userMessage = (
@@ -48,6 +89,21 @@ type UserData = {
   privacy: PrivacySettings;
   notifications: NotificationSettings;
   blocks: Block[];
+  // Demo subscription: no real billing.
+  tier: TierId;
+  renewsAt: string | null;
+  usage: Usage;
+  boost: Boost;
+  // Bamboo wallet; claimedOn is the local date (YYYY-MM-DD) of the last daily claim.
+  bamboo: number;
+  extraSuperLikes: number;
+  extraUndos: number;
+  claimedOn: string | null;
+  creditedPayments: Set<string>;
+  // Mock only: the demo account's starting bamboo is given once, not on every login.
+  seeded: boolean;
+  // What each like or super-like cost, so undo can give it back: a daily count (on that day's counter) or a bought extra.
+  charges: Record<string, Charge>;
 };
 
 const db: Record<string, UserData> = {};
@@ -69,6 +125,17 @@ function requireData(): { user: ApiUser; data: UserData } {
     privacy: { showDistance: true, showStatus: true, paused: false },
     notifications: { newMatches: true, messages: true, superLikes: true },
     blocks: [],
+    tier: "free",
+    renewsAt: null,
+    usage: emptyUsage(new Date()),
+    boost: { availableAt: new Date().toISOString(), activeUntil: null },
+    bamboo: 0,
+    extraSuperLikes: 0,
+    extraUndos: 0,
+    claimedOn: null,
+    creditedPayments: new Set(),
+    seeded: false,
+    charges: {},
   };
   return { user: apiUser, data: db[apiUser.id] };
 }
@@ -84,7 +151,7 @@ async function begin() {
 }
 
 // Great-circle distance in whole km; the backend computes this from both profiles' lat/lng.
-function haversineKm(a: Coords, b: Coords): number {
+export function haversineKm(a: Coords, b: Coords): number {
   const rad = (deg: number) => (deg * Math.PI) / 180;
   const h =
     Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
@@ -129,6 +196,15 @@ export async function updateMyProfile(profile: UserProfile): Promise<User> {
   }
   // Users are always giant pandas; only the server decides species.
   data.profile = { ...profile, species: "giant" };
+  return { id: user.id, email: user.email, profile: data.profile };
+}
+
+// Mock only: the real backend changes the email in Auth0 (Management API) and asks the user to verify it again.
+export async function updateEmail(email: string): Promise<User> {
+  const { user, data } = await begin();
+  const next = email.trim();
+  if (!isValidEmail(next)) throw new ApiError("Enter a valid email.", 400);
+  user.email = next;
   return { id: user.id, email: user.email, profile: data.profile };
 }
 
@@ -202,7 +278,61 @@ export async function deleteAccount(): Promise<void> {
 export async function listDiscoverProfiles(): Promise<Panda[]> {
   const { data } = await begin();
   const blocked = new Set(data.blocks.map((b) => b.pandaId));
-  return pandas.filter((p) => !blocked.has(p.id)).map(withMyDistance);
+  // Boosted profiles come first.
+  return pandas
+    .filter((p) => !blocked.has(p.id))
+    .map(withMyDistance)
+    .sort((a, b) => Number(b.boosted ?? false) - Number(a.boosted ?? false));
+}
+
+const limitMessages: Record<UsageKind, string> = {
+  likes: "You have used all your likes for today.",
+  superLikes: "You have used all your super-likes for today.",
+  undos: "You have used your undo for today.",
+};
+
+// Counts one use of a daily limit, or throws the 429 the paywall opens on.
+// At the daily limit, a bought extra (super-likes, undos) is used instead of the 429.
+type Charge = { kind: UsageKind; extra: boolean; resetsAt: string };
+
+function spend(data: UserData, kind: UsageKind): Charge {
+  data.usage = currentUsage(data.usage, new Date());
+  const charge = (extra: boolean): Charge => ({
+    kind,
+    extra,
+    resetsAt: data.usage.resetsAt,
+  });
+  if (remaining(data.tier, data.usage, kind) === 0) {
+    if (kind === "superLikes" && data.extraSuperLikes > 0) {
+      data.extraSuperLikes -= 1;
+      return charge(true);
+    }
+    if (kind === "undos" && data.extraUndos > 0) {
+      data.extraUndos -= 1;
+      return charge(true);
+    }
+    throw new ApiError(limitMessages[kind], 429, {
+      code: "limit_reached",
+      perk: kind,
+    });
+  }
+  data.usage = { ...data.usage, [kind]: data.usage[kind] + 1 };
+  return charge(false);
+}
+
+// Gives back what a like or super-like cost. A daily count from an earlier day is not refunded: that counter already reset.
+function refund(data: UserData, charge: Charge) {
+  if (charge.extra) {
+    if (charge.kind === "superLikes") data.extraSuperLikes += 1;
+    if (charge.kind === "undos") data.extraUndos += 1;
+    return;
+  }
+  data.usage = currentUsage(data.usage, new Date());
+  if (data.usage.resetsAt !== charge.resetsAt) return;
+  data.usage = {
+    ...data.usage,
+    [charge.kind]: Math.max(0, data.usage[charge.kind] - 1),
+  };
 }
 
 // Returns the match, or null when the profile does not exist.
@@ -215,6 +345,10 @@ export async function likeProfile(
   if (!pandas.some((p) => p.id === pandaId)) return null;
   const existing = data.matches.find((m) => m.pandaId === pandaId);
   if (existing) return existing;
+  data.charges[pandaId] = spend(
+    data,
+    options?.superLike ? "superLikes" : "likes",
+  );
   const created: Match = {
     id: `match-${pandaId}-${Date.now()}`,
     pandaId,
@@ -226,12 +360,31 @@ export async function likeProfile(
   return created;
 }
 
+// Takes back a like or pass just made; also drops the match with them. Counts against the daily undo limit, and gives
+// back the like or super-like it undoes (the daily count or the bought extra).
+export async function undoSwipe(pandaId: string): Promise<void> {
+  const { data } = await begin();
+  spend(data, "undos");
+  const charge = data.charges[pandaId];
+  if (charge) {
+    delete data.charges[pandaId];
+    refund(data, charge);
+  }
+  for (const match of data.matches.filter((m) => m.pandaId === pandaId)) {
+    delete data.threads[match.id];
+  }
+  data.matches = data.matches.filter((m) => m.pandaId !== pandaId);
+}
+
 export async function listMatches(): Promise<Match[]> {
   return (await begin()).data.matches;
 }
 
 export async function deleteMatch(matchId: string): Promise<void> {
   const { data } = await begin();
+  const gone = data.matches.find((m) => m.id === matchId);
+  // An unmatched panda never comes back through undo, so its like can no longer be refunded.
+  if (gone) delete data.charges[gone.pandaId];
   data.matches = data.matches.filter((m) => m.id !== matchId);
   delete data.threads[matchId];
 }
@@ -243,6 +396,8 @@ export async function listBlocks(): Promise<Block[]> {
 // Also deletes any match and chat with them.
 export async function blockPanda(pandaId: string): Promise<void> {
   const { data } = await begin();
+  // After an unblock the panda can be passed and undone again; that undo must not refund this old like.
+  delete data.charges[pandaId];
   if (!data.blocks.some((b) => b.pandaId === pandaId)) {
     data.blocks = [
       ...data.blocks,
@@ -303,4 +458,142 @@ export async function sendMessage(
     m.id === matchId ? { ...m, lastMessage: text, lastMessageAt: now } : m,
   );
   return message;
+}
+
+function toSubscription(data: UserData, now: Date): Subscription {
+  data.usage = currentUsage(data.usage, now);
+  return {
+    tier: data.tier,
+    renewsAt: data.renewsAt,
+    usage: data.usage,
+    boost: data.boost,
+  };
+}
+
+export async function getSubscription(): Promise<Subscription> {
+  return toSubscription((await begin()).data, new Date());
+}
+
+// Mock backend: switches the plan. The app calls it after a paid Mollie test payment, or for Cancel (back to Free). The renewal date is one month out.
+export async function updateSubscription(tier: TierId): Promise<Subscription> {
+  const { data } = await begin();
+  const now = new Date();
+  // An upgrade pays the new plan's monthly bamboo (the backend does this on each renewal too); a downgrade pays nothing.
+  if (tierIds.indexOf(tier) > tierIds.indexOf(data.tier))
+    data.bamboo += monthlyBonus[tier];
+  data.tier = tier;
+  data.renewsAt = tier === "free" ? null : addMonth(now).toISOString();
+  return toSubscription(data, now);
+}
+
+// Premium: your profile is shown first to others for 30 minutes (the mock only stores the times), once a week.
+export async function startBoost(): Promise<Subscription> {
+  const { data } = await begin();
+  const now = new Date();
+  if (!tierHasPerk(data.tier, "boost")) {
+    throw new ApiError("Boost is a Bamboo Premium perk.", 403, {
+      code: "upgrade_required",
+      perk: "boost",
+    });
+  }
+  const { phase, msLeft } = boostPhase(data.boost, now);
+  if (phase !== "ready") {
+    throw new ApiError(
+      phase === "active"
+        ? "Your boost is already running."
+        : `Your next boost is ready in ${formatCountdown(msLeft)}.`,
+      429,
+      { code: "limit_reached", perk: "boost" },
+    );
+  }
+  data.boost = {
+    activeUntil: new Date(now.getTime() + BOOST_DURATION_MS).toISOString(),
+    availableAt: new Date(now.getTime() + BOOST_COOLDOWN_MS).toISOString(),
+  };
+  return toSubscription(data, now);
+}
+
+// Mock only: pandas that "liked" the user until they match or are blocked.
+const likedMeIds = ["p2", "p4", "p6", "p8"];
+
+// Without "See who liked you" only the count comes back.
+export async function getLikesReceived(): Promise<LikesReceived> {
+  const { data } = await begin();
+  const hidden = new Set([
+    ...data.matches.map((m) => m.pandaId),
+    ...data.blocks.map((b) => b.pandaId),
+  ]);
+  const liked = pandas
+    .filter((p) => likedMeIds.includes(p.id) && !hidden.has(p.id))
+    .map(withMyDistance);
+  return {
+    count: liked.length,
+    pandas: tierHasPerk(data.tier, "whoLikedYou") ? liked : [],
+  };
+}
+
+const localDate = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+function toWallet(data: UserData, now: Date): Wallet {
+  const claimable = data.claimedOn !== localDate(now);
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  return {
+    bamboo: data.bamboo,
+    extraSuperLikes: data.extraSuperLikes,
+    extraUndos: data.extraUndos,
+    nextDailyClaimAt: claimable ? null : next.toISOString(),
+  };
+}
+
+export async function getWallet(): Promise<Wallet> {
+  return toWallet((await begin()).data, new Date());
+}
+
+// Mock only: the demo account starts with some bamboo (once).
+export function seedBamboo(amount: number) {
+  const { data } = requireData();
+  if (data.seeded) return;
+  data.seeded = true;
+  data.bamboo += amount;
+}
+
+// One free claim per local calendar day.
+export async function claimDailyBamboo(): Promise<Wallet> {
+  const { data } = await begin();
+  const now = new Date();
+  if (data.claimedOn === localDate(now)) {
+    throw new ApiError("You already claimed today. Come back tomorrow.", 409);
+  }
+  data.claimedOn = localDate(now);
+  data.bamboo += DAILY_BAMBOO;
+  return toWallet(data, now);
+}
+
+// Spends bamboo on extras that are used once the daily tier limit is reached.
+export async function buyItem(itemId: string): Promise<Wallet> {
+  const { data } = await begin();
+  const item = itemById(itemId);
+  if (!item) throw new ApiError("Unknown item.", 400);
+  if (data.bamboo < item.cost) throw new ApiError("Not enough bamboo.", 400);
+  data.bamboo -= item.cost;
+  if (item.kind === "superLikes") data.extraSuperLikes += item.quantity;
+  else data.extraUndos += item.quantity;
+  return toWallet(data, new Date());
+}
+
+// Mock backend: credits a pack after a paid Mollie test payment; the same paymentId never pays twice.
+// Security note: the client calling this after "paid" can be faked; the real backend must credit it itself from Mollie's webhook.
+export async function creditBambooPack(
+  packId: string,
+  paymentId?: string,
+): Promise<Wallet> {
+  const { data } = await begin();
+  if (!isPackId(packId)) throw new ApiError("Unknown pack.", 400);
+  if (!paymentId || !data.creditedPayments.has(paymentId)) {
+    data.bamboo += packById(packId).bamboo;
+    if (paymentId) data.creditedPayments.add(paymentId);
+  }
+  return toWallet(data, new Date());
 }

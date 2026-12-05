@@ -50,7 +50,7 @@ export default function BlockedScreen() {
             <PandaAvatar panda={panda} size={44} />
             <Text
               numberOfLines={1}
-              className="min-w-0 flex-1 text-[16px] font-bold text-ink"
+              className="min-w-0 flex-1 text-button font-bold text-ink"
             >
               {panda.name}
             </Text>
@@ -73,7 +73,7 @@ export default function BlockedScreen() {
         primaryAction={{ label: "Unblock", onPress: () => void confirm() }}
         secondaryAction={{ label: "Cancel", onPress: () => setTarget(null) }}
       >
-        <Text className="text-[15px] text-ink">
+        <Text className="text-body text-ink">
           {target?.name} can show up in Discover again. Your old match and chat
           stay deleted.
         </Text>

@@ -6,53 +6,66 @@ import { useAppTheme } from "../theme";
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "secondary";
+  // "gold" is for paid-plan actions (Premium's color).
+  variant?: "primary" | "secondary" | "gold";
   icon?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+  // A picture instead of an icon (the Shop's currency art).
+  leading?: React.ReactNode;
   disabled?: boolean;
   loading?: boolean;
+  // Read by screen readers instead of label, when the label alone (a price) says too little.
+  accessibilityLabel?: string;
   // Replaces the default layout classes (min height, padding), like BambooFrame; the variant look stays.
   className?: string;
 };
 
 const layout = "min-h-[52px] flex-row items-center justify-center gap-2 py-4";
 
+const variants = {
+  primary: { box: "bg-primary", text: "text-on-primary", fg: "onPrimary" },
+  secondary: {
+    box: "border-2 border-primary",
+    text: "text-primary",
+    fg: "primary",
+  },
+  gold: { box: "bg-gold", text: "text-on-gold", fg: "onGold" },
+} as const;
+
 export function Button({
   label,
   onPress,
   variant = "primary",
   icon,
+  leading,
   disabled = false,
   loading = false,
   className,
+  accessibilityLabel,
 }: ButtonProps) {
-  const { colors } = useAppTheme();
-  const isPrimary = variant === "primary";
-  const fg = isPrimary ? colors.onPrimary : colors.primary;
+  const { colors, ui } = useAppTheme();
+  const look = variants[variant];
+  const fg = colors[look.fg];
   const inactive = disabled || loading;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
       onPress={onPress}
-      className={`rounded-full active:opacity-80 ${
-        isPrimary ? "bg-primary" : "border-2 border-primary"
-      } ${disabled ? "opacity-50" : ""} ${className ?? layout}`}
+      className={`rounded-full active:opacity-80 ${look.box} ${
+        disabled ? "opacity-50" : ""
+      } ${className ?? layout}`}
     >
       {loading ? (
         <ActivityIndicator color={fg} />
+      ) : leading ? (
+        leading
       ) : icon ? (
-        <MaterialCommunityIcons name={icon} size={20} color={fg} />
+        <MaterialCommunityIcons name={icon} size={ui(20)} color={fg} />
       ) : null}
-      <Text
-        className={`text-[16px] font-bold ${
-          isPrimary ? "text-on-primary" : "text-primary"
-        }`}
-      >
-        {label}
-      </Text>
+      <Text className={`text-button font-bold ${look.text}`}>{label}</Text>
     </Pressable>
   );
 }

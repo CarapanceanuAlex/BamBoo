@@ -15,7 +15,7 @@ export function MenuRow({
   onPress: () => void;
   danger?: boolean;
 }) {
-  const { colors } = useAppTheme();
+  const { colors, ui } = useAppTheme();
   const tint = danger ? colors.danger : colors.primary;
   return (
     <Pressable
@@ -24,15 +24,15 @@ export function MenuRow({
       onPress={onPress}
       className="min-h-[48px] flex-row items-center gap-3 active:opacity-80"
     >
-      <MaterialCommunityIcons name={icon} size={22} color={tint} />
+      <MaterialCommunityIcons name={icon} size={ui(22)} color={tint} />
       <Text
-        className={`flex-1 text-[16px] font-bold ${danger ? "text-danger" : "text-ink"}`}
+        className={`flex-1 text-button font-bold ${danger ? "text-danger" : "text-ink"}`}
       >
         {label}
       </Text>
       <MaterialCommunityIcons
         name="chevron-right"
-        size={22}
+        size={ui(22)}
         color={colors.muted}
       />
     </Pressable>

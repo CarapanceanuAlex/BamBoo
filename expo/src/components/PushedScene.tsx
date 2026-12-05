@@ -28,9 +28,8 @@ export function PushedScene({ children, dimmed, canopy }: PushedSceneProps) {
       <SumiBackdrop />
       {dimmed && (
         <View
-          pointerEvents="none"
           {...decorativeA11y}
-          className="absolute inset-0 bg-background opacity-75"
+          className="pointer-events-none absolute inset-0 bg-background opacity-75"
         />
       )}
       <View className="flex-1" style={{ paddingTop: sceneTop }}>

@@ -13,7 +13,7 @@ type ChatComposerProps = {
 };
 
 export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
-  const { colors } = useAppTheme();
+  const { colors, ui } = useAppTheme();
   const [text, setText] = useState("");
   const [trayOpen, setTrayOpen] = useState(false);
   // Web has no focus ring on inputs (global.css), so the pill border shows focus instead.
@@ -51,13 +51,13 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
         >
           <MaterialCommunityIcons
             name={trayOpen ? "keyboard-outline" : "emoticon-happy-outline"}
-            size={26}
+            size={ui(26)}
             color={colors.ink}
           />
         </Pressable>
         <View
           className={`min-h-11 flex-1 justify-center rounded-3xl border bg-background px-4 ${
-            focused ? "border-primary" : "border-border"
+            focused ? "border-primary" : "border-border-strong"
           }`}
         >
           <TextInput
@@ -92,7 +92,7 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
             }
             placeholder="Type a message…"
             placeholderTextColor={colors.muted}
-            className="py-[10px] text-[16px] leading-[20px] text-ink"
+            className="py-[10px] text-button leading-input text-ink"
             // Explicit height: web textareas ignore content size and default to 2 rows.
             style={{ height: inputHeight }}
           />
@@ -110,7 +110,7 @@ export function ChatComposer({ onSend, bottomInset = 0 }: ChatComposerProps) {
         >
           <MaterialCommunityIcons
             name="send"
-            size={20}
+            size={ui(20)}
             color={colors.onPrimary}
           />
         </Pressable>

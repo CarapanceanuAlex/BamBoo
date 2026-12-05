@@ -38,12 +38,12 @@ export function MessageBubble({
     />
   ) : (
     <View
-      className={`shrink rounded-2xl px-4 py-[10px] ${
+      className={`shrink rounded-2xl px-4 py-2.5 ${
         mine ? "bg-primary" : "border border-border bg-card"
       }`}
     >
       <Text
-        className={`text-[15px] leading-[21px] ${
+        className={`text-body leading-bubble ${
           mine ? "text-on-primary" : "text-ink"
         }`}
       >
@@ -80,11 +80,11 @@ export function MessageBubble({
           <View className="max-w-[80%]">{content}</View>
         )}
         {failed ? (
-          <Text className="text-[12px] font-bold text-danger">
+          <Text className="text-meta font-bold text-danger">
             Failed — tap to retry
           </Text>
         ) : message.status === "sending" ? (
-          <Text className="text-[12px] text-muted">Sending…</Text>
+          <Text className="text-meta text-muted">Sending…</Text>
         ) : showStatus ? (
           <View className="flex-row items-center gap-1">
             <MaterialCommunityIcons
@@ -92,7 +92,7 @@ export function MessageBubble({
               size={14}
               color={colors.muted}
             />
-            <Text className="text-[12px] text-muted">
+            <Text className="text-meta text-muted">
               {message.read ? "Read" : "Sent"}
             </Text>
           </View>

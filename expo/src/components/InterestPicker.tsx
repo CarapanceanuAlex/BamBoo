@@ -35,13 +35,13 @@ export function InterestPicker({
         autoCapitalize="none"
       />
       {max !== undefined ? (
-        <Text className="text-[13px] text-muted">
+        <Text className="text-caption text-muted">
           {selected.length}/{max} picked
         </Text>
       ) : null}
       {needle &&
       !interests.some((i) => i.label.toLowerCase().includes(needle)) ? (
-        <Text className="text-[14px] text-muted">
+        <Text className="text-label text-muted">
           No interests match &quot;{query.trim()}&quot;.
         </Text>
       ) : null}
@@ -54,7 +54,7 @@ export function InterestPicker({
         if (items.length === 0) return null;
         return (
           <View key={category} className="gap-2">
-            <Text className="text-[14px] font-bold text-muted">{category}</Text>
+            <Text className="text-label font-bold text-muted">{category}</Text>
             <View className="flex-row flex-wrap gap-2">
               {items.map((i) => (
                 <Chip

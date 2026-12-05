@@ -54,7 +54,7 @@ export function MatchModal({
         {panda?.photos[0] ? (
           <PhotoCredit photo={panda.photos[0]} links />
         ) : null}
-        <Text className="text-center text-[15px] leading-[22px] text-ink">
+        <Text className="text-center text-body leading-body text-ink">
           You and {panda?.name} like each other.
         </Text>
       </View>

@@ -17,9 +17,9 @@ export function ToggleRow({
   return (
     <View className="min-h-11 flex-row items-center gap-3">
       <View className="min-w-0 flex-1">
-        <Text className="text-[16px] font-bold text-ink">{label}</Text>
+        <Text className="text-button font-bold text-ink">{label}</Text>
         {description ? (
-          <Text className="text-[13px] text-muted">{description}</Text>
+          <Text className="text-caption text-muted">{description}</Text>
         ) : null}
       </View>
       <Switch

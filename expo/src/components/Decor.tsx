@@ -1,12 +1,36 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image, Text, View } from "react-native";
 
 import { shadowStyle, useAppTheme } from "../theme";
+import type { TierId } from "../types";
 
 // Shadows stay on style: no Tailwind class maps to these exact shadows.
 const frameShadow = { y: 10, blur: 17, opacity: 0.18 };
 const sealShadow = { y: 2, blur: 3, opacity: 0.18 };
 
 // Spread on decorative wrappers so screen readers skip them.
+const currencyImages = {
+  bamboo: require("../../../assets/bamboo-currency.png"),
+  coin: require("../../../assets/coin-currency.png"),
+};
+
+// The Shop's currency art: the bamboo bundle is the currency itself, the panda coin marks packs bought with (test) money.
+export function CurrencyIcon({
+  kind,
+  size,
+}: {
+  kind: keyof typeof currencyImages;
+  size: number;
+}) {
+  return (
+    <Image
+      {...decorativeA11y}
+      source={currencyImages[kind]}
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
 export const decorativeA11y = {
   accessible: false,
   importantForAccessibility: "no-hide-descendants",
@@ -24,7 +48,7 @@ const sumiDark = require("../../../assets/sumi-backdrop-dark.png");
 export function SumiBackdrop() {
   const { isDark } = useAppTheme();
   return (
-    <View pointerEvents="none" className="absolute inset-0" {...decorativeA11y}>
+    <View className="pointer-events-none absolute inset-0" {...decorativeA11y}>
       <Image
         source={isDark ? sumiDark : sumiLight}
         resizeMode="cover"
@@ -38,8 +62,7 @@ export function SumiBackdrop() {
 export function BambooCanopy() {
   return (
     <View
-      pointerEvents="none"
-      className="absolute inset-x-0 top-0 z-[2] h-[44px]"
+      className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-[44px]"
       {...decorativeA11y}
     >
       <Image
@@ -70,8 +93,7 @@ export function BambooFrame({
     // A passed className replaces the default margins rather than merging, so callers set their own.
     <View className={`relative ${className ?? "mx-[10px] my-6"}`}>
       <View
-        pointerEvents="none"
-        className="absolute inset-0 z-[3]"
+        className="pointer-events-none absolute inset-0 z-[3]"
         {...decorativeA11y}
       >
         <View className="absolute -left-1 -right-1 -top-[23px] z-[3] h-[38px] flex-row overflow-hidden">
@@ -126,8 +148,7 @@ export function BambooFrame({
 export function BambooTabStripe() {
   return (
     <View
-      pointerEvents="none"
-      className="absolute inset-x-0 -top-4 h-6 flex-row overflow-hidden"
+      className="pointer-events-none absolute inset-x-0 -top-4 h-6 flex-row overflow-hidden"
       {...decorativeA11y}
     >
       {Array.from({ length: 5 }, (_, index) => (
@@ -149,7 +170,43 @@ export function InkSeal({ glyph }: { glyph: string }) {
       className="h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-ink bg-ink"
       style={{ boxShadow: shadowStyle(colors.shadowDeep, sealShadow) }}
     >
-      <Text className="text-[19px] font-extrabold text-card">{glyph}</Text>
+      <Text className="text-seal-glyph font-extrabold text-card">{glyph}</Text>
+    </View>
+  );
+}
+
+const badgeSizes = { sm: 18, md: 22, lg: 96 } as const;
+
+// Seal of a paid member next to their name: gold star for Premium, bamboo-green leaf for Bamboo+; Free shows nothing.
+export function TierBadge({
+  tier,
+  size = "md",
+}: {
+  tier?: TierId;
+  size?: keyof typeof badgeSizes;
+}) {
+  const { colors } = useAppTheme();
+  if (!tier || tier === "free") return null;
+  const px = badgeSizes[size];
+  const premium = tier === "premium";
+  return (
+    <View
+      accessible
+      accessibilityLabel={premium ? "Premium member" : "Bamboo+ member"}
+      className={`shrink-0 items-center justify-center rounded-full ${premium ? "bg-gold" : "bg-primary"} ${size === "lg" ? "border-4 border-ink" : ""}`}
+      style={{
+        width: px,
+        height: px,
+        ...(size === "lg" && {
+          boxShadow: shadowStyle(colors.shadowDeep, frameShadow),
+        }),
+      }}
+    >
+      <MaterialCommunityIcons
+        name={premium ? "star-four-points" : "leaf"}
+        size={px * 0.6}
+        color={premium ? colors.onGold : colors.onPrimary}
+      />
     </View>
   );
 }
