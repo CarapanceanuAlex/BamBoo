@@ -1,6 +1,7 @@
 // Mock stand-in for the colleague's Neon backend: same async shape as the future REST calls, so only this folder changes then.
 import { getMessagesForMatch, initialMatches, pandas } from "../data";
 import { isValidEmail } from "../account";
+import { messagePreview } from "../chatPhotos";
 import { defaultFilters } from "../filters";
 import {
   DAILY_BAMBOO,
@@ -22,6 +23,7 @@ import {
   tierIds,
 } from "../tiers";
 import type {
+  ChatPhoto,
   Block,
   Boost,
   Coords,
@@ -434,6 +436,7 @@ export async function sendMessage(
   matchId: string,
   text: string,
   clientId: string,
+  photos?: ChatPhoto[],
 ): Promise<Message> {
   const { data } = await begin();
   if (Math.random() < mockFailRate) throw new ApiError("Could not send.", 503);
@@ -449,13 +452,20 @@ export async function sendMessage(
     matchId,
     sender: "me",
     text,
+    ...(photos?.length ? { photos } : {}),
     sentAt: now,
     read: false,
     status: "sent",
   };
   data.threads[matchId] = [...thread, message];
   data.matches = data.matches.map((m) =>
-    m.id === matchId ? { ...m, lastMessage: text, lastMessageAt: now } : m,
+    m.id === matchId
+      ? {
+          ...m,
+          lastMessage: messagePreview(text, photos?.length ?? 0),
+          lastMessageAt: now,
+        }
+      : m,
   );
   return message;
 }

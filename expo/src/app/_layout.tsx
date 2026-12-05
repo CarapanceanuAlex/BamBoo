@@ -57,6 +57,10 @@ const webSessionOptions = {
   useRefreshTokensFallback: false,
 } as const;
 
+// Sheet-like screens rise from the bottom (web: PushedScene's motion; native: the stack animation).
+const sheetRoutes = new Set(["paywall", "payment-success", "likes"]);
+const sheetOptions = { animation: "slide_from_bottom" } as const;
+
 export default function RootLayout() {
   return (
     // Gesture Handler needs a root view for the swipe deck's pan gestures.
@@ -162,6 +166,7 @@ function AppShell() {
                 </RootScene>
               ) : (
                 <PushedScene
+                  motion={sheetRoutes.has(route.name) ? "sheet" : "push"}
                   dimmed={route.name === "chat/[id]"}
                   canopy={route.name !== "chat/[id]"}
                 >
@@ -184,9 +189,9 @@ function AppShell() {
               <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
               <Stack.Screen name="chat/[id]" />
               <Stack.Screen name="profile" />
-              <Stack.Screen name="paywall" />
-              <Stack.Screen name="payment-success" />
-              <Stack.Screen name="likes" />
+              <Stack.Screen name="paywall" options={sheetOptions} />
+              <Stack.Screen name="payment-success" options={sheetOptions} />
+              <Stack.Screen name="likes" options={sheetOptions} />
               <Stack.Screen name="settings/account" />
               <Stack.Screen name="settings/subscription" />
               <Stack.Screen name="settings/preferences" />

@@ -76,11 +76,20 @@ export type Report = {
   reportedAt: string;
 };
 
+// A picture sent in chat. `dataUrl` (base64 JPEG) stays on this device so the AI can see it; the backend never stores it.
+export type ChatPhoto = {
+  uri: string;
+  width: number;
+  height: number;
+  dataUrl?: string;
+};
+
 export type Message = {
   id: string;
   matchId: string;
   sender: "me" | string; // "me" or the panda's id
-  text: string;
+  text: string; // the caption when `photos` is set; may be empty then
+  photos?: ChatPhoto[];
   sentAt: string;
   read: boolean;
   // "sending" and "failed" only occur on messages from "me".

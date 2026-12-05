@@ -20,6 +20,7 @@ import { MessageBubble } from "../../components/MessageBubble";
 import { PandaAvatar } from "../../components/PandaAvatar";
 import { getPandaById, isImpostor } from "../../data";
 import { useMatches } from "../../state/matches";
+import type { ChatPhoto } from "../../types";
 
 export default function ChatScreen() {
   const router = useRouter();
@@ -94,8 +95,8 @@ export default function ChatScreen() {
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/matches");
 
-  const send = (text: string) => {
-    if (match) sendMessage(match.id, text);
+  const send = (text: string, photos?: ChatPhoto[]) => {
+    if (match) sendMessage(match.id, text, photos);
   };
 
   const status = typing ? (

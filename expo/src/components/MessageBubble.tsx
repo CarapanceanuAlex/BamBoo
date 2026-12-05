@@ -1,11 +1,19 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import {
+  Image,
+  Pressable,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
+import { photoGrid } from "../chatPhotos";
 import { customEmojis, splitEmojiTokens } from "../emojis";
 import { useAppTheme } from "../theme";
 import type { Message, Panda } from "../types";
 import { PandaAvatar } from "./PandaAvatar";
+import { PhotoViewer } from "./PhotoViewer";
 
 type MessageBubbleProps = {
   message: Message;
@@ -22,7 +30,9 @@ export function MessageBubble({
   showStatus = false,
   onRetry,
 }: MessageBubbleProps) {
-  const { colors } = useAppTheme();
+  const { colors, ui } = useAppTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const [viewing, setViewing] = useState<number | null>(null);
   const [liked, setLiked] = useState(false);
   const mine = message.sender === "me";
   const parts = splitEmojiTokens(message.text);
@@ -30,13 +40,35 @@ export function MessageBubble({
   const soloEmoji =
     parts.length === 1 && first.type === "emoji" ? first.name : undefined;
 
-  const content = soloEmoji ? (
-    <Image
-      accessibilityLabel={`${soloEmoji} emoji`}
-      source={customEmojis[soloEmoji]}
-      style={{ width: 72, height: 72 }}
-    />
-  ) : (
+  const photos = message.photos ?? [];
+  // Photo bubbles need a real width for the grid; the app column is at most 448 wide.
+  const photoWidth = Math.min(ui(240), Math.min(screenWidth, 448) * 0.62);
+  const cells = photoGrid(photos, photoWidth);
+  const photoBlock = photos.length ? (
+    <View
+      className="flex-row flex-wrap overflow-hidden rounded-2xl"
+      style={{ width: photoWidth, gap: 4 }}
+    >
+      {photos.map((photo, i) => (
+        <Pressable
+          key={`${i}-${photo.uri}`}
+          accessibilityRole="imagebutton"
+          accessibilityLabel={`Photo ${i + 1} of ${photos.length}. Tap to view`}
+          onPress={() => setViewing(i)}
+          className="bg-ink active:opacity-80"
+          style={cells[i]}
+        >
+          <Image
+            source={{ uri: photo.uri }}
+            resizeMode="cover"
+            style={cells[i]}
+          />
+        </Pressable>
+      ))}
+    </View>
+  ) : null;
+
+  const textBubble = (
     <View
       className={`shrink rounded-2xl px-4 py-2.5 ${
         mine ? "bg-primary" : "border border-border bg-card"
@@ -61,6 +93,26 @@ export function MessageBubble({
         )}
       </Text>
     </View>
+  );
+
+  const content = photoBlock ? (
+    <View className={`gap-1 ${mine ? "items-end" : "items-start"}`}>
+      {photoBlock}
+      {message.text.trim() ? textBubble : null}
+      <PhotoViewer
+        photos={photos}
+        startIndex={viewing}
+        onClose={() => setViewing(null)}
+      />
+    </View>
+  ) : soloEmoji ? (
+    <Image
+      accessibilityLabel={`${soloEmoji} emoji`}
+      source={customEmojis[soloEmoji]}
+      style={{ width: 72, height: 72 }}
+    />
+  ) : (
+    textBubble
   );
 
   if (mine) {

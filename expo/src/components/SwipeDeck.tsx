@@ -23,6 +23,7 @@ import { useAppTheme } from "../theme";
 import type { DeckItem } from "../deckAds";
 import type { Panda, SwipeDirection } from "../types";
 import { decorativeA11y } from "./Decor";
+import { NoTabSwipe } from "./TabSwipe";
 import { scheduleOnUI } from "react-native-worklets";
 
 import {
@@ -186,7 +187,7 @@ export function SwipeDeck({
 
   return (
     <View className="flex-1 gap-4">
-      <View className="flex-1" style={{ marginBottom: packPeek }}>
+      <NoTabSwipe className="flex-1" style={{ marginBottom: packPeek }}>
         {stackBottomFirst.map((item) => {
           const index = stack.indexOf(item);
           return (
@@ -209,7 +210,7 @@ export function SwipeDeck({
             />
           );
         })}
-      </View>
+      </NoTabSwipe>
       <View className="flex-row items-center justify-center gap-5">
         <Pressable
           accessibilityRole="button"

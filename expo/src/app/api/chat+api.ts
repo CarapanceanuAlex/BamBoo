@@ -1,4 +1,10 @@
 import { getPandaById, isImpostor } from "../../data";
+import {
+  isValidImageDataUrl,
+  MAX_CHAT_PHOTOS,
+  MAX_TOTAL_IMAGE_BYTES,
+  photoNote,
+} from "../../chatPhotos";
 import { closeEmojiTokens, customEmojis } from "../../emojis";
 import { interestLabels } from "../../interests";
 
@@ -12,17 +18,47 @@ const DEFAULT_MODEL = "qwen3.8-27b";
 const MAX_MESSAGES = 20;
 const MAX_TEXT = 1000;
 
-type Incoming = { sender: "me" | "panda"; text: string };
+type Incoming = {
+  sender: "me" | "panda";
+  text: string;
+  photoCount?: number;
+  images?: string[];
+};
 
 function isIncoming(m: unknown): m is Incoming {
   if (typeof m !== "object" || m === null) return false;
-  const { sender, text } = m as Record<string, unknown>;
+  const { sender, text, photoCount } = m as Record<string, unknown>;
   return (
     (sender === "me" || sender === "panda") &&
     typeof text === "string" &&
-    text.trim().length > 0
+    (text.trim().length > 0 ||
+      (typeof photoCount === "number" && photoCount > 0))
   );
 }
+
+// Image data URLs across the request: jpeg/png/webp only, at most 4, size-capped. Null = reject with 400.
+function validImages(raw: unknown[]): string[] | null {
+  const all: string[] = [];
+  for (const m of raw) {
+    const images = (m as { images?: unknown } | null)?.images;
+    if (images === undefined) continue;
+    if (!Array.isArray(images)) return null;
+    for (const url of images) {
+      if (!isValidImageDataUrl(url)) return null;
+      all.push(url);
+    }
+  }
+  const bytes = all.reduce((sum, url) => sum + url.length * 0.75, 0);
+  return all.length <= MAX_CHAT_PHOTOS && bytes <= MAX_TOTAL_IMAGE_BYTES * 1.05
+    ? all
+    : null;
+}
+
+// Whether the model takes OpenAI-style image_url parts is unconfirmed for Paralon, so it is opt-in.
+// Off, the model only gets a text note that photos were sent.
+const VISION = process.env.PARALON_VISION === "1";
+
+const MAX_BODY_CHARS = Math.ceil((MAX_TOTAL_IMAGE_BYTES * 4) / 3) + 200_000;
 
 export async function POST(request: Request) {
   const apiKey = process.env.PARALON_API_KEY;
@@ -32,7 +68,12 @@ export async function POST(request: Request) {
 
   let body: { pandaId?: unknown; messages?: unknown };
   try {
-    body = await request.json();
+    // Size first: up to 4 photos as base64 plus the text history; anything bigger is refused unparsed.
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_CHARS) {
+      return Response.json({ error: "Message too large." }, { status: 413 });
+    }
+    body = JSON.parse(raw);
   } catch {
     return Response.json({ error: "Invalid JSON." }, { status: 400 });
   }
@@ -43,10 +84,12 @@ export async function POST(request: Request) {
   if (!panda || panda.kind !== "ai" || !panda.personality) {
     return Response.json({ error: "Unknown panda." }, { status: 400 });
   }
+  const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+  if (!validImages(rawMessages)) {
+    return Response.json({ error: "Invalid photos." }, { status: 400 });
+  }
   // Skips bad entries so one odd message can't block a chat for good.
-  const thread = (Array.isArray(body.messages) ? body.messages : [])
-    .filter(isIncoming)
-    .slice(-MAX_MESSAGES);
+  const thread = rawMessages.filter(isIncoming).slice(-MAX_MESSAGES);
   if (thread.length === 0) {
     return Response.json({ error: "Invalid messages." }, { status: 400 });
   }
@@ -79,10 +122,25 @@ export async function POST(request: Request) {
         model: process.env.PARALON_MODEL || DEFAULT_MODEL,
         messages: [
           { role: "system", content: system },
-          ...thread.map((m) => ({
-            role: m.sender === "me" ? "user" : "assistant",
-            content: m.text.slice(0, MAX_TEXT),
-          })),
+          ...thread.map((m) => {
+            const role = m.sender === "me" ? "user" : "assistant";
+            const text = m.text.slice(0, MAX_TEXT);
+            const count = m.photoCount ?? 0;
+            if (count === 0) return { role, content: text };
+            if (VISION && role === "user" && m.images?.length) {
+              return {
+                role,
+                content: [
+                  { type: "text", text: photoNote(count, text) },
+                  ...m.images.map((url) => ({
+                    type: "image_url",
+                    image_url: { url },
+                  })),
+                ],
+              };
+            }
+            return { role, content: photoNote(count, text) };
+          }),
         ],
         max_tokens: 200,
         // Thinking off keeps replies fast and free of reasoning tokens.

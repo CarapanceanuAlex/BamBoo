@@ -99,14 +99,24 @@ export function BambooCounter({ link = true }: { link?: boolean }) {
   return (
     <Animated.View ref={viewRef} collapsable={false} style={style}>
       {spent && !reduced ? (
-        <Animated.Text
+        // Position in style (NativeWind does not style Reanimated views); the plain Text keeps the scaled classes.
+        <Animated.View
           key={spent.id}
           {...{ accessible: false, importantForAccessibility: "no" as const }}
-          className="absolute left-0 top-full text-label font-extrabold text-danger"
-          style={[{ pointerEvents: "none" }, spentStyle]}
+          style={[
+            {
+              position: "absolute",
+              left: 0,
+              top: "100%",
+              pointerEvents: "none",
+            },
+            spentStyle,
+          ]}
         >
-          −{spent.amount}
-        </Animated.Text>
+          <Text className="text-label font-extrabold text-danger">
+            −{spent.amount}
+          </Text>
+        </Animated.View>
       ) : null}
       {link ? (
         <Pressable

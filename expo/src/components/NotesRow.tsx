@@ -8,6 +8,7 @@ import { useMyStatus } from "../state/status";
 import { TierBadge } from "./Decor";
 import { EmojiText } from "./EmojiText";
 import { PandaAvatar } from "./PandaAvatar";
+import { NoTabSwipe } from "./TabSwipe";
 
 const AVATAR = 64;
 // Instagram-style: the bubble sits on the avatar's top edge, so the row only reserves room for the part
@@ -66,59 +67,64 @@ export function NotesRow() {
   const { myStatus } = useMyStatus();
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      // Web: keep the touch from the page's ScrollView (react-native-web "doesn't take rejection well" warning).
-      onTouchStart={(e) => {
-        if (Platform.OS === "web") e.stopPropagation();
-      }}
-      contentContainerClassName="gap-3"
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          myStatus ? `Your note: ${myStatus.text}. Edit` : "Add your note"
-        }
-        className="w-[104px] items-center active:opacity-80"
-        onPress={() => router.navigate("/account")}
+    <NoTabSwipe>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        // Web: keep the touch from the page's ScrollView (react-native-web "doesn't take rejection well" warning).
+        onTouchStart={(e) => {
+          if (Platform.OS === "web") e.stopPropagation();
+        }}
+        contentContainerClassName="gap-3"
       >
-        <AvatarWithNote
-          note={myStatus?.text ?? "+ Your note"}
-          muted={!myStatus}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            myStatus ? `Your note: ${myStatus.text}. Edit` : "Add your note"
+          }
+          className="w-[104px] items-center active:opacity-80"
+          onPress={() => router.navigate("/account")}
         >
-          <PandaAvatar
-            panda={user?.profile ?? { name: "You", photos: [] }}
-            size={AVATAR}
-          />
-        </AvatarWithNote>
-        <Text className="mt-1 text-meta text-muted">You</Text>
-      </Pressable>
-      {matches.map((match) => {
-        const panda = getPandaById(match.pandaId);
-        if (!panda?.status) return null;
-        return (
-          <Pressable
-            key={match.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${panda.name}'s note: ${panda.status.text}. Open chat`}
-            className="w-[104px] items-center active:opacity-80"
-            onPress={() =>
-              router.push({ pathname: "/chat/[id]", params: { id: match.id } })
-            }
+          <AvatarWithNote
+            note={myStatus?.text ?? "+ Your note"}
+            muted={!myStatus}
           >
-            <AvatarWithNote note={panda.status.text}>
-              <PandaAvatar panda={panda} size={AVATAR} />
-            </AvatarWithNote>
-            <View className="mt-1 max-w-full flex-row items-center gap-1">
-              <Text numberOfLines={1} className="shrink text-meta text-muted">
-                {panda.name}
-              </Text>
-              <TierBadge tier={panda.tier} size="sm" />
-            </View>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+            <PandaAvatar
+              panda={user?.profile ?? { name: "You", photos: [] }}
+              size={AVATAR}
+            />
+          </AvatarWithNote>
+          <Text className="mt-1 text-meta text-muted">You</Text>
+        </Pressable>
+        {matches.map((match) => {
+          const panda = getPandaById(match.pandaId);
+          if (!panda?.status) return null;
+          return (
+            <Pressable
+              key={match.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${panda.name}'s note: ${panda.status.text}. Open chat`}
+              className="w-[104px] items-center active:opacity-80"
+              onPress={() =>
+                router.push({
+                  pathname: "/chat/[id]",
+                  params: { id: match.id },
+                })
+              }
+            >
+              <AvatarWithNote note={panda.status.text}>
+                <PandaAvatar panda={panda} size={AVATAR} />
+              </AvatarWithNote>
+              <View className="mt-1 max-w-full flex-row items-center gap-1">
+                <Text numberOfLines={1} className="shrink text-meta text-muted">
+                  {panda.name}
+                </Text>
+                <TierBadge tier={panda.tier} size="sm" />
+              </View>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </NoTabSwipe>
   );
 }

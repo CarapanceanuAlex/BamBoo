@@ -10,8 +10,9 @@ import {
 
 import * as api from "../api";
 import { fetchPandaReply } from "../api/chat";
+import { messagePreview } from "../chatPhotos";
 import { getPandaById } from "../data";
-import type { LikeOptions, Match, Message, Report } from "../types";
+import type { ChatPhoto, LikeOptions, Match, Message, Report } from "../types";
 import { useSession } from "./session";
 
 type MatchesValue = {
@@ -47,7 +48,7 @@ type MatchesValue = {
   unblockPanda: (pandaId: string) => Promise<void>;
   getMessages: (matchId: string) => Message[];
   // Adds a message from "me" (status "sending") and updates the match's last-message preview.
-  sendMessage: (matchId: string, text: string) => void;
+  sendMessage: (matchId: string, text: string, photos?: ChatPhoto[]) => void;
   // Re-sends a message whose status is "failed".
   retryMessage: (matchId: string, messageId: string) => void;
   // Match ids whose AI panda reply is still pending.
@@ -406,10 +407,15 @@ function MatchesStore({
   );
 
   const deliver = useCallback(
-    async (matchId: string, localId: string, text: string) => {
+    async (
+      matchId: string,
+      localId: string,
+      text: string,
+      photos?: ChatPhoto[],
+    ) => {
       try {
         // The local id doubles as the clientId, so a retry is deduped by the API.
-        const saved = await api.sendMessage(matchId, text, localId);
+        const saved = await api.sendMessage(matchId, text, localId, photos);
         // The match may have been removed while the message was on its way.
         if (!matchesRef.current.some((m) => m.id === matchId)) return;
         commitThread(
@@ -432,9 +438,10 @@ function MatchesStore({
   const clientSeqRef = useRef(0);
 
   const sendMessage = useCallback(
-    (matchId: string, text: string) => {
+    (matchId: string, text: string, photos?: ChatPhoto[]) => {
       const now = new Date().toISOString();
       const thread = getThread(matchId);
+      const preview = messagePreview(text, photos?.length ?? 0);
       const localId = `local-${now}-${clientSeqRef.current++}`;
       commitThread(matchId, [
         ...thread,
@@ -443,6 +450,7 @@ function MatchesStore({
           matchId,
           sender: "me",
           text,
+          ...(photos?.length ? { photos } : {}),
           sentAt: now,
           read: false,
           status: "sending",
@@ -452,11 +460,11 @@ function MatchesStore({
         matchesRef.current.map((m) =>
           m.id === matchId
             ? // Replying means the panda's messages were read.
-              { ...m, lastMessage: text, lastMessageAt: now, unreadCount: 0 }
+              { ...m, lastMessage: preview, lastMessageAt: now, unreadCount: 0 }
             : m,
         ),
       );
-      void deliver(matchId, localId, text);
+      void deliver(matchId, localId, text, photos);
     },
     [commitMatches, commitThread, deliver, getThread],
   );
@@ -466,7 +474,7 @@ function MatchesStore({
       const message = getThread(matchId).find((m) => m.id === messageId);
       if (!message || message.status !== "failed") return;
       setMessageStatus(matchId, messageId, "sending");
-      void deliver(matchId, messageId, message.text);
+      void deliver(matchId, messageId, message.text, message.photos);
     },
     [deliver, getThread, setMessageStatus],
   );
