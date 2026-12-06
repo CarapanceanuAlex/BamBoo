@@ -127,6 +127,7 @@ export default function PaymentSuccessScreen() {
       id={id}
       tier={paidTier}
       photo={celebrationPhotos[(i + 1) % celebrationPhotos.length]}
+      active={page === i + 1}
     />
   ));
 

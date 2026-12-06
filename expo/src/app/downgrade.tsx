@@ -83,6 +83,7 @@ export default function DowngradeScreen() {
       tier={tier}
       photo={celebrationPhotos[(i + 1) % celebrationPhotos.length]}
       losing
+      active={page === i + 1}
     />
   ));
 
