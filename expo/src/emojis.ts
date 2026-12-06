@@ -97,3 +97,13 @@ export function splitEmojiTokens(text: string): TextPart[] {
   if (last < text.length) parts.push({ type: "text", value: text.slice(last) });
   return parts;
 }
+
+// :name: tokens read as "name emoji", the same label the inline images carry.
+export const spokenText = (text: string) =>
+  splitEmojiTokens(text)
+    .map((part) =>
+      part.type === "emoji" ? ` ${part.name} emoji ` : part.value,
+    )
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();

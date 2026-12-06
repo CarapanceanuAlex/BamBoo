@@ -1,108 +1,155 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useIsFocused } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import {
+  Platform,
+  ScrollView,
+  Text,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
 import { BambooCounter } from "../../components/BambooCounter";
-import { Chip } from "../../components/Chip";
 import { decorativeA11y } from "../../components/Decor";
 import { EmptyState } from "../../components/EmptyState";
-import { PandaRow } from "../../components/PandaRow";
-import { withMyDistance } from "../../api";
-import { getPandaById, moods } from "../../data";
-import type { Panda } from "../../types";
-import { useAppTheme } from "../../theme";
-import { useMatches } from "../../state/matches";
+import { ErrorState } from "../../components/ErrorState";
+import { LoadingState } from "../../components/LoadingState";
+import { MoodCommentsSheet } from "../../components/MoodCommentsSheet";
+import { MoodReel } from "../../components/MoodReel";
+import { OwnPostMenu } from "../../components/OwnPostMenu";
 import { useBottomNavHeight } from "../../components/BottomNav";
-import { useScrollUnderTop } from "../../components/PushedScene";
+import { useSceneTop } from "../../components/PushedScene";
+import { isPageActive, pageIndex } from "../../moodReels";
+import { useMood } from "../../state/mood";
 
+// BamBOOning: creators' posts as full-page reels you swipe through, one per page; some are locked behind a plan or coins.
 export default function MoodScreen() {
-  const { colors } = useAppTheme();
-  const router = useRouter();
-  // Clears the absolutely positioned bottom nav, whatever the safe-area inset.
+  // Pages end above the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
-  const scrollTop = useScrollUnderTop();
-  const { blockedPandaIds } = useMatches();
-  const [moodId, setMoodId] = useState(moods[0].id);
-  const mood = moods.find((m) => m.id === moodId) ?? moods[0];
-  const pandas = mood.pandaIds
-    .map(getPandaById)
-    .filter((p): p is Panda => p !== undefined && !blockedPandaIds.has(p.id))
-    .map(withMyDistance);
+  const sceneTop = useSceneTop();
+  const focused = useIsFocused();
+  const reduced = useReducedMotion();
+  const { posts, status, reload, createdCount } = useMood();
+  const pager = useRef<ScrollView>(null);
+  const [current, setCurrent] = useState(0);
+  // The post whose comments sheet is open over the reel (the reel stays mounted and playing).
+  const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  // The post whose delete menu is open (one of mine).
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  // A post of mine was just published: it is the first page, so show it.
+  const [seenCreated, setSeenCreated] = useState(createdCount);
+  if (seenCreated !== createdCount) {
+    setSeenCreated(createdCount);
+    setCurrent(0);
+  }
+  useEffect(() => {
+    pager.current?.scrollTo({ y: 0, animated: false });
+  }, [createdCount]);
+  // Page height = this view's height; the overlay's height keeps the state messages clear of it.
+  const [pageHeight, setPageHeight] = useState(0);
+  const [overlayHeight, setOverlayHeight] = useState(0);
+  const active = Math.min(current, Math.max(posts.length - 1, 0));
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = pageIndex(
+      e.nativeEvent.contentOffset.y,
+      pageHeight,
+      posts.length,
+    );
+    setCurrent((prev) => (prev === index ? prev : index));
+  };
 
   return (
-    <ScrollView
-      {...scrollTop.scrollProps}
+    <View
       className="flex-1"
-      contentContainerClassName="px-6"
-      contentContainerStyle={{
-        paddingTop: scrollTop.pad(),
-        paddingBottom: navHeight + 24,
-      }}
+      style={{ marginBottom: navHeight }}
+      onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}
     >
-      <View className="mt-3 flex-row justify-start">
-        <BambooCounter />
-      </View>
-      <View className="mt-3 flex-row items-center justify-center gap-2">
-        <MaterialCommunityIcons
-          name="eye-off-outline"
-          size={17}
-          color={colors.muted}
-          {...decorativeA11y}
-        />
-        <Text className="shrink text-meta text-muted">
-          For panda eyes only. Humans, look away.
-        </Text>
-      </View>
-
-      <View
-        className="mb-6 mt-[17px] flex-row items-center gap-3"
-        {...decorativeA11y}
-      >
-        <View className="h-px flex-1 bg-primary opacity-40" />
-        <Text className="text-label text-primary">福</Text>
-        <View className="h-px flex-1 bg-primary opacity-40" />
-      </View>
-
-      <View accessibilityRole="radiogroup" className="flex-row gap-2">
-        {moods.map((m) => {
-          const selected = m.id === moodId;
-          return (
-            <Chip
-              key={m.id}
-              fill
-              role="radio"
-              label={`${m.glyph} ${m.name}`}
-              accessibilityLabel={`${m.name} mood`}
-              selected={selected}
-              onPress={() => setMoodId(m.id)}
-            />
-          );
-        })}
-      </View>
-      <Text className="mb-4 mt-3 text-center text-caption text-muted">
-        {mood.description}
-      </Text>
-
-      {pandas.length === 0 ? (
-        <EmptyState
-          emoji="expressionless"
-          title="Nothing here yet"
-          message={`No pandas are feeling ${mood.name.toLowerCase()} right now.`}
-        />
-      ) : (
-        <View className="gap-3">
-          {pandas.map((panda) => (
-            <PandaRow
-              key={panda.id}
-              panda={panda}
-              onPress={() =>
-                router.push({ pathname: "/profile", params: { id: panda.id } })
-              }
-            />
+      {pageHeight === 0 ? null : status === "ready" && posts.length > 0 ? (
+        <ScrollView
+          ref={pager}
+          pagingEnabled
+          decelerationRate="fast"
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={onScroll}
+        >
+          {posts.map((post, i) => (
+            // A plain View per page: react-native-web styles the direct children for scroll snapping.
+            <View key={post.id} style={{ height: pageHeight }}>
+              <MoodReel
+                post={post}
+                height={pageHeight}
+                active={isPageActive(i, active, focused)}
+                autoplay={!reduced}
+                onOpenComments={setCommentsFor}
+                onOpenOwnMenu={setMenuFor}
+              />
+            </View>
           ))}
+        </ScrollView>
+      ) : (
+        <View
+          className="flex-1 justify-center"
+          style={{ paddingTop: overlayHeight }}
+        >
+          {status === "loading" ? (
+            <LoadingState />
+          ) : status === "error" ? (
+            <ErrorState
+              message="The feed could not be loaded."
+              onRetry={reload}
+            />
+          ) : (
+            <EmptyState
+              emoji="expressionless"
+              title="Nothing here yet"
+              message="New posts from the creators will show up here."
+            />
+          )}
         </View>
       )}
-    </ScrollView>
+
+      {/* Over the page, on a see-through band of the page colour so it reads on any photo. The block itself takes no touches
+          or wheel (the page scrolls under it); only the counter does. box-none exists on phones only. */}
+      <View
+        className="absolute inset-x-0 top-0"
+        style={{ pointerEvents: Platform.OS === "web" ? "none" : "box-none" }}
+        onLayout={(e) => setOverlayHeight(e.nativeEvent.layout.height)}
+      >
+        <View
+          {...decorativeA11y}
+          className="pointer-events-none absolute inset-0 bg-background opacity-80"
+        />
+        <View
+          {...decorativeA11y}
+          className="pointer-events-none absolute inset-x-0 -bottom-3 h-3 bg-background opacity-40"
+        />
+        <View className="px-6 pb-3" style={{ paddingTop: sceneTop }}>
+          <View className="mt-3 flex-row items-center justify-between">
+            <View style={{ pointerEvents: "auto" }}>
+              <BambooCounter />
+            </View>
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel="BamBOOning"
+              className="text-title font-extrabold text-ink"
+            >
+              Bam<Text className="text-primary">BOO</Text>ning
+            </Text>
+          </View>
+        </View>
+      </View>
+      {menuFor ? (
+        <OwnPostMenu postId={menuFor} onClose={() => setMenuFor(null)} />
+      ) : null}
+      {commentsFor ? (
+        <MoodCommentsSheet
+          postId={commentsFor}
+          onClose={() => setCommentsFor(null)}
+        />
+      ) : null}
+    </View>
   );
 }

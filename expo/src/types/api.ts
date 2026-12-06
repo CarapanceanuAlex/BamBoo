@@ -45,6 +45,8 @@ export type NotificationSettings = {
 export type Block = { pandaId: string; blockedAt: string };
 
 export type TierId = "free" | "plus" | "premium";
+// A plan that costs money (what can unlock a Mood post).
+export type PaidTier = Exclude<TierId, "free">;
 
 // Paid features; the first three are also the counted daily limits (UsageKind).
 export type Perk =

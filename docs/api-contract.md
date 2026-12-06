@@ -239,6 +239,7 @@ type Message = {
   text: string; // suggest a 1000-char cap (the app has none yet); custom emojis travel as ":name:" tokens, store as-is; the caption when `photos` is set, may be empty then
   photos?: { url: string; width: number; height: number }[]; // 1 to 4 pictures; absent for text-only
   gift?: { kind: "bamboo" | "lantern" | "flute"; count: number }; // an item sent from the sender's wallet; `text` is empty then
+  gif?: { url: string; width: number; height: number; title?: string }; // a Klipy GIF (`https://static.klipy.com/` only), `text` is its caption; never together with `photos`
   sentAt: string;
   read: boolean;
 };
@@ -248,15 +249,16 @@ type Message = {
 | Method | Path                                           | Body                                                           | Returns                                                                                                        |
 | ------ | ---------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | GET    | `/matches/{matchId}/messages?since=<ISO date>` | –                                                              | `Message[]` oldest first; with `since`, only newer ones (**not wired yet:** the app loads whole threads today) |
-| POST   | `/matches/{matchId}/messages`                  | `{ text, clientId, photos?, gift? }`                           | `Message`                                                                                                      |
+| POST   | `/matches/{matchId}/messages`                  | `{ text, clientId, photos?, gift?, gif? }`                     | `Message`                                                                                                      |
 | POST   | `/matches/{matchId}/messages/photos`           | `multipart/form-data`, field `photo` (jpeg/png/webp, max 5 MB) | `{ url, width, height }`. Upload first, then reference the results in `photos`                                 |
 | POST   | `/matches/{matchId}/read`                      | –                                                              | `204`, marks the other side's messages read, resets `unreadCount`                                              |
 
 - `clientId`: a random id the app makes per message. Retrying a failed send reuses it, so the server must not store the same `clientId` twice in a match (return the existing message instead).
 - `404` "This chat no longer exists." if the match was deleted or you're blocked.
 - **Chat photos:** a message needs `text` or 1 to 4 `photos` (else `400`). Reject non-image types and more than 4 with `400`; store files in object storage, only `url`/`width`/`height` in Postgres. `GET` returns `photos` with URLs the other side can load. The mock keeps the local file URI and is not wired to the upload endpoint yet.
-- **Chat gifts:** a message may carry `gift` (`count` is an integer 1 to 99; coins cannot be gifted). The server deducts `count` of it from the sender's wallet in the same transaction that stores the message; a retry with the same `clientId` returns the stored message and deducts nothing. Fewer than `count` of the item in the wallet, or an unknown `kind`/`count`, is `400` with a message such as "You don't have any lanterns left." or "You only have 3 lanterns." and nothing is stored. Crediting the receiving user is up to the backend (the mock has no panda wallets, so nothing is credited). Match preview: `"🎁 Bamboo"` (`Lantern`, `Flute`).
-- Match preview: for a photo message set `lastMessage` to `"📷 <caption>"`, or `"📷 Photo"` / `"📷 N photos"` when there is no caption.
+- **Chat gifts:** a message may carry `gift` (a gift message has no text, photos or GIF: any of them with it is `400`; `count` is an integer 1 to 99; coins cannot be gifted). The server deducts `count` of it from the sender's wallet in the same transaction that stores the message; a retry with the same `clientId` returns the stored message and deducts nothing. Fewer than `count` of the item in the wallet, or an unknown `kind`/`count`, is `400` with a message such as "You don't have any lanterns left." or "You only have 3 lanterns." and nothing is stored. Crediting the receiving user is up to the backend (the mock has no panda wallets, so nothing is credited). Match preview: `"🎁 Bamboo"` (`Lantern`, `Flute`).
+- **Chat GIFs:** a message may carry `gif` (same shape as a Mood comment GIF, plus Klipy's `title`). `400` ("That GIF cannot be used.") when `gif` is not a `https://static.klipy.com/` URL with a positive size, and `400` when the message also has `photos`. Only the URL, size and title are stored; the GIF itself stays on Klipy. The AI panda is told `[they sent you a GIF: <title>]` and never gets the image.
+- Match preview: a GIF message sets `lastMessage` to `"GIF: <caption>"`, or `"GIF"` without a caption. For a photo message set `lastMessage` to `"📷 <caption>"`, or `"📷 Photo"` / `"📷 N photos"` when there is no caption.
 
 ### Live updates
 
@@ -285,6 +287,59 @@ Polling for now; no websocket needed for the first version.
 - `reason` is one of: `"Impostor (not a giant panda)"`, `"Fake profile"`, `"Inappropriate photos"`, `"Harassment"`, `"Spam or scams"`, `"Inappropriate messages"`, `"Safety concern"`, `"Other"` (the app's report flow picks a category first, then one of these; only the reason is sent).
 - Block, report, the blocked list and unblock all go through `src/api/`; the app keeps a cache of the blocked ids.
 
+## Mood (BamBOOning feed)
+
+```ts
+type PostMedia =
+  | { kind: "photo"; photo: Photo } // Unsplash photo: the credit must stay with it
+  | { kind: "video"; video: PostVideo }; // official embed only, never downloaded
+type PostVideo =
+  | { provider: "youtube"; videoId: string }
+  | { provider: "facebook"; href: string; source?: string }; // source = the page that posted it, for the credit ("SCMP")
+
+type MoodPost = {
+  id: string;
+  pandaId: string; // the creator: a panda id, or "me" for a post the user made (always `locked: false` for its creator)
+  caption: string; // may hold :emoji: tokens
+  media: PostMedia;
+  postedAt: string;
+  likeCount: number;
+  likedByMe: boolean;
+  commentCount: number;
+  requiredTier?: "plus" | "premium"; // a plan that meets it opens the post
+  coinPrice?: number; // paying this many coins opens it for good
+  locked: boolean; // computed for you: neither the plan nor a purchase opens it yet
+};
+
+type MoodComment = {
+  id: string;
+  postId: string;
+  authorId: "me" | string; // "me" or the panda's id
+  text: string; // may be empty when gif or gift is set
+  gif?: { url: string; width: number; height: number; title?: string }; // Klipy URL as returned (https://static.klipy.com/ only)
+  gift?: { kind: "bamboo" | "lantern" | "flute"; count: number }; // a tip sent with it, same shape as a chat gift
+  parentId?: string; // replies only: the top-level comment they sit under (one level deep)
+  replyToAuthorId?: string; // replies only: author id ("me" or a panda id) of the comment or reply that was answered
+  createdAt: string;
+  likeCount: number;
+  likedByMe: boolean;
+};
+```
+
+| Method | Path                        | Body                                            | Returns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------ | --------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/mood/posts`               | –                                               | `MoodPost[]`, newest first. Leave out posts by pandas you blocked or who blocked you                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| POST   | `/mood/posts`               | `{ photo, caption, coinPrice?, requiredTier? }` | `MoodPost` (`pandaId: "me"`, `media.kind: "photo"` with a `source: "user"` photo). One photo (the mock takes the same base64 JPEG/PNG/WebP data URL as a chat photo, max 1.5 MB; with the backend, upload it first like `POST /me/photos`). `400` with a message when there is no valid photo, the caption is over 300 characters, `coinPrice` is not a whole number of 5 to 100, or `requiredTier` is not `plus`/`premium`. A paywall is `coinPrice` and/or `requiredTier` (either opens the post); neither = free. Other users see the post in the feed, locked for them as usual                                    |
+| DELETE | `/mood/posts/{id}`          | –                                               | `204`. Only the creator's own posts: `403` for anyone else's, `404` when it does not exist. Its comments, likes and unlocks go with it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| PUT    | `/mood/posts/{id}/like`     | `{ liked: boolean }`                            | `MoodPost`. Idempotent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| POST   | `/mood/posts/{id}/unlock`   | –                                               | `Wallet`. Spends `coinPrice` coins; `400` "Not enough coins." or no `coinPrice`; paying twice is free                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| GET    | `/mood/posts/{id}/comments` | –                                               | `MoodComment[]`, newest first, replies included (the client groups them), without comments by blocked pandas and without replies whose parent is hidden; `commentCount` of the post counts replies too                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| POST   | `/mood/posts/{id}/comments` | `{ text?, gif?, gift?, replyTo?, clientId }`    | `MoodComment`. `403` on a locked post; `400` when empty (no text, gif or gift), over 300 characters, `gif` is not a `https://static.klipy.com/` URL with a positive size, or the `gift` is unknown or more than the wallet holds (nothing is stored); `404` when `replyTo` is not a visible comment of this post. `gift.count` leaves the sender's wallet once per `clientId` (the creator receives nothing in the mock). `replyTo` = id of the comment or reply that was tapped; the server sets `parentId` (its top-level parent) and `replyToAuthorId` (its author). The same `clientId` returns the stored comment |
+| PUT    | `/mood/comments/{id}/like`  | `{ liked: boolean }`                            | `204`. Idempotent; `404` for an unknown comment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+- A locked post should not send its media to clients that cannot see it (the mock sends it so the card can show a blurred preview).
+- Reaction GIFs come from Klipy through the app's own server route `GET /api/gifs` (`src/app/api/gifs+api.ts`, key `KLIPY_API_KEY`); the backend only stores the `{ url, width, height, title? }` the app sends, and accepts only `https://static.klipy.com/` URLs (`400` otherwise).
+
 ## Tables (suggestion)
 
 | Table      | Columns                                                                                                                                                                                                   |
@@ -303,4 +358,4 @@ Polling for now; no websocket needed for the first version.
 
 ## Not covered yet
 
-- Moods (`expo/src/data/` `moods`) and the user's own Notes status are mock-only; endpoints can follow the same pattern when needed.
+- The user's own Notes status is mock-only; endpoints can follow the same pattern when needed.

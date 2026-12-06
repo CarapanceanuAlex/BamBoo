@@ -1,4 +1,4 @@
-import type { Match, Message, Mood, Panda, Photo } from "../types";
+import type { Match, Message, Panda, Photo } from "../types";
 import photoData from "./photos.json";
 
 // Written by `bun run photos`.
@@ -392,30 +392,6 @@ const messages = [
     read: false,
   },
 ] satisfies Omit<Message, "status">[];
-
-export const moods = [
-  {
-    id: "cozy",
-    name: "Cozy",
-    glyph: "春",
-    description: "Tea, blankets and slow evenings.",
-    pandaIds: ["p1", "p2", "p10", "p7"],
-  },
-  {
-    id: "adventurous",
-    name: "Adventurous",
-    glyph: "竹",
-    description: "Trees to climb and trails to find.",
-    pandaIds: ["p4", "p11", "p8"],
-  },
-  {
-    id: "creative",
-    name: "Creative",
-    glyph: "福",
-    description: "Ink, music and quiet ideas.",
-    pandaIds: ["p3", "p5", "p9", "p6"],
-  },
-] satisfies Mood[];
 
 // Red pandas are impostors posing as giant pandas; the report flow checks this.
 export const isImpostor = (panda: Pick<Panda, "species">) =>

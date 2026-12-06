@@ -17,7 +17,17 @@ import { CurrencyIcon } from "./Decor";
 import { Slider } from "./Slider";
 
 // Pick an item, choose how many with the slider, then send that many from the sender's wallet.
-export function GiftTray({ onGift }: { onGift: (gift: Gift) => void }) {
+export function GiftTray({
+  onGift,
+  onLeave,
+  actionVerb = "Send",
+}: {
+  onGift: (gift: Gift) => void;
+  // Called before "Get more in the Shop" navigates, for a host (a sheet) that must get out of the way.
+  onLeave?: () => void;
+  // The button reads "<verb> N bamboo" ("Add" when the gift only joins a draft).
+  actionVerb?: string;
+}) {
   const router = useRouter();
   const { ui } = useAppTheme();
   const { wallet } = useWallet();
@@ -86,7 +96,7 @@ export function GiftTray({ onGift }: { onGift: (gift: Gift) => void }) {
             <Text className="text-caption text-muted">{Math.max(max, 1)}</Text>
           </View>
           <Button
-            label={`Send ${giftAmount({ kind: selected, count })}`}
+            label={`${actionVerb} ${giftAmount({ kind: selected, count })}`}
             onPress={() => onGift({ kind: selected, count })}
           />
         </>
@@ -95,7 +105,10 @@ export function GiftTray({ onGift }: { onGift: (gift: Gift) => void }) {
         label="Get more in the Shop"
         variant="secondary"
         icon="store"
-        onPress={() => router.push("/shop")}
+        onPress={() => {
+          onLeave?.();
+          router.push("/shop");
+        }}
       />
     </View>
   );

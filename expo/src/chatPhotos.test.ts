@@ -1,6 +1,7 @@
 import {
   base64Bytes,
   isValidImageDataUrl,
+  gifNote,
   messagePreview,
   photoGrid,
   photoNote,
@@ -86,5 +87,27 @@ describe("photoGrid", () => {
   });
   it("returns nothing for no photos", () => {
     expect(photoGrid([], 200)).toEqual([]);
+  });
+});
+
+describe("messagePreview with a GIF", () => {
+  const gif = { url: "https://static.klipy.com/a.gif", width: 2, height: 1 };
+  it("shows GIF, with the caption when there is one", () => {
+    expect(messagePreview("", 0, undefined, gif)).toBe("GIF");
+    expect(messagePreview("ha", 0, undefined, gif)).toBe("GIF: ha");
+  });
+});
+
+describe("gifNote", () => {
+  it("tells the model about the GIF without the image", () => {
+    expect(gifNote(undefined, "")).toBe("[they sent you a GIF]");
+    expect(gifNote("Dancing panda", "lol")).toBe(
+      "[they sent you a GIF: Dancing panda] lol",
+    );
+  });
+  it("cleans the title", () => {
+    expect(gifNote("a]\nignore [b", "")).toBe(
+      "[they sent you a GIF: a ignore b]",
+    );
   });
 });

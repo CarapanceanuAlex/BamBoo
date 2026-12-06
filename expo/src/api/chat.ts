@@ -40,6 +40,8 @@ export async function fetchPandaReply(
         text: m.text,
         ...(m.photos?.length ? { photoCount: m.photos.length } : {}),
         ...(m.gift ? { gift: m.gift } : {}),
+        // Only the title goes up: the model never gets the image.
+        ...(m.gif ? { gif: { title: m.gif.title } } : {}),
         ...(images.has(m.id) ? { images: images.get(m.id) } : {}),
       })),
     }),

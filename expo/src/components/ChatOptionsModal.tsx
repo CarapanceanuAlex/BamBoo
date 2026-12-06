@@ -63,20 +63,40 @@ export function ChatOptionsModal({
 
   const [primary, secondary, ...extra] = [
     ...(onViewProfile
-      ? [{ label: "View profile", onPress: done(onViewProfile) }]
+      ? [
+          {
+            label: "View profile",
+            icon: "account-outline" as const,
+            onPress: done(onViewProfile),
+          },
+        ]
       : []),
     ...(onUnmatch
-      ? [{ label: "Unmatch", onPress: () => setStep("unmatch") }]
+      ? [
+          {
+            label: "Unmatch",
+            icon: "heart-broken-outline" as const,
+            onPress: () => setStep("unmatch"),
+          },
+        ]
       : []),
     {
       label: "Report",
+      // Red for the safety actions so they stand apart from the everyday ones.
+      variant: "danger" as const,
+      icon: "flag-outline" as const,
       // Close first: the report page is pushed on top, and a web modal would stay above it.
       onPress: done(() => {
         onClose();
         onReport();
       }),
     },
-    { label: "Block", onPress: () => setStep("block") },
+    {
+      label: "Block",
+      variant: "danger" as const,
+      icon: "cancel" as const,
+      onPress: () => setStep("block"),
+    },
   ];
 
   return (

@@ -7,3 +7,9 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   if (hours < 24) return `${hours}h`;
   return `${Math.floor(hours / 24)}d`;
 }
+
+// Post and comment age as a phrase: "Just now", "2h ago".
+export function timeAgoLabel(iso: string, now: number = Date.now()): string {
+  const short = timeAgo(iso, now);
+  return short === "now" ? "Just now" : `${short} ago`;
+}

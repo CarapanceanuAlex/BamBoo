@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, Text } from "react-native";
 import { useAppTheme } from "../theme";
 import { Shine } from "./Shine";
 
-type ButtonProps = {
+export type ButtonProps = {
   label: string;
   onPress: () => void;
   // "gold" is for paid-plan actions (Premium's color); "danger" for destructive ones (delete account).

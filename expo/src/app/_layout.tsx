@@ -24,6 +24,7 @@ import { ErrorState } from "../components/ErrorState";
 import { FieldError } from "../components/FieldError";
 import { LoadingState } from "../components/LoadingState";
 import { MatchesProvider } from "../state/matches";
+import { MoodProvider } from "../state/mood";
 import { OnboardingProvider } from "../state/onboarding";
 import { SessionProvider, useEntry, useSession } from "../state/session";
 import { SettingsProvider } from "../state/settings";
@@ -66,6 +67,7 @@ const sheetRoutes = new Set([
   "downgrade",
   "likes",
   "report",
+  "new-post",
 ]);
 const sheetOptions = { animation: "slide_from_bottom" } as const;
 // Pushed pages that scroll under the faded top strip and reserve it themselves (`useScrollUnderTop`).
@@ -75,6 +77,7 @@ const scrollUnderRoutes = new Set([
   // SettingsScreen pages.
   "paywall",
   "likes",
+  "new-post",
   "settings/account",
   "settings/subscription",
   "settings/preferences",
@@ -101,11 +104,13 @@ export default function RootLayout() {
                     <WalletProvider>
                       <SubscriptionProvider>
                         <MatchesProvider>
-                          <StatusProvider>
-                            <SwipeRequestProvider>
-                              <AppShell />
-                            </SwipeRequestProvider>
-                          </StatusProvider>
+                          <MoodProvider>
+                            <StatusProvider>
+                              <SwipeRequestProvider>
+                                <AppShell />
+                              </SwipeRequestProvider>
+                            </StatusProvider>
+                          </MoodProvider>
                         </MatchesProvider>
                       </SubscriptionProvider>
                     </WalletProvider>
@@ -225,6 +230,7 @@ function AppShell() {
                   <Stack.Screen name="payment-success" options={sheetOptions} />
                   <Stack.Screen name="downgrade" options={sheetOptions} />
                   <Stack.Screen name="likes" options={sheetOptions} />
+                  <Stack.Screen name="new-post" options={sheetOptions} />
                   <Stack.Screen name="report" options={sheetOptions} />
                   <Stack.Screen name="settings/account" />
                   <Stack.Screen name="settings/subscription" />

@@ -1,6 +1,6 @@
 import { Modal, Pressable, Text, View } from "react-native";
 
-import { Button } from "./Button";
+import { Button, type ButtonProps } from "./Button";
 import { useAppTheme } from "../theme";
 import { Card } from "./Card";
 
@@ -9,6 +9,9 @@ type ModalAction = {
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
+  // Overrides the slot's default look (primary first, secondary after).
+  variant?: ButtonProps["variant"];
+  icon?: ButtonProps["icon"];
 };
 
 type AppModalProps = {
@@ -61,6 +64,8 @@ export function AppModal({
               <View className="mt-5 gap-3">
                 {primaryAction ? (
                   <Button
+                    variant={primaryAction.variant}
+                    icon={primaryAction.icon}
                     label={primaryAction.label}
                     onPress={primaryAction.onPress}
                     disabled={primaryAction.disabled}
@@ -69,7 +74,8 @@ export function AppModal({
                 ) : null}
                 {secondaryAction ? (
                   <Button
-                    variant="secondary"
+                    variant={secondaryAction.variant ?? "secondary"}
+                    icon={secondaryAction.icon}
                     label={secondaryAction.label}
                     onPress={secondaryAction.onPress}
                   />
@@ -77,7 +83,8 @@ export function AppModal({
                 {extraActions?.map((action) => (
                   <Button
                     key={action.label}
-                    variant="secondary"
+                    variant={action.variant ?? "secondary"}
+                    icon={action.icon}
                     label={action.label}
                     onPress={action.onPress}
                   />

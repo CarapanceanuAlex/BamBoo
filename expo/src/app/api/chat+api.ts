@@ -3,6 +3,7 @@ import {
   isValidImageDataUrl,
   MAX_CHAT_PHOTOS,
   MAX_TOTAL_IMAGE_BYTES,
+  gifNote,
   photoNote,
 } from "../../chatPhotos";
 import { giftKinds, giftNote, MAX_GIFT_COUNT } from "../../gifts";
@@ -25,6 +26,7 @@ type Incoming = {
   text: string;
   photoCount?: number;
   gift?: Gift;
+  gif?: { title?: string };
   images?: string[];
 };
 
@@ -43,13 +45,14 @@ function isGift(value: unknown): value is Gift {
 
 function isIncoming(m: unknown): m is Incoming {
   if (typeof m !== "object" || m === null) return false;
-  const { sender, text, photoCount, gift } = m as Record<string, unknown>;
+  const { sender, text, photoCount, gift, gif } = m as Record<string, unknown>;
   return (
     (sender === "me" || sender === "panda") &&
     typeof text === "string" &&
     (text.trim().length > 0 ||
       (typeof photoCount === "number" && photoCount > 0) ||
-      isGift(gift))
+      isGift(gift) ||
+      (typeof gif === "object" && gif !== null))
   );
 }
 
@@ -145,6 +148,11 @@ export async function POST(request: Request) {
             if (m.gift && isGift(m.gift)) {
               const note = giftNote(m.gift);
               return { role, content: text.trim() ? `${note} ${text}` : note };
+            }
+            if (m.gif && typeof m.gif === "object") {
+              const title =
+                typeof m.gif.title === "string" ? m.gif.title : undefined;
+              return { role, content: gifNote(title, text) };
             }
             const count = m.photoCount ?? 0;
             if (count === 0) return { role, content: text };

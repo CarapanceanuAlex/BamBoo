@@ -1,5 +1,5 @@
 import { giftLabel } from "./gifts";
-import type { ChatPhoto, Gift } from "./types";
+import type { ChatPhoto, Gift, SentGif } from "./types";
 
 export const MAX_CHAT_PHOTOS = 4;
 // Per image, after the picker's JPEG compression (quality 0.5).
@@ -41,8 +41,10 @@ export function messagePreview(
   text: string,
   photoCount: number,
   gift?: Gift,
+  gif?: SentGif,
 ): string {
   if (gift) return `🎁 ${giftLabel(gift.kind)}`;
+  if (gif) return text.trim() ? `GIF: ${text.trim()}` : "GIF";
   if (photoCount === 0) return text;
   if (text.trim()) return `📷 ${text}`;
   return photoCount === 1 ? "📷 Photo" : `📷 ${photoCount} photos`;
@@ -51,6 +53,17 @@ export function messagePreview(
 // Plain-text stand-in for the model when it cannot see the images.
 export function photoNote(photoCount: number, text: string): string {
   const note = `[they sent you ${photoCount === 1 ? "a photo" : `${photoCount} photos`}]`;
+  return text.trim() ? `${note} ${text}` : note;
+}
+
+// Plain-text stand-in for the model, which never gets the image. The title is Klipy's, so it is cleaned first.
+export function gifNote(title: string | undefined, text: string): string {
+  const clean = title
+    ?.replace(/[[\]]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 100);
+  const note = `[they sent you a GIF${clean ? `: ${clean}` : ""}]`;
   return text.trim() ? `${note} ${text}` : note;
 }
 

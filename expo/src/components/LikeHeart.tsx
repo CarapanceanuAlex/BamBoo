@@ -63,14 +63,21 @@ function Particle({
   );
 }
 
-// The like button beside a panda's message: liking pops the heart and bursts little hearts out of it
+// The like button beside a panda's message, a Mood post or a comment: liking pops the heart and bursts little hearts out of it
 // (a plain swap under reduced motion).
 export function LikeHeart({
   liked,
   onToggle,
+  subject = "message",
+  size = 18,
+  disabled = false,
 }: {
   liked: boolean;
   onToggle: () => void;
+  // Read by screen readers: "Like <subject>".
+  subject?: string;
+  size?: number;
+  disabled?: boolean;
 }) {
   const { colors, ui } = useAppTheme();
   const reduced = useReducedMotion();
@@ -100,11 +107,12 @@ export function LikeHeart({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={liked ? "Unlike message" : "Like message"}
-      accessibilityState={{ selected: liked }}
+      accessibilityLabel={liked ? `Unlike ${subject}` : `Like ${subject}`}
+      accessibilityState={{ selected: liked, disabled }}
+      disabled={disabled}
       hitSlop={10}
       onPress={press}
-      className="mb-1 items-center justify-center active:opacity-80"
+      className={`mb-1 items-center justify-center active:opacity-80 ${disabled ? "opacity-40" : ""}`}
     >
       {burst > 0 && liked ? (
         // Centred on the heart; never takes touches.
@@ -125,7 +133,7 @@ export function LikeHeart({
       <Animated.View style={popStyle}>
         <MaterialCommunityIcons
           name={liked ? "heart" : "heart-outline"}
-          size={ui(18)}
+          size={ui(size)}
           color={liked ? colors.lucky : colors.muted}
         />
       </Animated.View>

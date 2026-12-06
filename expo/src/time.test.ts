@@ -1,4 +1,4 @@
-import { timeAgo } from "./time";
+import { timeAgo, timeAgoLabel } from "./time";
 
 const now = Date.parse("2026-12-05T12:00:00Z");
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -19,5 +19,12 @@ describe("timeAgo", () => {
 
   it("uses days from 24 hours", () => {
     expect(timeAgo(ago(3 * 24 * 60 * MIN), now)).toBe("3d");
+  });
+});
+
+describe("timeAgoLabel", () => {
+  it("reads as a phrase", () => {
+    expect(timeAgoLabel(ago(10_000), now)).toBe("Just now");
+    expect(timeAgoLabel(ago(2 * 60 * MIN), now)).toBe("2h ago");
   });
 });

@@ -20,7 +20,7 @@ export function Chip({
   icon?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
   disabled?: boolean;
   accessibilityLabel?: string;
-  // Equal-width chips in a row (theme and mood pickers): share the row and use tighter padding so labels fit at 360px.
+  // Equal-width chips in a row (the theme picker): share the row and use tighter padding so labels fit at 360px.
   fill?: boolean;
 }) {
   const { colors, ui } = useAppTheme();

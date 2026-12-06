@@ -130,26 +130,68 @@ describe("begin() guard", () => {
   });
 });
 
+describe("chat GIFs", () => {
+  const gif = {
+    url: "https://static.klipy.com/a.gif",
+    width: 200,
+    height: 100,
+  };
+
+  it("stores a GIF with its caption and previews it", async () => {
+    const match = (await run(listMatches()))[0];
+    const sent = await run(sendMessage(match.id, "ha", "gif1", { gif }));
+    expect(sent.gif).toEqual(gif);
+    const after = (await run(listMatches())).find((m) => m.id === match.id);
+    expect(after?.lastMessage).toBe("GIF: ha");
+  });
+
+  it("rejects photos together with a GIF, and a bad GIF", async () => {
+    const matchId = (await run(listMatches()))[0].id;
+    const photos = [{ uri: "x", width: 1, height: 1 }];
+    await expect(
+      run(sendMessage(matchId, "", "gif2", { gif, photos })),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      run(
+        sendMessage(matchId, "", "gif3", { gif: { ...gif, url: "http://x" } }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
 describe("chat gifts", () => {
   it("deducts one item and stores a gift message", async () => {
     seedBamboo(5);
     const matchId = (await run(listMatches()))[0].id;
     const sent = await run(
-      sendMessage(matchId, "", "g1", undefined, { kind: "bamboo", count: 1 }),
+      sendMessage(matchId, "", "g1", { gift: { kind: "bamboo", count: 1 } }),
     );
     expect(sent.gift).toEqual({ kind: "bamboo", count: 1 });
     expect((await run(getWallet())).bamboo).toBe(4);
+  });
+
+  it("refuses a gift together with text", async () => {
+    seedBamboo(5);
+    const matchId = (await run(listMatches()))[0].id;
+    await expect(
+      run(
+        sendMessage(matchId, "hi", "g5", {
+          gift: { kind: "bamboo", count: 1 },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    expect((await run(getWallet())).bamboo).toBe(5);
   });
 
   it("deducts the whole count and rejects more than owned", async () => {
     seedBamboo(5);
     const matchId = (await run(listMatches()))[0].id;
     await run(
-      sendMessage(matchId, "", "g3", undefined, { kind: "bamboo", count: 3 }),
+      sendMessage(matchId, "", "g3", { gift: { kind: "bamboo", count: 3 } }),
     );
     expect((await run(getWallet())).bamboo).toBe(2);
     const attempt = run(
-      sendMessage(matchId, "", "g4", undefined, { kind: "bamboo", count: 3 }),
+      sendMessage(matchId, "", "g4", { gift: { kind: "bamboo", count: 3 } }),
     );
     await expect(attempt).rejects.toMatchObject({
       message: "You only have 2 bamboo.",
@@ -162,15 +204,15 @@ describe("chat gifts", () => {
     seedBamboo(5);
     const matchId = (await run(listMatches()))[0].id;
     const gift = { kind: "bamboo", count: 1 } as const;
-    await run(sendMessage(matchId, "", "same", undefined, gift));
-    await run(sendMessage(matchId, "", "same", undefined, gift));
+    await run(sendMessage(matchId, "", "same", { gift }));
+    await run(sendMessage(matchId, "", "same", { gift }));
     expect((await run(getWallet())).bamboo).toBe(4);
   });
 
   it("rejects a gift the wallet cannot cover", async () => {
     const matchId = (await run(listMatches()))[0].id;
     const attempt = run(
-      sendMessage(matchId, "", "g2", undefined, { kind: "lantern", count: 1 }),
+      sendMessage(matchId, "", "g2", { gift: { kind: "lantern", count: 1 } }),
     );
     await expect(attempt).rejects.toBeInstanceOf(ApiError);
     await expect(attempt).rejects.toMatchObject({

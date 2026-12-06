@@ -1,5 +1,4 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { useRef, useState } from "react";
 import {
   Image,
@@ -11,27 +10,30 @@ import {
   View,
 } from "react-native";
 
-import {
-  dataUrlBytes,
-  MAX_CHAT_PHOTOS,
-  MAX_IMAGE_BYTES,
-  MAX_TOTAL_IMAGE_BYTES,
-  toDataUrl,
-} from "../chatPhotos";
-import { shrinkForWeb } from "../webImage";
+import { dataUrlBytes, MAX_CHAT_PHOTOS } from "../chatPhotos";
+import { useGifsEnabled } from "../api/gifs";
+import { toSentGif, type Gif } from "../gifsKlipy";
+import { useSession } from "../state/session";
+import { photoProblemMessage, photoSources, pickPhotos } from "../photoPick";
 import { emojiStandIns, standInsToTokens, type EmojiName } from "../emojis";
 import { useAppTheme } from "../theme";
-import type { ChatPhoto, Gift } from "../types";
-import { AppModal } from "./AppModal";
+import type { ChatPhoto, Gift, MessageExtras } from "../types";
+import { ComposerTools, EmojiButton } from "./ComposerTools";
 import { EmojiTray } from "./EmojiTray";
+import { GifDraft } from "./GifDraft";
+import { GifPicker } from "./GifPicker";
 import { GiftTray } from "./GiftTray";
 
 type ChatComposerProps = {
-  onSend: (text: string, photos?: ChatPhoto[]) => void;
+  // Photos and a GIF never go in the same message.
+  onSend: (text: string, extras?: MessageExtras) => void;
   onGift: (gift: Gift) => void;
   // Home-indicator inset, so the opaque bar extends under it.
   bottomInset?: number;
 };
+
+const TOO_BIG =
+  "Some photos are too large to send together. Try fewer or smaller ones.";
 
 export function ChatComposer({
   onSend,
@@ -40,92 +42,41 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const { colors, ui } = useAppTheme();
   const [text, setText] = useState("");
-  // One tray at a time above the input.
-  const [tray, setTray] = useState<"emoji" | "gift" | null>(null);
+  // One tray at a time above the input (the paperclip menu is a popover).
+  const [tray, setTray] = useState<"emoji" | "gif" | "gift" | null>(null);
+  const { user } = useSession();
+  const gifAvailable = useGifsEnabled();
   // Web has no focus ring on inputs (global.css), so the pill border shows focus instead.
   const [focused, setFocused] = useState(false);
-  // While there is text, photo and gift fold behind one button; tapping it shows them until the next keystroke.
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const collapsed = text.length > 0 && !toolsOpen;
   // Grows with the text from one line (48) up to ~5 lines (124), then scrolls inside.
   const [contentHeight, setContentHeight] = useState(0);
   const inputHeight = Math.min(Math.max(contentHeight, ui(48)), ui(124));
   const [photos, setPhotos] = useState<ChatPhoto[]>([]);
-  const [choosing, setChoosing] = useState(false);
+  // A picked GIF waits here until Send (never together with photos).
+  const [gifDraft, setGifDraft] = useState<Gif | null>(null);
+  const input = useRef<TextInput>(null);
   const [photoError, setPhotoError] = useState("");
   // State lags a tick behind a fast second tap; the ref blocks it.
   const picking = useRef(false);
-  const canSend = text.trim().length > 0 || photos.length > 0;
+  const canSend =
+    text.trim().length > 0 || photos.length > 0 || gifDraft !== null;
 
   const pick = async (source: "library" | "camera") => {
-    setChoosing(false);
     const room = MAX_CHAT_PHOTOS - photos.length;
     if (picking.current || room <= 0) return;
     picking.current = true;
     setPhotoError("");
     try {
-      // Only the camera needs a permission: the system photo picker works without library access.
-      if (source === "camera") {
-        const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) {
-          setPhotoError(
-            "Allow camera access in your settings to take a photo.",
-          );
-          return;
-        }
-      }
-      const options = {
-        mediaTypes: ["images"],
-        quality: 0.5,
-        base64: true,
-        allowsMultipleSelection: source === "library",
-        selectionLimit: room,
-      } satisfies ImagePicker.ImagePickerOptions;
-      const result =
-        source === "camera"
-          ? await ImagePicker.launchCameraAsync(options)
-          : await ImagePicker.launchImageLibraryAsync(options);
-      if (result.canceled) return;
-      const added: ChatPhoto[] = [];
-      let tooBig = false;
-      let unreadable = false;
-      // The server caps a message's photos in total too, so stop adding before that cap, not after.
-      let total = photos.reduce(
-        (sum, p) => sum + (p.dataUrl ? dataUrlBytes(p.dataUrl) : 0),
-        0,
+      const { added, problem } = await pickPhotos(
+        source,
+        room,
+        photos.reduce(
+          (sum, p) => sum + (p.dataUrl ? dataUrlBytes(p.dataUrl) : 0),
+          0,
+        ),
       );
-      for (const asset of result.assets.slice(0, room)) {
-        let photo: ChatPhoto | null = null;
-        if (Platform.OS === "web") {
-          const shrunk = await shrinkForWeb(asset.uri);
-          if (shrunk) photo = { uri: asset.uri, ...shrunk };
-          else unreadable = true;
-        } else if (asset.base64) {
-          photo = {
-            uri: asset.uri,
-            width: asset.width,
-            height: asset.height,
-            dataUrl: toDataUrl(asset.base64),
-          };
-        } else unreadable = true;
-        if (!photo) continue;
-        const bytes = dataUrlBytes(photo.dataUrl ?? "");
-        if (bytes > MAX_IMAGE_BYTES || total + bytes > MAX_TOTAL_IMAGE_BYTES) {
-          tooBig = true;
-          continue;
-        }
-        total += bytes;
-        added.push(photo);
-      }
-      if (unreadable) setPhotoError("Could not add the photo.");
-      else if (tooBig) {
-        setPhotoError(
-          "Some photos are too large to send together. Try fewer or smaller ones.",
-        );
-      }
+      if (problem) setPhotoError(photoProblemMessage(problem, TOO_BIG));
       setPhotos((prev) => [...prev, ...added].slice(0, MAX_CHAT_PHOTOS));
-    } catch {
-      setPhotoError("Could not add the photo.");
     } finally {
       picking.current = false;
     }
@@ -133,8 +84,14 @@ export function ChatComposer({
 
   const send = () => {
     if (!canSend) return;
-    onSend(standInsToTokens(text.trim()), photos.length ? photos : undefined);
+    const extras: MessageExtras | undefined = gifDraft
+      ? { gif: toSentGif(gifDraft) }
+      : photos.length
+        ? { photos }
+        : undefined;
+    onSend(standInsToTokens(text.trim()), extras);
     setPhotos([]);
+    setGifDraft(null);
     setPhotoError("");
     setText("");
     // Web never reports a smaller content height, so shrink back to one line here.
@@ -151,6 +108,18 @@ export function ChatComposer({
           onPick={(name: EmojiName) => setText((t) => t + emojiStandIns[name])}
         />
       ) : null}
+      {tray === "gif" && user ? (
+        <GifPicker
+          customer={user.id}
+          onPick={(picked: Gif) => {
+            // Waits above the input like a photo; Send posts it with the typed caption.
+            setGifDraft(picked);
+            setTray(null);
+            input.current?.focus();
+          }}
+          onClose={() => setTray(null)}
+        />
+      ) : null}
       {tray === "gift" ? (
         <GiftTray
           onGift={(gift) => {
@@ -158,6 +127,11 @@ export function ChatComposer({
             setTray(null);
           }}
         />
+      ) : null}
+      {gifDraft ? (
+        <View className="px-[18px] pt-3">
+          <GifDraft gif={gifDraft} onRemove={() => setGifDraft(null)} />
+        </View>
       ) : null}
       {photos.length > 0 ? (
         <ScrollView
@@ -206,65 +180,37 @@ export function ChatComposer({
         </Text>
       ) : null}
       <View className="flex-row items-end gap-1 px-3 py-3">
-        {/* Typing folds photo and gift into one button, so the text gets the row (like Messenger). */}
-        {collapsed ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="More: photos and gifts"
-            hitSlop={4}
-            onPress={() => setToolsOpen(true)}
-            className="h-12 w-10 items-center justify-center rounded-full active:opacity-80"
-          >
-            <MaterialCommunityIcons
-              name="plus-circle-outline"
-              size={ui(26)}
-              color={colors.ink}
-            />
-          </Pressable>
-        ) : (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add photos"
-              hitSlop={4}
-              disabled={photos.length >= MAX_CHAT_PHOTOS}
-              accessibilityState={{
-                disabled: photos.length >= MAX_CHAT_PHOTOS,
-              }}
-              onPress={() => setChoosing(true)}
-              className={`h-12 w-10 items-center justify-center rounded-full active:opacity-80 ${
-                photos.length >= MAX_CHAT_PHOTOS ? "opacity-40" : ""
-              }`}
-            >
-              <MaterialCommunityIcons
-                name="image-outline"
-                size={ui(26)}
-                color={colors.ink}
-              />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                tray === "gift" ? "Close gifts" : "Send a gift"
-              }
-              hitSlop={8}
-              onPress={() => setTray((v) => (v === "gift" ? null : "gift"))}
-              className="h-12 w-10 items-center justify-center rounded-full active:opacity-80"
-            >
-              <MaterialCommunityIcons
-                name={tray === "gift" ? "keyboard-outline" : "gift-outline"}
-                size={ui(26)}
-                color={colors.ink}
-              />
-            </Pressable>
-          </>
-        )}
+        <ComposerTools
+          giftOpen={tray === "gift"}
+          giftLabel="Send a gift"
+          onToggleGift={() => setTray((v) => (v === "gift" ? null : "gift"))}
+          onOpenMenu={() => setTray(null)}
+          items={[
+            ...photoSources().map(({ source, ...item }) => ({
+              ...item,
+              disabled: photos.length >= MAX_CHAT_PHOTOS || gifDraft !== null,
+              onPress: () => void pick(source),
+            })),
+            // The api refuses photos together with a GIF, so GIF is offered only while no photos wait.
+            ...(gifAvailable && photos.length === 0
+              ? [
+                  {
+                    label: "GIF",
+                    icon: "file-gif-box" as const,
+                    active: tray === "gif",
+                    onPress: () => setTray((v) => (v === "gif" ? null : "gif")),
+                  },
+                ]
+              : []),
+          ]}
+        />
         <View
           className={`min-h-12 min-w-0 flex-1 flex-row items-end rounded-3xl border bg-background pl-4 pr-1 ${
             focused ? "border-primary" : "border-border-strong"
           }`}
         >
           <TextInput
+            ref={input}
             accessibilityLabel="Message"
             multiline
             textAlignVertical="center"
@@ -275,7 +221,6 @@ export function ChatComposer({
                 setContentHeight(0);
               }
               setText(next);
-              setToolsOpen(false);
             }}
             // Return sends instead of adding a line (native); the keyboard shows "Send".
             submitBehavior="submit"
@@ -301,21 +246,10 @@ export function ChatComposer({
             // Explicit height: web textareas ignore content size and default to 2 rows.
             style={{ height: inputHeight }}
           />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={tray === "emoji" ? "Keyboard" : "Emoji"}
-            hitSlop={8}
-            onPress={() => setTray((v) => (v === "emoji" ? null : "emoji"))}
-            className="h-12 w-9 items-center justify-center active:opacity-80"
-          >
-            <MaterialCommunityIcons
-              name={
-                tray === "emoji" ? "keyboard-outline" : "emoticon-happy-outline"
-              }
-              size={ui(24)}
-              color={colors.ink}
-            />
-          </Pressable>
+          <EmojiButton
+            open={tray === "emoji"}
+            onToggle={() => setTray((v) => (v === "emoji" ? null : "emoji"))}
+          />
         </View>
         <Pressable
           accessibilityRole="button"
@@ -335,26 +269,6 @@ export function ChatComposer({
           />
         </Pressable>
       </View>
-      <AppModal
-        visible={choosing}
-        onClose={() => setChoosing(false)}
-        title="Send photos"
-        primaryAction={{
-          label: "Photo library",
-          onPress: () => void pick("library"),
-        }}
-        // Web has no camera API here; its file picker covers the library.
-        secondaryAction={
-          Platform.OS === "web"
-            ? { label: "Cancel", onPress: () => setChoosing(false) }
-            : { label: "Take photo", onPress: () => void pick("camera") }
-        }
-        extraActions={
-          Platform.OS === "web"
-            ? undefined
-            : [{ label: "Cancel", onPress: () => setChoosing(false) }]
-        }
-      />
     </View>
   );
 }

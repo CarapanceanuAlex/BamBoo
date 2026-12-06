@@ -21,7 +21,7 @@ import { PandaAvatar } from "../../components/PandaAvatar";
 import { TypingBubble } from "../../components/TypingBubble";
 import { getPandaById } from "../../data";
 import { useMatches } from "../../state/matches";
-import type { ChatPhoto, Gift } from "../../types";
+import type { Gift, MessageExtras } from "../../types";
 
 export default function ChatScreen() {
   const router = useRouter();
@@ -95,12 +95,10 @@ export default function ChatScreen() {
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/matches");
 
-  const send = (text: string, photos?: ChatPhoto[]) => {
-    if (match) sendMessage(match.id, text, photos);
+  const send = (text: string, extras?: MessageExtras) => {
+    if (match) sendMessage(match.id, text, extras);
   };
-  const sendGift = (gift: Gift) => {
-    if (match) sendMessage(match.id, "", undefined, gift);
-  };
+  const sendGift = (gift: Gift) => send("", { gift });
 
   const pandaForAvatar = panda ?? { name, photos: [] };
   const status = typing ? (

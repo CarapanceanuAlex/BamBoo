@@ -13,11 +13,10 @@ import { fetchPandaReply } from "../api/chat";
 import { messagePreview } from "../chatPhotos";
 import { getPandaById } from "../data";
 import type {
-  ChatPhoto,
-  Gift,
   LikeOptions,
   Match,
   Message,
+  MessageExtras,
   Report,
 } from "../types";
 import { useSession } from "./session";
@@ -60,12 +59,7 @@ type MatchesValue = {
   unblockPanda: (pandaId: string) => Promise<void>;
   getMessages: (matchId: string) => Message[];
   // Adds a message from "me" (status "sending") and updates the match's last-message preview.
-  sendMessage: (
-    matchId: string,
-    text: string,
-    photos?: ChatPhoto[],
-    gift?: Gift,
-  ) => void;
+  sendMessage: (matchId: string, text: string, extras?: MessageExtras) => void;
   // Re-sends a message whose status is "failed".
   retryMessage: (matchId: string, messageId: string) => void;
   // Match ids whose AI panda reply is still pending.
@@ -445,18 +439,12 @@ function MatchesStore({
       matchId: string,
       localId: string,
       text: string,
-      photos?: ChatPhoto[],
-      gift?: Gift,
+      extras: MessageExtras,
     ) => {
+      const { gift } = extras;
       try {
         // The local id doubles as the clientId, so a retry is deduped by the API.
-        const saved = await api.sendMessage(
-          matchId,
-          text,
-          localId,
-          photos,
-          gift,
-        );
+        const saved = await api.sendMessage(matchId, text, localId, extras);
         // The api deducted the gift from the wallet; re-read the counts.
         if (gift) void refreshWallet();
         // The match may have been removed while the message was on its way.
@@ -483,10 +471,11 @@ function MatchesStore({
   const clientSeqRef = useRef(0);
 
   const sendMessage = useCallback(
-    (matchId: string, text: string, photos?: ChatPhoto[], gift?: Gift) => {
+    (matchId: string, text: string, extras: MessageExtras = {}) => {
+      const { photos, gift, gif } = extras;
       const now = new Date().toISOString();
       const thread = getThread(matchId);
-      const preview = messagePreview(text, photos?.length ?? 0, gift);
+      const preview = messagePreview(text, photos?.length ?? 0, gift, gif);
       const localId = `local-${now}-${clientSeqRef.current++}`;
       commitThread(matchId, [
         ...thread,
@@ -497,6 +486,7 @@ function MatchesStore({
           text,
           ...(photos?.length ? { photos } : {}),
           ...(gift ? { gift } : {}),
+          ...(gif ? { gif } : {}),
           sentAt: now,
           read: false,
           status: "sending",
@@ -510,7 +500,7 @@ function MatchesStore({
             : m,
         ),
       );
-      void deliver(matchId, localId, text, photos, gift);
+      void deliver(matchId, localId, text, extras);
     },
     [commitMatches, commitThread, deliver, getThread],
   );
@@ -520,13 +510,11 @@ function MatchesStore({
       const message = getThread(matchId).find((m) => m.id === messageId);
       if (!message || message.status !== "failed") return;
       setMessageStatus(matchId, messageId, "sending");
-      void deliver(
-        matchId,
-        messageId,
-        message.text,
-        message.photos,
-        message.gift,
-      );
+      void deliver(matchId, messageId, message.text, {
+        photos: message.photos,
+        gift: message.gift,
+        gif: message.gif,
+      });
     },
     [deliver, getThread, setMessageStatus],
   );

@@ -382,7 +382,7 @@ export default function AccountScreen() {
         className="min-h-[44px] flex-row items-center justify-center gap-2 py-2"
       />
       <Text className="text-center text-caption text-muted">
-        BamBoo {Constants.expoConfig?.version ?? ""}
+        {`BamBoo ${Constants.expoConfig?.version ?? ""} · Expo edition`}
       </Text>
 
       <AppModal

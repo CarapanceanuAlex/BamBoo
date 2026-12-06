@@ -1,7 +1,22 @@
 // Mock stand-in for the colleague's Neon backend: same async shape as the future REST calls, so only this folder changes then.
 import { getMessagesForMatch, initialMatches, pandas } from "../data";
+import { threadParentId } from "../moodThreads";
+import {
+  moodCommentSeeds,
+  moodPostSeeds,
+  type MoodPostSeed,
+} from "../data/moodPosts";
+import {
+  coinUnlockError,
+  isOwnPost,
+  isPostLocked,
+  MAX_COMMENT_LENGTH,
+  newPostError,
+  OWN_ID,
+} from "../moodPosts";
 import { isValidEmail } from "../account";
-import { messagePreview } from "../chatPhotos";
+import { isValidImageDataUrl, messagePreview } from "../chatPhotos";
+import { INVALID_GIF_MESSAGE, isSentGif } from "../gifsKlipy";
 import { giftNames, MAX_GIFT_COUNT } from "../gifts";
 import { defaultFilters } from "../filters";
 import { maxReportDetails } from "../reports";
@@ -29,7 +44,6 @@ import {
 } from "../tiers";
 import type {
   Gift,
-  ChatPhoto,
   Block,
   Boost,
   Coords,
@@ -37,11 +51,17 @@ import type {
   LikeOptions,
   LikesReceived,
   Match,
+  ChatPhoto,
   Message,
+  MessageExtras,
+  MoodComment,
+  MoodPost,
   NotificationSettings,
   Panda,
   Perk,
+  PaidTier,
   PrivacySettings,
+  SentGif,
   Wallet,
   Subscription,
   TierId,
@@ -116,6 +136,15 @@ type UserData = {
   seeded: boolean;
   // What each like or super-like cost, so undo can give it back: a daily count (on that day's counter) or a bought extra.
   charges: Record<string, Charge>;
+  // Mood feed: what this user liked, bought with coins and wrote.
+  mood: {
+    likedPosts: Set<string>;
+    unlockedPosts: Set<string>;
+    comments: MoodComment[];
+    likedComments: Set<string>;
+    // Posts this user made (shown only to them in the mock), newest last.
+    posts: MoodPostSeed[];
+  };
 };
 
 const db: Record<string, UserData> = {};
@@ -152,6 +181,13 @@ function requireData(): { user: ApiUser; data: UserData } {
     creditedPayments: new Set(),
     seeded: false,
     charges: {},
+    mood: {
+      likedPosts: new Set(),
+      unlockedPosts: new Set(),
+      comments: [],
+      likedComments: new Set(),
+      posts: [],
+    },
   };
   return { user: apiUser, data: db[apiUser.id] };
 }
@@ -457,13 +493,34 @@ const giftWalletKey = {
   lantern: "lanterns",
   flute: "flutes",
 } as const;
+// Takes a gift out of the wallet: 400 when it is unknown or the wallet is short. Call it once everything else is checked.
+function spendGift(data: UserData, gift: Gift) {
+  const key = giftWalletKey[gift.kind];
+  if (
+    !key ||
+    !Number.isInteger(gift.count) ||
+    gift.count < 1 ||
+    gift.count > MAX_GIFT_COUNT
+  ) {
+    throw new ApiError("Unknown gift.", 400);
+  }
+  if (data[key] < gift.count) {
+    throw new ApiError(
+      data[key] < 1
+        ? `You don't have any ${giftNames[gift.kind].many} left.`
+        : `You only have ${data[key]} ${giftNames[gift.kind][data[key] === 1 ? "one" : "many"]}.`,
+      400,
+    );
+  }
+  data[key] -= gift.count;
+}
+
 // clientId makes a retry safe: the same (matchId, clientId) returns the message already stored.
 export async function sendMessage(
   matchId: string,
   text: string,
   clientId: string,
-  photos?: ChatPhoto[],
-  gift?: Gift,
+  { photos, gift, gif }: MessageExtras = {},
 ): Promise<Message> {
   const { data } = await begin();
   if (Math.random() < mockFailRate) throw new ApiError("Could not send.", 503);
@@ -473,27 +530,14 @@ export async function sendMessage(
   const id = `msg-${matchId}-${clientId}`;
   const existing = thread.find((m) => m.id === id);
   if (existing) return existing;
-  if (gift) {
-    const key = giftWalletKey[gift.kind];
-    if (
-      !key ||
-      !Number.isInteger(gift.count) ||
-      gift.count < 1 ||
-      gift.count > MAX_GIFT_COUNT
-    ) {
-      throw new ApiError("Unknown gift.", 400);
-    }
-    // Checked before anything is stored, so a failed gift leaves no message.
-    if (data[key] < gift.count) {
-      throw new ApiError(
-        data[key] < 1
-          ? `You don't have any ${giftNames[gift.kind].many} left.`
-          : `You only have ${data[key]} ${giftNames[gift.kind][data[key] === 1 ? "one" : "many"]}.`,
-        400,
-      );
-    }
-    data[key] -= gift.count;
+  if (gift && (text.trim() || photos?.length || gif)) {
+    throw new ApiError("A gift can't go with text, photos or a GIF.", 400);
   }
+  if (gif && photos?.length) {
+    throw new ApiError("A message can't have photos and a GIF.", 400);
+  }
+  if (gif && !isSentGif(gif)) throw new ApiError(INVALID_GIF_MESSAGE, 400);
+  if (gift) spendGift(data, gift);
   const now = new Date().toISOString();
   const message: Message = {
     id,
@@ -502,6 +546,7 @@ export async function sendMessage(
     text,
     ...(photos?.length ? { photos } : {}),
     ...(gift ? { gift } : {}),
+    ...(gif ? { gif } : {}),
     sentAt: now,
     read: false,
     status: "sent",
@@ -511,7 +556,7 @@ export async function sendMessage(
     m.id === matchId
       ? {
           ...m,
-          lastMessage: messagePreview(text, photos?.length ?? 0, gift),
+          lastMessage: messagePreview(text, photos?.length ?? 0, gift, gif),
           lastMessageAt: now,
         }
       : m,
@@ -712,4 +757,218 @@ export async function creditCoinPack(
     if (paymentId) data.creditedPayments.add(paymentId);
   }
   return toWallet(data, new Date());
+}
+
+// Mood feed (mock): seeded posts and comments plus this user's likes, unlocks and comments.
+const isBlocked = (data: UserData, pandaId: string) =>
+  data.blocks.some((b) => b.pandaId === pandaId);
+
+function visibleComments(data: UserData, postId: string): MoodComment[] {
+  const own = data.mood.comments.filter((c) => c.postId === postId);
+  const seeded = moodCommentSeeds.filter(
+    (c) => c.postId === postId && !isBlocked(data, c.authorId),
+  );
+  const all = [...own, ...seeded]
+    .map((c) => ({ ...c, likedByMe: data.mood.likedComments.has(c.id) }))
+    // The stored count is other people's likes; mine is added on top.
+    .map((c) => (c.likedByMe ? { ...c, likeCount: c.likeCount + 1 } : c));
+  // A reply stays only with its parent (a blocked author's comment takes its replies away).
+  const ids = new Set(all.map((c) => c.id));
+  return all
+    .filter((c) => !c.parentId || ids.has(c.parentId))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function findPost(data: UserData, postId: string): MoodPostSeed {
+  const post =
+    data.mood.posts.find((p) => p.id === postId) ??
+    moodPostSeeds.find((p) => p.id === postId);
+  if (!post) throw new ApiError("Post not found.", 404);
+  return post;
+}
+
+function toMoodPost(data: UserData, postId: string): MoodPost {
+  const seed = findPost(data, postId);
+  const liked = data.mood.likedPosts.has(seed.id);
+  return {
+    ...seed,
+    likeCount: seed.likeCount + (liked ? 1 : 0),
+    likedByMe: liked,
+    commentCount: visibleComments(data, seed.id).length,
+    // Your own post is always open to you.
+    locked:
+      !isOwnPost(seed) &&
+      isPostLocked(seed, data.tier, data.mood.unlockedPosts.has(seed.id)),
+  };
+}
+
+// Newest first, your own posts included; posts by blocked pandas are left out.
+export async function listMoodPosts(): Promise<MoodPost[]> {
+  const { data } = await begin();
+  return [...data.mood.posts, ...moodPostSeeds]
+    .filter((p) => !isBlocked(data, p.pandaId))
+    .map((p) => toMoodPost(data, p.id))
+    .sort((a, b) => b.postedAt.localeCompare(a.postedAt));
+}
+
+let ownPostCounter = 0;
+
+// One photo (a chat-sized, validated data URL), a caption and an optional paywall (a coin price and/or a plan).
+export async function createMoodPost(input: {
+  photo: ChatPhoto;
+  caption: string;
+  coinPrice?: number;
+  requiredTier?: PaidTier;
+}): Promise<MoodPost> {
+  const { data } = await begin();
+  const caption = input.caption.trim();
+  const problem = newPostError({
+    hasPhoto: isValidImageDataUrl(input.photo?.dataUrl),
+    caption,
+    coinPrice: input.coinPrice,
+    requiredTier: input.requiredTier,
+  });
+  if (problem) throw new ApiError(problem, 400);
+  const url = input.photo.dataUrl ?? "";
+  const post: MoodPostSeed = {
+    id: `mp-me-${Date.now()}-${++ownPostCounter}`,
+    pandaId: OWN_ID,
+    caption,
+    media: {
+      kind: "photo",
+      photo: {
+        id: `mpp-${ownPostCounter}`,
+        url,
+        thumbUrl: url,
+        alt: caption || "Your BamBOOning post",
+        source: "user",
+      },
+    },
+    postedAt: new Date().toISOString(),
+    likeCount: 0,
+    ...(input.requiredTier ? { requiredTier: input.requiredTier } : {}),
+    ...(input.coinPrice !== undefined ? { coinPrice: input.coinPrice } : {}),
+  };
+  data.mood.posts.push(post);
+  return toMoodPost(data, post.id);
+}
+
+// Only your own posts; its comments go with it.
+export async function deleteMoodPost(postId: string): Promise<void> {
+  const { data } = await begin();
+  const own = data.mood.posts.find((p) => p.id === postId);
+  if (!own) {
+    findPost(data, postId);
+    throw new ApiError("You can only delete your own posts.", 403);
+  }
+  data.mood.posts = data.mood.posts.filter((p) => p.id !== postId);
+  data.mood.comments = data.mood.comments.filter((c) => c.postId !== postId);
+  data.mood.likedPosts.delete(postId);
+  data.mood.unlockedPosts.delete(postId);
+}
+
+export async function setMoodPostLiked(
+  postId: string,
+  liked: boolean,
+): Promise<MoodPost> {
+  const { data } = await begin();
+  const post = toMoodPost(data, postId);
+  if (liked) data.mood.likedPosts.add(post.id);
+  else data.mood.likedPosts.delete(post.id);
+  return toMoodPost(data, postId);
+}
+
+// Pays the coin price; paying twice costs nothing.
+export async function unlockMoodPost(postId: string): Promise<Wallet> {
+  const { data } = await begin();
+  const post = toMoodPost(data, postId);
+  if (!data.mood.unlockedPosts.has(post.id)) {
+    const problem = coinUnlockError(post, data.coins);
+    if (problem) throw new ApiError(problem, 400);
+    data.coins -= post.coinPrice ?? 0;
+    data.mood.unlockedPosts.add(post.id);
+  }
+  return toWallet(data, new Date());
+}
+
+export async function listMoodComments(postId: string): Promise<MoodComment[]> {
+  const { data } = await begin();
+  if (toMoodPost(data, postId).locked) {
+    throw new ApiError("Unlock this post to see its comments.", 403);
+  }
+  return visibleComments(data, postId);
+}
+
+// Comments on a locked post are refused; the same clientId never posts twice.
+export async function addMoodComment(
+  postId: string,
+  input: {
+    text?: string;
+    gif?: SentGif;
+    gift?: Gift;
+    // Id of the comment or reply the user tapped Reply on.
+    replyTo?: string;
+    clientId: string;
+  },
+): Promise<MoodComment> {
+  const { data } = await begin();
+  // A retry with the same clientId returns what was stored, before anything else is checked (so a lost response never pays twice).
+  const id = `me-${input.clientId}`;
+  const existing = data.mood.comments.find((c) => c.id === id);
+  if (existing) return existing;
+  const post = toMoodPost(data, postId);
+  if (post.locked) throw new ApiError("Unlock this post to comment.", 403);
+  const text = (input.text ?? "").trim();
+  if (input.gif !== undefined && !isSentGif(input.gif)) {
+    throw new ApiError(INVALID_GIF_MESSAGE, 400);
+  }
+  if (!text && !input.gif && !input.gift)
+    throw new ApiError("Write a comment first.", 400);
+  if (text.length > MAX_COMMENT_LENGTH) {
+    throw new ApiError(
+      `Keep comments under ${MAX_COMMENT_LENGTH} characters.`,
+      400,
+    );
+  }
+  // The reply attaches to the top-level comment above the tapped one and remembers who was tapped.
+  let reply: { parentId: string; replyToAuthorId: string } | undefined;
+  if (input.replyTo !== undefined) {
+    const target = visibleComments(data, postId).find(
+      (c) => c.id === input.replyTo,
+    );
+    if (!target) throw new ApiError("That comment is gone.", 404);
+    reply = {
+      parentId: threadParentId(target),
+      replyToAuthorId: target.authorId,
+    };
+  }
+  // The tip leaves the wallet once per clientId; the creator receives nothing in the mock.
+  if (input.gift) spendGift(data, input.gift);
+  const comment: MoodComment = {
+    id,
+    postId,
+    authorId: "me",
+    text,
+    ...(input.gif ? { gif: input.gif } : {}),
+    ...(input.gift ? { gift: input.gift } : {}),
+    ...(reply ?? {}),
+    createdAt: new Date().toISOString(),
+    likeCount: 0,
+    likedByMe: false,
+  };
+  data.mood.comments.push(comment);
+  return comment;
+}
+
+export async function setMoodCommentLiked(
+  commentId: string,
+  liked: boolean,
+): Promise<void> {
+  const { data } = await begin();
+  const known =
+    data.mood.comments.some((c) => c.id === commentId) ||
+    moodCommentSeeds.some((c) => c.id === commentId);
+  if (!known) throw new ApiError("Comment not found.", 404);
+  if (liked) data.mood.likedComments.add(commentId);
+  else data.mood.likedComments.delete(commentId);
 }

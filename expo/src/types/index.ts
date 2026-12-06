@@ -1,7 +1,7 @@
 import type { ScaleValue } from "../scale";
 // Plain, JSON-serialisable shapes so the backend can return them unchanged.
 // All ids are strings; all dates are ISO-8601 strings.
-import type { TierId } from "./api";
+import type { PaidTier, TierId } from "./api";
 
 export type * from "./api";
 
@@ -89,6 +89,13 @@ export type ChatPhoto = {
 export type GiftKind = "bamboo" | "lantern" | "flute";
 export type Gift = { kind: GiftKind; count: number };
 
+// What a message can carry besides its text.
+export type MessageExtras = {
+  photos?: ChatPhoto[];
+  gift?: Gift;
+  gif?: SentGif;
+};
+
 export type Message = {
   id: string;
   matchId: string;
@@ -96,19 +103,67 @@ export type Message = {
   text: string; // the caption when `photos` is set; may be empty then
   photos?: ChatPhoto[];
   gift?: Gift; // an item sent from the sender's wallet; text is empty then
+  gif?: SentGif; // a GIF; never together with `photos`; text is its caption
   sentAt: string;
   read: boolean;
   // "sending" and "failed" only occur on messages from "me".
   status: "sending" | "sent" | "failed";
 };
 
-// Mood = a "Mood Lounge" category (a vibe like "Cozy") that recommends pandas.
-export type Mood = {
+// A video is only ever embedded from its official player, never downloaded or re-hosted.
+export type PostVideo =
+  | { provider: "youtube"; videoId: string }
+  // `href` is the public page of the video; the plugin player is built from it. `source` is the page that posted it, for the credit.
+  | { provider: "facebook"; href: string; source?: string };
+
+export type PostMedia =
+  { kind: "photo"; photo: Photo } | { kind: "video"; video: PostVideo };
+
+// A creator panda's post on the Mood feed (GET /mood/posts). Locked posts need `requiredTier` or `coinPrice`.
+export type MoodPost = {
   id: string;
-  name: string;
-  glyph: string; // single kanji used by InkSeal
-  description: string;
-  pandaIds: string[];
+  // The creator: a panda's id, or "me" for a post the user made.
+  pandaId: "me" | string;
+  caption: string;
+  media: PostMedia;
+  postedAt: string;
+  likeCount: number;
+  likedByMe: boolean;
+  commentCount: number;
+  // Free to view when neither is set; either one is enough to unlock.
+  requiredTier?: PaidTier;
+  // Price in coins; paying unlocks the post for good.
+  coinPrice?: number;
+  // Computed by the server for the logged-in user (plan met or already bought).
+  locked: boolean;
+};
+
+// A GIF sent in a comment or a chat: the full-size URL as Klipy returned it, plus its size so the layout never jumps.
+export type SentGif = {
+  url: string;
+  width: number;
+  height: number;
+  // Klipy's title; the AI panda is told about it ("[they sent you a GIF: <title>]").
+  title?: string;
+};
+
+export type MoodComment = {
+  id: string;
+  postId: string;
+  // "me" or the panda's id.
+  authorId: "me" | string;
+  // May be empty when `gif` or `gift` is set.
+  text: string;
+  gif?: SentGif;
+  // A tip sent with the comment (same shape as in chat); text may be empty then.
+  gift?: Gift;
+  // Set on replies (one level deep): the top-level comment they sit under.
+  parentId?: string;
+  // Set on replies: author id ("me" or a panda id) of the comment or reply the user tapped Reply on.
+  replyToAuthorId?: string;
+  createdAt: string;
+  likeCount: number;
+  likedByMe: boolean;
 };
 
 export type ThemeMode = "light" | "dark" | "system";

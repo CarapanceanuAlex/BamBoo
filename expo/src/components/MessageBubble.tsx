@@ -10,12 +10,13 @@ import {
 
 import { photoGrid } from "../chatPhotos";
 import { giftAmount } from "../gifts";
-import { customEmojis, splitEmojiTokens } from "../emojis";
+import { GifImage } from "./GifImage";
+import { GiftCard } from "./GiftCard";
+import { customEmojis, splitEmojiTokens, spokenText } from "../emojis";
 import { InlineEmoji } from "./EmojiText";
 import { LikeHeart } from "./LikeHeart";
 import { useAppTheme } from "../theme";
 import type { Message, Panda } from "../types";
-import { CurrencyIcon } from "./Decor";
 import { PandaAvatar } from "./PandaAvatar";
 import { PhotoViewer } from "./PhotoViewer";
 
@@ -95,26 +96,28 @@ export function MessageBubble({
   );
 
   const giftBlock = message.gift ? (
+    <GiftCard
+      gift={message.gift}
+      mine={mine}
+      text={`${mine ? "You sent" : "Sent you"} ${giftAmount(message.gift)}`}
+    />
+  ) : null;
+
+  const gifBlock = message.gif ? (
     <View
-      className={`flex-row items-center gap-3 rounded-2xl px-4 py-3 ${
-        mine ? "bg-primary" : "border border-border bg-card"
-      }`}
       accessible
-      accessibilityLabel={`${mine ? "You sent" : "Sent you"} ${giftAmount(message.gift)}`}
+      accessibilityLabel={`${mine ? "You sent" : "Sent you"} a GIF${message.gif.title ? `: ${message.gif.title}` : ""}${message.text.trim() ? `. ${spokenText(message.text)}` : ""}`}
+      className={`gap-1 ${mine ? "items-end" : "items-start"}`}
     >
-      <CurrencyIcon kind={message.gift.kind} size={ui(48)} />
-      <Text
-        className={`shrink text-body font-bold ${
-          mine ? "text-on-primary" : "text-ink"
-        }`}
-      >
-        {mine ? "You sent" : "Sent you"} {giftAmount(message.gift)}
-      </Text>
+      <GifImage gif={message.gif} />
+      {message.text.trim() ? textBubble : null}
     </View>
   ) : null;
 
   const content = giftBlock ? (
     giftBlock
+  ) : gifBlock ? (
+    gifBlock
   ) : photoBlock ? (
     <View className={`gap-1 ${mine ? "items-end" : "items-start"}`}>
       {photoBlock}
