@@ -18,6 +18,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { LoadingState } from "../../components/LoadingState";
 import { MessageBubble } from "../../components/MessageBubble";
 import { PandaAvatar } from "../../components/PandaAvatar";
+import { TypingBubble } from "../../components/TypingBubble";
 import { getPandaById } from "../../data";
 import { useMatches } from "../../state/matches";
 import type { ChatPhoto, Gift } from "../../types";
@@ -101,13 +102,9 @@ export default function ChatScreen() {
     if (match) sendMessage(match.id, "", undefined, gift);
   };
 
+  const pandaForAvatar = panda ?? { name, photos: [] };
   const status = typing ? (
-    <Text
-      accessibilityLiveRegion="polite"
-      className="text-caption italic text-muted"
-    >
-      {name} is typing…
-    </Text>
+    <TypingBubble panda={pandaForAvatar} />
   ) : failed ? (
     <View className="flex-row items-center gap-2">
       <Text className="text-caption text-muted">
@@ -124,7 +121,6 @@ export default function ChatScreen() {
     </View>
   ) : null;
 
-  const pandaForAvatar = panda ?? { name, photos: [] };
   const lastMineId = [...messages].reverse().find((m) => m.sender === "me")?.id;
 
   return (

@@ -17,7 +17,9 @@ import { AppModal } from "../../components/AppModal";
 import { useBottomNavHeight } from "../../components/BottomNav";
 import { useScrollUnderTop } from "../../components/PushedScene";
 import { BambooCounter } from "../../components/BambooCounter";
+import { BestSellerSticker } from "../../components/BestSellerSticker";
 import { Button } from "../../components/Button";
+import { WaveText } from "../../components/WaveText";
 import { Card } from "../../components/Card";
 import { useCurrencyBurst } from "../../components/CurrencyBurst";
 import {
@@ -699,11 +701,13 @@ export default function ShopScreen() {
                   <Text className="text-heading font-extrabold text-ink">
                     {item.coins} coins
                   </Text>
-                  {item.tag ? (
+                  {/* The best-value pack wears the "Best seller" sticker instead of a text tag. */}
+                  {item.tag && !best ? (
                     <View className="self-start rounded-[3px] bg-lacquer px-2 py-[2px]">
-                      <Text className="text-meta font-extrabold text-lantern-glyph">
-                        {item.tag}
-                      </Text>
+                      <WaveText
+                        text={item.tag}
+                        className="text-meta font-extrabold text-lantern-glyph"
+                      />
                     </View>
                   ) : null}
                 </View>
@@ -719,6 +723,7 @@ export default function ShopScreen() {
                   className={compact}
                 />
               </View>
+              {best ? <BestSellerSticker /> : null}
             </View>
           );
         })}
@@ -773,6 +778,7 @@ export default function ShopScreen() {
                   className={compact}
                 />
               ) : null}
+              {id === "plus" ? <BestSellerSticker side="right" /> : null}
             </View>
           );
         })}

@@ -12,6 +12,7 @@ import { photoGrid } from "../chatPhotos";
 import { giftAmount } from "../gifts";
 import { customEmojis, splitEmojiTokens } from "../emojis";
 import { InlineEmoji } from "./EmojiText";
+import { LikeHeart } from "./LikeHeart";
 import { useAppTheme } from "../theme";
 import type { Message, Panda } from "../types";
 import { CurrencyIcon } from "./Decor";
@@ -176,20 +177,7 @@ export function MessageBubble({
     <View className="flex-row items-end gap-2">
       <PandaAvatar panda={panda} />
       <View className="max-w-[70%]">{content}</View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={liked ? "Unlike message" : "Like message"}
-        accessibilityState={{ selected: liked }}
-        hitSlop={10}
-        onPress={() => setLiked((v) => !v)}
-        className="mb-1 active:opacity-80"
-      >
-        <MaterialCommunityIcons
-          name={liked ? "heart" : "heart-outline"}
-          size={18}
-          color={liked ? colors.lucky : colors.muted}
-        />
-      </Pressable>
+      <LikeHeart liked={liked} onToggle={() => setLiked((v) => !v)} />
     </View>
   );
 }
