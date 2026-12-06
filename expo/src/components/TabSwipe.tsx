@@ -34,7 +34,7 @@ import { useLeafGust } from "./LeafGust";
 const tabHrefs = {
   discover: "/discover",
   matches: "/matches",
-  mood: "/mood",
+  bamboon: "/bamboon",
   shop: "/shop",
   account: "/account",
 } as const;

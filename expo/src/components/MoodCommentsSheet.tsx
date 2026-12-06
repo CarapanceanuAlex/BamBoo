@@ -297,7 +297,10 @@ export function MoodCommentsSheet({
           scrollEventThrottle={16}
           // Reanimated's FlatList drops className, so layout goes in style.
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 16 }}
+          contentContainerStyle={{
+            paddingHorizontal: ui(18),
+            paddingBottom: ui(16),
+          }}
           keyboardShouldPersistTaps="handled"
           data={rows}
           keyExtractor={(row) =>

@@ -67,9 +67,16 @@ const sheetRoutes = new Set([
   "downgrade",
   "likes",
   "report",
-  "new-post",
 ]);
 const sheetOptions = { animation: "slide_from_bottom" } as const;
+// New post: web grows it out of the nav "+" (PushedScene "grow"); phones use the same slide from the bottom, and on iOS
+// it takes 380ms (`animationDuration` is iOS-only; its default is 500). The normal back swipe still applies.
+const newPostOptions = {
+  animation: "slide_from_bottom",
+  animationDuration: 380,
+} as const;
+// Web: pages that grow out of the nav "+" instead of rising.
+const growRoutes = new Set(["new-post"]);
 // Pushed pages that scroll under the faded top strip and reserve it themselves (`useScrollUnderTop`).
 const scrollUnderRoutes = new Set([
   "profile-setup",
@@ -197,7 +204,13 @@ function AppShell() {
                     </RootScene>
                   ) : (
                     <PushedScene
-                      motion={sheetRoutes.has(route.name) ? "sheet" : "push"}
+                      motion={
+                        growRoutes.has(route.name)
+                          ? "grow"
+                          : sheetRoutes.has(route.name)
+                            ? "sheet"
+                            : "push"
+                      }
                       dimmed={route.name === "chat/[id]"}
                       canopy={route.name !== "chat/[id]"}
 
@@ -230,7 +243,7 @@ function AppShell() {
                   <Stack.Screen name="payment-success" options={sheetOptions} />
                   <Stack.Screen name="downgrade" options={sheetOptions} />
                   <Stack.Screen name="likes" options={sheetOptions} />
-                  <Stack.Screen name="new-post" options={sheetOptions} />
+                  <Stack.Screen name="new-post" options={newPostOptions} />
                   <Stack.Screen name="report" options={sheetOptions} />
                   <Stack.Screen name="settings/account" />
                   <Stack.Screen name="settings/subscription" />

@@ -30,7 +30,7 @@ type MatchesValue = {
   matches: Match[];
   // Matched, unmatched or blocked: pandas Discover should never show again.
   seenPandaIds: Set<string>;
-  // Hidden everywhere: Discover, Mood, Matches.
+  // Hidden everywhere: Discover, Bamboon, Matches.
   blockedPandaIds: Set<string>;
   reports: Report[];
   getMatch: (id: string) => Match | undefined;

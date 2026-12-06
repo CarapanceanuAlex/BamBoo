@@ -42,7 +42,8 @@ const slideMs = 280;
 // Web: pages (chat, profile, settings) fade in with a small rise; sheets (paywall, Likes, payment success) rise
 // from the bottom. Phones use the platform push (from the right) and `slide_from_bottom` for sheets, set in
 // app/_layout.tsx.
-export type SceneMotion = "push" | "sheet";
+// "grow": New post, which grows out of the nav "+" (bottom centre) on the web.
+export type SceneMotion = "push" | "sheet" | "grow";
 
 // Web's stack has no transition of its own, so pushed scenes animate in and back out on Back, like the native
 // stack. Native: left to the stack (no double animation).
@@ -62,6 +63,24 @@ function useWebSlide(motion: SceneMotion) {
         100: { transform: [{ translateY: 0 }], opacity: 1, easing: ease },
       }).duration(180),
       exiting: FadeOut.duration(120),
+    };
+  }
+  if (motion === "grow") {
+    const small = [{ translateY: 40 }, { scale: 0.85 }];
+    const rest = [{ translateY: 0 }, { scale: 1 }];
+    return {
+      entering: new Keyframe({
+        0: { transform: small, opacity: 0 },
+        100: { transform: rest, opacity: 1, easing: ease },
+      }).duration(slideMs),
+      exiting: new Keyframe({
+        0: { transform: rest, opacity: 1 },
+        100: {
+          transform: small,
+          opacity: 0,
+          easing: Easing.in(Easing.cubic),
+        },
+      }).duration(200),
     };
   }
   const away = { translateY: height, translateX: 0 };
@@ -113,6 +132,7 @@ export function PushedScene({
         flex: 1,
         overflow: "hidden",
         backgroundColor: colors.background,
+        ...(motion === "grow" ? { transformOrigin: "50% 100%" } : {}),
       }}
     >
       <SumiBackdrop />

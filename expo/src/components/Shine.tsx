@@ -17,7 +17,15 @@ import { useAppTheme } from "../theme";
 import { decorativeA11y } from "./Decor";
 
 // Sparkles around the button: position in % of the button, size in px; `outside` ones sit on the page.
-const sparkles = [
+type SparkleSpec = {
+  left: number;
+  top: number;
+  size: number;
+  delay: number;
+  outside: boolean;
+};
+
+const sparkles: readonly SparkleSpec[] = [
   { left: 6, top: -18, size: 12, delay: 0, outside: true },
   { left: 30, top: 18, size: 9, delay: 700, outside: false },
   { left: 58, top: -22, size: 14, delay: 350, outside: true },
@@ -25,20 +33,21 @@ const sparkles = [
   { left: 94, top: -10, size: 11, delay: 1500, outside: true },
   { left: 16, top: 70, size: 8, delay: 1800, outside: false },
   { left: 72, top: 96, size: 12, delay: 900, outside: true },
-] as const;
+];
+
+// For a small round host (the nav circle): a few sparkles, all inside it, so nothing spills over its edge.
+const compactSparkles: readonly SparkleSpec[] = [
+  { left: 18, top: 16, size: 8, delay: 0, outside: false },
+  { left: 62, top: 56, size: 9, delay: 600, outside: false },
+  { left: 66, top: 14, size: 7, delay: 1200, outside: false },
+];
 
 const sparkleMs = 1400;
 const shimmerMs = 900;
 // Pause between shimmer sweeps.
 const shimmerRestMs = 1800;
 
-function Sparkle({
-  left,
-  top,
-  size,
-  delay,
-  outside,
-}: (typeof sparkles)[number]) {
+function Sparkle({ left, top, size, delay, outside }: SparkleSpec) {
   const { colors, ui } = useAppTheme();
   const p = useSharedValue(0);
   useEffect(() => {
@@ -86,9 +95,9 @@ function Sparkle({
   );
 }
 
-// Shine for purchase buttons: a light sweep across the button and sparkles twinkling around it.
-// Render it first inside the button (the label draws on top). Nothing under reduced motion.
-export function Shine() {
+// Shine for purchase buttons and the Bamboon nav circle: a light sweep across the host and sparkles twinkling around it
+// (`compact` = a few inside a small round host). Render it first inside the host (its label draws on top). Nothing under reduced motion.
+export function Shine({ compact = false }: { compact?: boolean }) {
   const reduced = useReducedMotion();
   const { colors } = useAppTheme();
   const [width, setWidth] = useState(0);
@@ -154,7 +163,7 @@ export function Shine() {
           ]}
         />
       </View>
-      {sparkles.map((s) => (
+      {(compact ? compactSparkles : sparkles).map((s) => (
         <Sparkle key={`${s.left}-${s.top}`} {...s} />
       ))}
     </View>

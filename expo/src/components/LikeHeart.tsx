@@ -63,7 +63,7 @@ function Particle({
   );
 }
 
-// The like button beside a panda's message, a Mood post or a comment: liking pops the heart and bursts little hearts out of it
+// The like button beside a panda's message, a Bamboon post or a comment: liking pops the heart and bursts little hearts out of it
 // (a plain swap under reduced motion).
 export function LikeHeart({
   liked,

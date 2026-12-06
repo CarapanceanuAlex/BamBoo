@@ -5,7 +5,7 @@ import { FocusedScene } from "../../components/FocusedScene";
 import { TabSwipe } from "../../components/TabSwipe";
 import { BambooFlyProvider } from "../../state/bambooFly";
 
-// Without this, Expo Router sorts tabs by name and Android back lands on Mood instead of Discover.
+// Without this, Expo Router sorts tabs by name and Android back lands on Bamboon instead of Discover.
 export const unstable_settings = { initialRouteName: "discover" };
 
 export default function TabsLayout() {
@@ -29,7 +29,7 @@ export default function TabsLayout() {
         >
           <Tabs.Screen name="discover" />
           <Tabs.Screen name="matches" />
-          <Tabs.Screen name="mood" />
+          <Tabs.Screen name="bamboon" />
           <Tabs.Screen name="shop" />
           <Tabs.Screen name="account" />
         </Tabs>

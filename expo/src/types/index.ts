@@ -119,7 +119,7 @@ export type PostVideo =
 export type PostMedia =
   { kind: "photo"; photo: Photo } | { kind: "video"; video: PostVideo };
 
-// A creator panda's post on the Mood feed (GET /mood/posts). Locked posts need `requiredTier` or `coinPrice`.
+// A creator panda's post on the Bamboon feed (GET /mood/posts). Locked posts need `requiredTier` or `coinPrice`.
 export type MoodPost = {
   id: string;
   // The creator: a panda's id, or "me" for a post the user made.

@@ -101,7 +101,7 @@ export default function NewPostScreen() {
         ...fields,
       });
       if (router.canGoBack()) router.back();
-      else router.replace("/mood");
+      else router.replace("/bamboon");
     } catch (e) {
       setError(userMessage(e, "Could not publish your post. Try again."));
       setBusy(false);

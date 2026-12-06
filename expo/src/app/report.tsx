@@ -77,7 +77,7 @@ export default function ReportScreen() {
       ? router.back()
       : router.replace(from === "chat" ? "/matches" : "/discover");
   // The chat or profile underneath loses its panda, so leave past both.
-  // A profile opened elsewhere (Discover, Mood, Liked you) closes with this screen, back to where it was opened.
+  // A profile opened elsewhere (Discover, Bamboon, Liked you) closes with this screen, back to where it was opened.
   const navigation = useNavigation();
   const leaving = useRef(false);
   const leave = useCallback(() => {

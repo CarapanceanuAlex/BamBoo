@@ -136,7 +136,7 @@ type UserData = {
   seeded: boolean;
   // What each like or super-like cost, so undo can give it back: a daily count (on that day's counter) or a bought extra.
   charges: Record<string, Charge>;
-  // Mood feed: what this user liked, bought with coins and wrote.
+  // Bamboon feed: what this user liked, bought with coins and wrote.
   mood: {
     likedPosts: Set<string>;
     unlockedPosts: Set<string>;
@@ -759,7 +759,7 @@ export async function creditCoinPack(
   return toWallet(data, new Date());
 }
 
-// Mood feed (mock): seeded posts and comments plus this user's likes, unlocks and comments.
+// Bamboon feed (mock): seeded posts and comments plus this user's likes, unlocks and comments.
 const isBlocked = (data: UserData, pandaId: string) =>
   data.blocks.some((b) => b.pandaId === pandaId);
 

@@ -45,7 +45,7 @@ export function photoSources(): {
   ];
 }
 
-// Picks photos from the library or camera for chat and Mood posts: base64 on phones, shrunk on web, under the size caps; never throws.
+// Picks photos from the library or camera for chat and Bamboon posts: base64 on phones, shrunk on web, under the size caps; never throws.
 // `usedBytes` = what the message already holds; `problem` says what stopped a photo (the others are still returned).
 export async function pickPhotos(
   source: PhotoSource,

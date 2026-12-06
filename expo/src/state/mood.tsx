@@ -70,7 +70,7 @@ type MoodValue = {
 
 const MoodContext = createContext<MoodValue | null>(null);
 
-// Per-user cache of the Mood feed, remounted when the user changes.
+// Per-user cache of the Bamboon feed, remounted when the user changes.
 export function MoodProvider({ children }: { children: React.ReactNode }) {
   const { user } = useSession();
   return (

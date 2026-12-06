@@ -4,7 +4,7 @@
 export const tabRoutes = [
   "discover",
   "matches",
-  "mood",
+  "bamboon",
   "shop",
   "account",
 ] as const;

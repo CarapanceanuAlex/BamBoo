@@ -257,7 +257,7 @@ type Message = {
 - `404` "This chat no longer exists." if the match was deleted or you're blocked.
 - **Chat photos:** a message needs `text` or 1 to 4 `photos` (else `400`). Reject non-image types and more than 4 with `400`; store files in object storage, only `url`/`width`/`height` in Postgres. `GET` returns `photos` with URLs the other side can load. The mock keeps the local file URI and is not wired to the upload endpoint yet.
 - **Chat gifts:** a message may carry `gift` (a gift message has no text, photos or GIF: any of them with it is `400`; `count` is an integer 1 to 99; coins cannot be gifted). The server deducts `count` of it from the sender's wallet in the same transaction that stores the message; a retry with the same `clientId` returns the stored message and deducts nothing. Fewer than `count` of the item in the wallet, or an unknown `kind`/`count`, is `400` with a message such as "You don't have any lanterns left." or "You only have 3 lanterns." and nothing is stored. Crediting the receiving user is up to the backend (the mock has no panda wallets, so nothing is credited). Match preview: `"🎁 Bamboo"` (`Lantern`, `Flute`).
-- **Chat GIFs:** a message may carry `gif` (same shape as a Mood comment GIF, plus Klipy's `title`). `400` ("That GIF cannot be used.") when `gif` is not a `https://static.klipy.com/` URL with a positive size, and `400` when the message also has `photos`. Only the URL, size and title are stored; the GIF itself stays on Klipy. The AI panda is told `[they sent you a GIF: <title>]` and never gets the image.
+- **Chat GIFs:** a message may carry `gif` (same shape as a Bamboon comment GIF, plus Klipy's `title`). `400` ("That GIF cannot be used.") when `gif` is not a `https://static.klipy.com/` URL with a positive size, and `400` when the message also has `photos`. Only the URL, size and title are stored; the GIF itself stays on Klipy. The AI panda is told `[they sent you a GIF: <title>]` and never gets the image.
 - Match preview: a GIF message sets `lastMessage` to `"GIF: <caption>"`, or `"GIF"` without a caption. For a photo message set `lastMessage` to `"📷 <caption>"`, or `"📷 Photo"` / `"📷 N photos"` when there is no caption.
 
 ### Live updates
@@ -287,7 +287,7 @@ Polling for now; no websocket needed for the first version.
 - `reason` is one of: `"Impostor (not a giant panda)"`, `"Fake profile"`, `"Inappropriate photos"`, `"Harassment"`, `"Spam or scams"`, `"Inappropriate messages"`, `"Safety concern"`, `"Other"` (the app's report flow picks a category first, then one of these; only the reason is sent).
 - Block, report, the blocked list and unblock all go through `src/api/`; the app keeps a cache of the blocked ids.
 
-## Mood (BamBOOning feed)
+## Bamboon feed (BamBOOning)
 
 ```ts
 type PostMedia =

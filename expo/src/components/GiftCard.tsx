@@ -4,7 +4,7 @@ import { useAppTheme } from "../theme";
 import type { Gift } from "../types";
 import { CurrencyIcon } from "./Decor";
 
-// A gift as a card: the item's picture and a line like "You sent 7 bamboo" (chat bubbles, Mood comments).
+// A gift as a card: the item's picture and a line like "You sent 7 bamboo" (chat bubbles, Bamboon comments).
 // `mine` = filled primary; `compact` = a smaller card that hugs its text (under a comment).
 export function GiftCard({
   gift,

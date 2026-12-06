@@ -33,7 +33,7 @@ Expo + React Native app with Expo Router (file-based routing), NativeWind (Tailw
    - `EXPO_PUBLIC_AUTH0_DB_CONNECTION` — optional, the Auth0 database connection for password reset emails (default `Username-Password-Authentication`).
    - `PARALON_API_KEY` — AI chat replies (`PARALON_API_URL`, `PARALON_MODEL` have defaults). `PARALON_VISION=1` sends chat photos to the model as images, only if it supports image input.
    - `MOLLIE_API_KEY` — Mollie key, server-only; checkout for plans and coin packs. An organization access token (`access_…`) also needs `MOLLIE_PROFILE_ID` (`pfl_…`); payments are always created in test mode. `PAYMENT_RETURN_ORIGINS` lists extra web origins Mollie may send people back to (localhost:8081 is always allowed). Restart `bun start` after setting them.
-   - `KLIPY_API_KEY` — reaction GIFs in Mood comments (Klipy app key from the [Partner Panel](https://partner.klipy.com/), server-only, read by `src/app/api/gifs+api.ts`). Without it the GIF button is hidden.
+   - `KLIPY_API_KEY` — reaction GIFs in Bamboon comments (Klipy app key from the [Partner Panel](https://partner.klipy.com/), server-only, read by `src/app/api/gifs+api.ts`). Without it the GIF button is hidden.
    - `UNSPLASH_ACCESS_KEY` — only for `bun run photos`.
 3. In the Auth0 application settings add:
    - **Allowed Callback URLs** and **Allowed Logout URLs**:
