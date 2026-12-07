@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
@@ -15,7 +16,10 @@ export function OwnPostMenu({
   postId: string;
   onClose: () => void;
 }) {
-  const { deletePost } = useMood();
+  const router = useRouter();
+  const { deletePost, posts } = useMood();
+  // Only coin unlocks earn, so the earnings link is for coin-priced posts.
+  const earns = posts.find((p) => p.id === postId)?.coinPrice !== undefined;
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -59,12 +63,25 @@ export function OwnPostMenu({
       title="Your post"
       secondaryAction={{ label: "Cancel", onPress: onClose }}
     >
-      <Button
-        variant="danger"
-        icon="delete-outline"
-        label="Delete post"
-        onPress={() => setConfirming(true)}
-      />
+      <View className="gap-3">
+        {earns ? (
+          <Button
+            variant="secondary"
+            icon="cash-multiple"
+            label="Earnings"
+            onPress={() => {
+              onClose();
+              router.push({ pathname: "/earnings", params: { post: postId } });
+            }}
+          />
+        ) : null}
+        <Button
+          variant="danger"
+          icon="delete-outline"
+          label="Delete post"
+          onPress={() => setConfirming(true)}
+        />
+      </View>
     </AppModal>
   );
 }

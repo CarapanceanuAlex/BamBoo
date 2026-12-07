@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 
 import { userMessage } from "../api";
@@ -34,15 +34,20 @@ const allFields: Field[] = [
 export function ProfileForm({ initial, onSubmit }: ProfileFormProps) {
   const draft = useProfileDraft(initial);
   const [submitting, setSubmitting] = useState(false);
+  // A ref too: a double tap before submitting renders would upload every photo twice.
+  const saving = useRef(false);
 
   const submit = async () => {
     if (draft.locating || !draft.validate(allFields)) return;
+    if (saving.current) return;
+    saving.current = true;
     setSubmitting(true);
     try {
       await onSubmit(draft.toProfile());
     } catch (error) {
       draft.setFormError(userMessage(error, "Could not save."));
     } finally {
+      saving.current = false;
       setSubmitting(false);
     }
   };

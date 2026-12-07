@@ -162,6 +162,10 @@ export default function ChatScreen() {
               onContentSizeChange={() =>
                 scrollRef.current?.scrollToEnd({ animated: true })
               }
+              // The keyboard or a tray shrinks the thread; keep the newest message in view.
+              onLayout={() =>
+                scrollRef.current?.scrollToEnd({ animated: false })
+              }
             >
               {messages.length === 0 ? (
                 // Empty thread: a quiet intro like messaging apps, not a boxed empty state.

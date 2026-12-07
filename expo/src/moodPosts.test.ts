@@ -1,5 +1,7 @@
 import {
   coinUnlockError,
+  CREATOR_SHARE_PERCENT,
+  creatorShare,
   isOwnPost,
   isPostLocked,
   newPostError,
@@ -89,5 +91,14 @@ describe("own posts", () => {
     expect(paywallLabel({ requiredTier: "premium", coinPrice: 30 })).toBe(
       "Paywalled · Bamboo Premium or 30 coins",
     );
+  });
+});
+
+describe("creatorShare", () => {
+  it("keeps 80% of the price, rounded down", () => {
+    expect(CREATOR_SHARE_PERCENT).toBe(80);
+    expect(creatorShare(15)).toBe(12);
+    expect(creatorShare(10)).toBe(8);
+    expect(creatorShare(1)).toBe(0);
   });
 });

@@ -47,7 +47,7 @@ Expo + React Native app with Expo Router (file-based routing), NativeWind (Tailw
 ## Run
 
 - Web: `bun start`, then press `w`.
-- Phones: a development build, not Expo Go (Auth0, camera and location use native code):
+- Phones: a development build, not Expo Go (Auth0, camera, location and notifications use native code; rebuild after adding a native package):
   - `bunx expo run:android` (Android Studio) or `bunx expo run:ios` (Xcode, macOS)
   - or in the cloud: `bunx eas-cli build --profile development`
   - Rebuild after adding a package with native code or changing `app.json` plugins.

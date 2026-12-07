@@ -3,11 +3,16 @@ import type { Photo, UserProfile } from "../types";
 import {
   ApiError,
   blockPanda,
+  createMoodPost,
+  deleteMoodPost,
+  getMyEarnings,
   deleteAccount,
   deleteMatch,
   getMe,
   haversineKm,
   likeProfile,
+  listNotifications,
+  getLikesReceived,
   listBlocks,
   listDiscoverProfiles,
   listMatches,
@@ -18,6 +23,7 @@ import {
   sendMessage,
   setApiUser,
   unblockPanda,
+  upcomingNotifications,
   updateMyProfile,
   withMyDistance,
 } from "./index";
@@ -382,5 +388,200 @@ describe("reports", () => {
     await expect(
       run(reportPanda("p1", "Other", "x".repeat(501))),
     ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("creator earnings", () => {
+  const post = (over: { coinPrice?: number; requiredTier?: "plus" } = {}) =>
+    createMoodPost({
+      photo: {
+        uri: "x",
+        width: 1,
+        height: 1,
+        dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+      },
+      caption: "hi",
+      ...over,
+    });
+
+  it("earns nothing before the first fan unlock", async () => {
+    await run(post({ coinPrice: 15 }));
+    jest.advanceTimersByTime(80_000);
+    expect((await run(getMyEarnings())).totalCoins).toBe(0);
+  });
+
+  it("credits 80% per unlock once, however often it is read", async () => {
+    await run(post({ coinPrice: 15 }));
+    jest.advanceTimersByTime(3 * 90_000);
+    await run(getWallet());
+    const wallet = await run(getWallet());
+    expect(wallet.coins).toBe(36);
+    const earnings = await run(getMyEarnings());
+    expect(earnings.totalCoins).toBe(36);
+    expect(earnings.posts[0]).toMatchObject({ unlocks: 3, coins: 36 });
+  });
+
+  it("stops at 6 unlocks per post", async () => {
+    await run(post({ coinPrice: 10 }));
+    jest.advanceTimersByTime(20 * 90_000);
+    const earnings = await run(getMyEarnings());
+    expect(earnings.posts[0].unlocks).toBe(6);
+    expect(earnings.totalCoins).toBe(48);
+  });
+
+  it("earns nothing from a plan-only post", async () => {
+    await run(post({ requiredTier: "plus" }));
+    jest.advanceTimersByTime(10 * 90_000);
+    const earnings = await run(getMyEarnings());
+    expect(earnings.posts).toEqual([]);
+    expect(earnings.totalCoins).toBe(0);
+  });
+
+  it("keeps the lifetime total after the post is deleted", async () => {
+    const created = await run(post({ coinPrice: 15 }));
+    jest.advanceTimersByTime(2 * 90_000);
+    expect((await run(getMyEarnings())).totalCoins).toBe(24);
+    await run(deleteMoodPost(created.id));
+    const earnings = await run(getMyEarnings());
+    expect(earnings.posts).toEqual([]);
+    expect(earnings.totalCoins).toBe(24);
+    expect((await run(getWallet())).coins).toBe(24);
+  });
+});
+
+describe("notifications feed", () => {
+  const MIN = 60_000;
+  const kinds = (events: { kind: string }[]) => events.map((e) => e.kind);
+
+  it("has nothing before 2 minutes", async () => {
+    await run(getMe());
+    jest.advanceTimersByTime(2 * MIN - 5000);
+    expect(await run(listNotifications())).toEqual([]);
+  });
+
+  it("super-likes at 2 minutes and matches at 3", async () => {
+    await run(getMe());
+    jest.advanceTimersByTime(2 * MIN + 1000);
+    const first = await run(listNotifications());
+    expect(kinds(first)).toEqual(["superLike"]);
+    jest.advanceTimersByTime(MIN);
+    const second = await run(listNotifications());
+    expect(kinds(second)).toEqual(["superLike", "match"]);
+    const match = second[1];
+    const matches = await run(listMatches());
+    expect(matches.some((m) => m.id === match.matchId)).toBe(true);
+    const likes = await run(getLikesReceived());
+    expect(likes.count).toBeGreaterThan(0);
+  });
+
+  it("adds the super-liker to the likes received", async () => {
+    await run(getMe());
+    const before = (await run(getLikesReceived())).count;
+    jest.advanceTimersByTime(2 * MIN + 1000);
+    const [event] = await run(listNotifications());
+    const after = await run(getLikesReceived());
+    expect(after.count).toBe(before + 1);
+    // Free plan: only the count.
+    expect(after.pandas).toEqual([]);
+    expect(event.pandaId).toBeDefined();
+  });
+
+  it("makes no double events on repeated calls and pages with after", async () => {
+    await run(getMe());
+    jest.advanceTimersByTime(3 * MIN + 1000);
+    const all = await run(listNotifications());
+    expect(all).toHaveLength(2);
+    expect(await run(listNotifications())).toEqual(all);
+    expect(await run(listNotifications(all[0].id))).toEqual([all[1]]);
+    expect(await run(listNotifications(all[1].id))).toEqual([]);
+    expect(all[0].id < all[1].id).toBe(true);
+  });
+
+  it("alternates every 5 minutes and stops at 3 of each", async () => {
+    await run(getMe());
+    jest.advanceTimersByTime(60 * MIN);
+    const all = await run(listNotifications());
+    expect(kinds(all)).toEqual([
+      "superLike",
+      "match",
+      "superLike",
+      "match",
+      "superLike",
+      "match",
+    ]);
+    expect(new Set(all.map((e) => e.pandaId)).size).toBe(6);
+  });
+
+  it("does not match a panda that is already matched or blocked", async () => {
+    await run(getMe());
+    const matched = (await run(listMatches())).map((m) => m.pandaId);
+    await run(blockPanda("p1"));
+    jest.advanceTimersByTime(60 * MIN);
+    const all = await run(listNotifications());
+    for (const e of all) {
+      expect(matched).not.toContain(e.pandaId);
+      expect(e.pandaId).not.toBe("p1");
+    }
+  });
+
+  it("creates an earnings event for each fan unlock", async () => {
+    await run(
+      createMoodPost({
+        photo: {
+          uri: "x",
+          width: 1,
+          height: 1,
+          dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+        },
+        caption: "hi",
+        coinPrice: 15,
+      }),
+    );
+    jest.advanceTimersByTime(2 * 90_000);
+    const events = (await run(listNotifications())).filter(
+      (e) => e.kind === "earnings",
+    );
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({ coins: 12 });
+    expect(events[0].postId).toBeDefined();
+    expect(events[0].pandaId).toBeDefined();
+    // Settling through the wallet first does not lose or repeat them.
+    expect(
+      (await run(listNotifications())).filter((e) => e.kind === "earnings"),
+    ).toHaveLength(2);
+  });
+
+  it("upcomingNotifications predicts without changing anything", async () => {
+    await run(getMe());
+    await run(
+      createMoodPost({
+        photo: {
+          uri: "x",
+          width: 1,
+          height: 1,
+          dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+        },
+        caption: "hi",
+        coinPrice: 15,
+      }),
+    );
+    const matchesBefore = await run(listMatches());
+    const coinsBefore = (await run(getWallet())).coins;
+    const upcoming = await run(upcomingNotifications(Date.now() + 10 * MIN));
+    expect(kinds(upcoming)).toEqual(
+      expect.arrayContaining(["earnings", "superLike", "match"]),
+    );
+    const times = upcoming.map((e) => e.createdAt);
+    expect([...times].sort()).toEqual(times);
+    expect(await run(listMatches())).toEqual(matchesBefore);
+    expect((await run(getWallet())).coins).toBe(coinsBefore);
+    expect(await run(listNotifications())).toEqual([]);
+    // The predicted match is the one that gets made.
+    jest.advanceTimersByTime(10 * MIN);
+    const real = await run(listNotifications());
+    const predicted = upcoming.find((e) => e.kind === "match");
+    expect(real.find((e) => e.kind === "match")?.matchId).toBe(
+      predicted?.matchId,
+    );
   });
 });

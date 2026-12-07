@@ -1,6 +1,7 @@
 import { getPandaById, isImpostor } from "../../data";
 import {
   isValidImageDataUrl,
+  MAX_CHAT_HISTORY,
   MAX_CHAT_PHOTOS,
   MAX_TOTAL_IMAGE_BYTES,
   gifNote,
@@ -18,7 +19,6 @@ const EMOJI_TOKENS = Object.keys(customEmojis)
 
 const DEFAULT_URL = "https://ai.paraloncloud.com/v1/chat/completions";
 const DEFAULT_MODEL = "qwen3.8-27b";
-const MAX_MESSAGES = 20;
 const MAX_TEXT = 1000;
 
 type Incoming = {
@@ -94,6 +94,8 @@ export async function POST(request: Request) {
       return Response.json({ error: "Message too large." }, { status: 413 });
     }
     body = JSON.parse(raw);
+    if (typeof body !== "object" || body === null)
+      throw new Error("Not an object");
   } catch {
     return Response.json({ error: "Invalid JSON." }, { status: 400 });
   }
@@ -109,7 +111,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid photos." }, { status: 400 });
   }
   // Skips bad entries so one odd message can't block a chat for good.
-  const thread = rawMessages.filter(isIncoming).slice(-MAX_MESSAGES);
+  const thread = rawMessages.filter(isIncoming).slice(-MAX_CHAT_HISTORY);
   if (thread.length === 0) {
     return Response.json({ error: "Invalid messages." }, { status: 400 });
   }

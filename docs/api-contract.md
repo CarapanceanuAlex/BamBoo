@@ -92,6 +92,7 @@ type UserProfile = {
 | PUT    | `/me/privacy`               | `PrivacySettings`                                    | `PrivacySettings`                                                                                                                                                                          |
 | GET    | `/me/notification-settings` | –                                                    | `NotificationSettings`                                                                                                                                                                     |
 | PUT    | `/me/notification-settings` | `NotificationSettings`                               | `NotificationSettings`                                                                                                                                                                     |
+| GET    | `/me/notifications`         | query `after=<id>` (optional)                        | `AppNotification[]`, oldest first, only events after `after`. See "Notifications" below                                                                                                    |
 | DELETE | `/me`                       | –                                                    | `204`. Deletes the user's data (profile, photos, swipes, matches, messages, blocks, settings)                                                                                              |
 
 - `coords` come from the device (expo-location) during profile setup; on web, or when permission is denied, the user types the city and `coords` may be missing. The server computes every `distanceKm` from the user's `coords`. **Mock only:** `expo/src/api/index.ts` scatters the mock pandas 1 to 50 km around the user (seeded by panda id) so distances look right anywhere; the real backend uses true positions. If the user edits the city text, the app drops `coords`, so send none and fall back.
@@ -112,13 +113,27 @@ type NotificationSettings = {
   newMatches: boolean;
   messages: boolean;
   superLikes: boolean;
+  earnings: boolean;
 }; // defaults: all true
+type AppNotification = {
+  id: string; // increasing, so `after=<id>` pages
+  kind: "match" | "message" | "earnings" | "superLike";
+  createdAt: string;
+  pandaId?: string;
+  matchId?: string; // match, message
+  postId?: string; // earnings
+  coins?: number; // earnings: my share
+  count?: number; // earnings: unlocks the event stands for
+  preview?: string; // message
+};
 ```
 
 - **Photos:** up to 6 per profile, `photos[0]` is the main photo. Reorder (set as main) and removal both arrive as the new `photos` array in `PUT /me/profile`; on Save the app uploads new photos (`POST /me/photos`), sends `PUT /me/profile`, then calls `DELETE /me/photos/{photoId}` for removed ones (best effort). A user profile needs 1 to 6 photos: reject anything else with `400`, and never let a delete leave 0. Photo `id`s must be unique.
 - **Preferences:** Discover's filter sheet and the Discovery preferences screen edit the same `DiscoveryPreferences`. Filtering still runs in the app.
 - **Privacy:** apply `showDistance` and `showStatus` to what other users get from `/discover`, `/matches` and chats (omit `distanceKm`, omit `status`). `paused: true` leaves the user out of everyone's `/discover`; existing matches and chats keep working.
-- **Notification settings:** the app only stores them. Use them when the backend sends pushes (not built yet).
+- **Notification settings:** one flag per kind (`newMatches` = `match`, `messages` = `message`, `superLikes` = `superLike`, `earnings` = `earnings`). The app applies them to its banners and system notifications; the server must apply them to pushes too.
+- **Notifications:** the app polls `GET /me/notifications?after=<id>` every 15 seconds while open and keeps the last id. Events, oldest first: `match` (a mutual like; `pandaId`, `matchId`), `superLike` (a panda super-liked me; `pandaId`, and the app hides the name on plans that cannot see who liked), `earnings` (one per credited coin unlock of my post; `postId`, `pandaId`, `coins` = my share). New chat messages are not in this feed: the app sees them in the chats. The first read after opening the app sets the cursor only. The mock also simulates a super-like 2 minutes after the data began, a match at 3 minutes, then one every 5 minutes alternately (3 of each at most); the backend sends real events instead.
+- **Push (backend, later):** `POST /me/push-tokens { token, platform }` stores an Expo push token. The server then sends Expo push for these four events, honouring the user's notification settings, with `data: { url }` (`/chat/<matchId>`, `/earnings`, `/likes`, or `/paywall?perk=whoLikedYou` for a super-like the plan cannot see). Today the app schedules local notifications for the mock's predictable events instead; that is mock only.
 - **Delete account:** `DELETE /me` must also delete the user in Auth0 through the Auth0 Management API (scope `delete:users`, from the backend only); the app cannot delete Auth0 users. After the call the app logs out of Auth0.
 - **Not wired yet:** the app currently puts the picked image's local `uri` straight into `photos`. With the backend it will first upload to `POST /me/photos`, then send the returned `Photo` in `PUT /me/profile`. Store files in object storage (e.g. R2/S3/Vercel Blob), not in Postgres.
 
@@ -336,6 +351,9 @@ type MoodComment = {
 | GET    | `/mood/posts/{id}/comments` | –                                               | `MoodComment[]`, newest first, replies included (the client groups them), without comments by blocked pandas and without replies whose parent is hidden; `commentCount` of the post counts replies too                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | POST   | `/mood/posts/{id}/comments` | `{ text?, gif?, gift?, replyTo?, clientId }`    | `MoodComment`. `403` on a locked post; `400` when empty (no text, gif or gift), over 300 characters, `gif` is not a `https://static.klipy.com/` URL with a positive size, or the `gift` is unknown or more than the wallet holds (nothing is stored); `404` when `replyTo` is not a visible comment of this post. `gift.count` leaves the sender's wallet once per `clientId` (the creator receives nothing in the mock). `replyTo` = id of the comment or reply that was tapped; the server sets `parentId` (its top-level parent) and `replyToAuthorId` (its author). The same `clientId` returns the stored comment |
 | PUT    | `/mood/comments/{id}/like`  | `{ liked: boolean }`                            | `204`. Idempotent; `404` for an unknown comment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| GET    | `/me/earnings`              | –                                               | `CreatorEarnings`: `{ sharePercent: 80, totalCoins, posts: [{ postId, caption, photoUrl?, coinPrice, unlocks, coins }] }`. Posts are my own with a `coinPrice`, newest first; `totalCoins` is lifetime and survives deleting a post                                                                                                                                                                                                                                                                                                                                                                                    |
+
+- **Creator earnings:** when a viewer unlocks a post with coins, the creator's wallet gets `floor(price * 80 / 100)` coins (15 becomes 12). Plan-only posts (`requiredTier`, no `coinPrice`) earn nothing; viewers with the plan see them free. Deleting a post drops it from `/me/earnings` `posts` but keeps `totalCoins` and the coins. Mock only: pandas fake-unlock each coin-priced own post every 90 seconds (up to 6 per post), credited once on the next `GET /me/wallet` or `GET /me/earnings`.
 
 - A locked post should not send its media to clients that cannot see it (the mock sends it so the card can show a blurred preview).
 - Reaction GIFs come from Klipy through the app's own server route `GET /api/gifs` (`src/app/api/gifs+api.ts`, key `KLIPY_API_KEY`); the backend only stores the `{ url, width, height, title? }` the app sends, and accepts only `https://static.klipy.com/` URLs (`400` otherwise).

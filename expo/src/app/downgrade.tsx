@@ -28,6 +28,8 @@ export default function DowngradeScreen() {
   const [error, setError] = useState("");
   // Set once the switch succeeded: the plan is Free now, but the page goes back instead of redirecting.
   const left = useRef(false);
+  // A ref too: a second tap before busy renders would change the plan and go back twice.
+  const leaving = useRef(false);
 
   const back = () =>
     router.canGoBack() ? router.back() : router.replace("/shop");
@@ -46,6 +48,8 @@ export default function DowngradeScreen() {
   const lastPage = lost.length + 1;
 
   const leave = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
     setBusy(true);
     setError("");
     try {
@@ -54,6 +58,7 @@ export default function DowngradeScreen() {
       back();
     } catch (e) {
       setError(userMessage(e, "Could not change your plan. Try again."));
+      leaving.current = false;
       setBusy(false);
     }
   };

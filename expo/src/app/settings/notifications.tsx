@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Text } from "react-native";
+import { Linking, Platform, Text } from "react-native";
 
 import { userMessage } from "../../api";
+import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { FieldError } from "../../components/FieldError";
 import { SettingsScreen } from "../../components/SettingsScreen";
 import { ToggleRow } from "../../components/ToggleRow";
+import { useNotifications } from "../../state/notifications";
 import { useSettings, type ReadySettings } from "../../state/settings";
 import type { NotificationSettings } from "../../types";
 
@@ -13,7 +15,48 @@ const rows: { key: keyof NotificationSettings; label: string }[] = [
   { key: "newMatches", label: "New matches" },
   { key: "messages", label: "Messages" },
   { key: "superLikes", label: "Super-likes" },
+  { key: "earnings", label: "Earnings" },
 ];
+
+// What this device allows, and the way to change it: a button to ask, or the system settings once it was refused.
+function PermissionNote() {
+  const { permission, requestPermission } = useNotifications();
+  if (permission === null || permission === "unsupported") return null;
+  if (permission === "granted") {
+    return (
+      <Text className="text-caption text-muted">
+        Notifications are on for this device.
+      </Text>
+    );
+  }
+  if (permission === "denied") {
+    return Platform.OS === "web" ? (
+      <Text className="text-caption text-muted">
+        Notifications are blocked. Allow them for this site in your browser
+        settings.
+      </Text>
+    ) : (
+      <>
+        <Text className="text-caption text-muted">
+          Notifications are blocked for BamBoo on this device.
+        </Text>
+        <Button
+          variant="secondary"
+          icon="cog-outline"
+          label="Open settings"
+          onPress={() => void Linking.openSettings()}
+        />
+      </>
+    );
+  }
+  return (
+    <Button
+      icon="bell-outline"
+      label="Allow notifications"
+      onPress={() => void requestPermission()}
+    />
+  );
+}
 
 function NotificationsBody({ settings }: { settings: ReadySettings }) {
   const [error, setError] = useState("");
@@ -37,9 +80,11 @@ function NotificationsBody({ settings }: { settings: ReadySettings }) {
         ))}
       </Card>
       <Text className="text-caption text-muted">
-        BamBoo does not send notifications yet. Your choices are saved for when
-        it does.
+        Matches, messages, super-likes and earnings show up as a banner while
+        BamBoo is open, and as a system notification when it is not. Your
+        choices apply to both.
       </Text>
+      <PermissionNote />
       {error ? <FieldError>{error}</FieldError> : null}
     </>
   );

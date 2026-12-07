@@ -93,3 +93,10 @@ export function paywallLabel(post: Gate): string | null {
   ].filter(Boolean);
   return parts.length ? `Paywalled · ${parts.join(" or ")}` : null;
 }
+
+// Creators keep this share of every coin unlock of their posts; the platform keeps the rest.
+export const CREATOR_SHARE_PERCENT = 80;
+
+// Coins credited to the creator for one unlock at `coins` (rounded down). Plan-only posts have no price, so earn nothing.
+export const creatorShare = (coins: number) =>
+  Math.floor((coins * CREATOR_SHARE_PERCENT) / 100);

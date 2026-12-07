@@ -121,11 +121,13 @@ export function usePackPurchase(returning: boolean) {
   };
 
   const retry = async () => {
-    if (!pendingId) return;
+    if (!pendingId || starting.current) return;
+    starting.current = true;
     setBusy(true);
     try {
       await settleSafe(pendingId);
     } finally {
+      starting.current = false;
       if (mounted.current) setBusy(false);
     }
   };
@@ -144,8 +146,18 @@ export function usePackPurchase(returning: boolean) {
     // Drop the param so a later visit is a plain one.
     router.setParams({ payment: undefined });
     if (!id) return;
+    // Hold new purchases while it settles, or a second checkout would overwrite the stored id.
+    starting.current = true;
     // Deferred a tick so no state is set during the effect itself.
-    void Promise.resolve().then(() => settleSafe(id));
+    void Promise.resolve().then(async () => {
+      setBusy(true);
+      try {
+        await settleSafe(id);
+      } finally {
+        starting.current = false;
+        if (mounted.current) setBusy(false);
+      }
+    });
     // settleSafe only reads refs, state setters and creditPack; running once per ready wallet is intended.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);

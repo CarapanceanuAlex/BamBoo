@@ -67,3 +67,23 @@ export async function saveOnboardingSeen(): Promise<void> {
     // ignore
   }
 }
+
+// Phones ask for notification permission once, on the first signed-in launch.
+const NOTIFICATIONS_ASKED_KEY = "bamboo.notificationsAsked.v1";
+
+// Never throws: an unreadable store counts as asked, so a broken device is not prompted on every launch.
+export async function loadNotificationsAsked(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(NOTIFICATIONS_ASKED_KEY)) === "1";
+  } catch {
+    return true;
+  }
+}
+
+export async function saveNotificationsAsked(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(NOTIFICATIONS_ASKED_KEY, "1");
+  } catch {
+    // ignore
+  }
+}

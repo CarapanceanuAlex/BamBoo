@@ -35,11 +35,27 @@ export type PrivacySettings = {
   paused: boolean;
 };
 
-// GET/PUT /me/notification-settings. Stored for the backend's future pushes; the app shows no notifications yet.
+// GET/PUT /me/notification-settings. Each flag turns one kind of notification on or off.
 export type NotificationSettings = {
   newMatches: boolean;
   messages: boolean;
   superLikes: boolean;
+  earnings: boolean;
+};
+
+// One event from GET /me/notifications (oldest first). Messages are not in the feed: the app sees them in the chats.
+export type AppNotification = {
+  id: string;
+  kind: "match" | "message" | "earnings" | "superLike";
+  createdAt: string;
+  pandaId?: string;
+  matchId?: string;
+  postId?: string;
+  coins?: number;
+  // Earnings: how many unlocks this event stands for (grouped events).
+  count?: number;
+  // Message: what the chat list would show for it.
+  preview?: string;
 };
 
 export type Block = { pandaId: string; blockedAt: string };
@@ -133,4 +149,22 @@ export type Wallet = {
   extraUndos: number;
   // When the free daily claim is possible again (next local midnight); null = claimable now.
   nextDailyClaimAt: string | null;
+};
+
+// One of my paywalled posts in GET /me/earnings: only coin unlocks earn.
+export type EarningsPost = {
+  postId: string;
+  caption: string;
+  photoUrl?: string;
+  coinPrice: number;
+  unlocks: number;
+  // My share of those unlocks.
+  coins: number;
+};
+
+// GET /me/earnings. `totalCoins` is lifetime and survives deleting a post.
+export type CreatorEarnings = {
+  sharePercent: number;
+  totalCoins: number;
+  posts: EarningsPost[];
 };

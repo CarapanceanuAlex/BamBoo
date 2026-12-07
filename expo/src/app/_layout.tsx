@@ -18,12 +18,14 @@ import { useNativePageViews } from "../analytics";
 import { BambooCanopy, SumiBackdrop, TopFade } from "../components/Decor";
 import { CurrencyBurst } from "../components/CurrencyBurst";
 import { LeafGust } from "../components/LeafGust";
+import { NotificationBanner } from "../components/NotificationBanner";
 import { PushedScene, useSceneTop } from "../components/PushedScene";
 import { Button } from "../components/Button";
 import { ErrorState } from "../components/ErrorState";
 import { FieldError } from "../components/FieldError";
 import { LoadingState } from "../components/LoadingState";
 import { MatchesProvider } from "../state/matches";
+import { NotificationsProvider } from "../state/notifications";
 import { MoodProvider } from "../state/mood";
 import { OnboardingProvider } from "../state/onboarding";
 import { SessionProvider, useEntry, useSession } from "../state/session";
@@ -84,6 +86,7 @@ const scrollUnderRoutes = new Set([
   // SettingsScreen pages.
   "paywall",
   "likes",
+  "earnings",
   "new-post",
   "settings/account",
   "settings/subscription",
@@ -113,9 +116,11 @@ export default function RootLayout() {
                         <MatchesProvider>
                           <MoodProvider>
                             <StatusProvider>
-                              <SwipeRequestProvider>
-                                <AppShell />
-                              </SwipeRequestProvider>
+                              <NotificationsProvider>
+                                <SwipeRequestProvider>
+                                  <AppShell />
+                                </SwipeRequestProvider>
+                              </NotificationsProvider>
                             </StatusProvider>
                           </MoodProvider>
                         </MatchesProvider>
@@ -245,6 +250,7 @@ function AppShell() {
                   <Stack.Screen name="likes" options={sheetOptions} />
                   <Stack.Screen name="new-post" options={newPostOptions} />
                   <Stack.Screen name="report" options={sheetOptions} />
+                  <Stack.Screen name="earnings" />
                   <Stack.Screen name="settings/account" />
                   <Stack.Screen name="settings/subscription" />
                   <Stack.Screen name="settings/preferences" />
@@ -263,6 +269,8 @@ function AppShell() {
             </NavigationThemeProvider>
           </SafeAreaView>
         </CurrencyBurst>
+        {/* Inside LeafGust, so a swipe that sends it away blows leaves too. */}
+        <NotificationBanner />
       </LeafGust>
     </View>
   );

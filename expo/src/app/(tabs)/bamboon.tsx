@@ -1,7 +1,9 @@
-import { useIsFocused } from "expo-router";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Platform,
+  Pressable,
   ScrollView,
   Text,
   View,
@@ -22,11 +24,14 @@ import { useBottomNavHeight } from "../../components/BottomNav";
 import { useSceneTop } from "../../components/PushedScene";
 import { isPageActive, pageIndex } from "../../moodReels";
 import { useMood } from "../../state/mood";
+import { useAppTheme } from "../../theme";
 
 // BamBOOning: creators' posts as full-page reels you swipe through, one per page; some are locked behind a plan or coins.
 export default function MoodScreen() {
   // Pages end above the absolutely positioned bottom nav, whatever the safe-area inset.
   const navHeight = useBottomNavHeight();
+  const router = useRouter();
+  const { colors, ui } = useAppTheme();
   const sceneTop = useSceneTop();
   const focused = useIsFocused();
   const reduced = useReducedMotion();
@@ -131,13 +136,30 @@ export default function MoodScreen() {
             <View style={{ pointerEvents: "auto" }}>
               <BambooCounter />
             </View>
-            <Text
-              accessibilityRole="header"
-              accessibilityLabel="BamBOOning"
-              className="text-title font-extrabold text-ink"
-            >
-              Bam<Text className="text-primary">BOO</Text>ning
-            </Text>
+            <View className="flex-row items-center gap-3">
+              <Text
+                accessibilityRole="header"
+                accessibilityLabel="BamBOOning"
+                className="text-title font-extrabold text-ink"
+              >
+                Bam<Text className="text-primary">BOO</Text>ning
+              </Text>
+              {/* Earnings one tap from the reels, not only from Account. */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Creator earnings"
+                hitSlop={6}
+                onPress={() => router.push("/earnings")}
+                className="h-11 w-11 items-center justify-center rounded-full border border-border bg-card active:opacity-80"
+                style={{ pointerEvents: "auto" }}
+              >
+                <MaterialCommunityIcons
+                  name="cash-multiple"
+                  size={ui(22)}
+                  color={colors.ink}
+                />
+              </Pressable>
+            </View>
           </View>
         </View>
       </View>

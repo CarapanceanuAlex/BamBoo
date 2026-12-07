@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 
 import { userMessage } from "../api";
@@ -60,6 +60,8 @@ export function ProfileSteps({
   const draft = useProfileDraft();
   const [index, setIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  // A ref too: a double tap before submitting renders would upload every photo twice.
+  const saving = useRef(false);
   const step = steps[index];
   const last = index === steps.length - 1;
   // Location is the last step: the device fix is only asked for once the user gets there.
@@ -73,12 +75,15 @@ export function ProfileSteps({
       return;
     }
     if (draft.locating) return;
+    if (saving.current) return;
+    saving.current = true;
     setSubmitting(true);
     try {
       await onSubmit(draft.toProfile());
     } catch (error) {
       draft.setFormError(userMessage(error, "Could not save."));
     } finally {
+      saving.current = false;
       setSubmitting(false);
     }
   };

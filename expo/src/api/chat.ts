@@ -1,5 +1,6 @@
 import {
   base64Bytes,
+  MAX_CHAT_HISTORY,
   MAX_CHAT_PHOTOS,
   MAX_TOTAL_IMAGE_BYTES,
 } from "../chatPhotos";
@@ -29,13 +30,15 @@ export async function fetchPandaReply(
   pandaId: string,
   messages: Message[],
 ): Promise<string> {
-  const images = imagesFor(messages);
+  // The server keeps only these; a whole long chat would trip its size limit (413) for good.
+  const recent = messages.slice(-MAX_CHAT_HISTORY);
+  const images = imagesFor(recent);
   const res = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       pandaId,
-      messages: messages.map((m) => ({
+      messages: recent.map((m) => ({
         sender: m.sender === "me" ? "me" : "panda",
         text: m.text,
         ...(m.photos?.length ? { photoCount: m.photos.length } : {}),

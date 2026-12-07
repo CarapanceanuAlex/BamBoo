@@ -1,7 +1,8 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Image,
   Platform,
   Pressable,
@@ -164,10 +165,11 @@ function LockedPost({ post }: { post: MoodPost }) {
   );
 }
 
-// The share sheet exists on phones; on the web only where the browser has navigator.share.
-const canShare =
+// The share sheet exists on phones; on the web only where the browser has navigator.share. Elsewhere the link is copied.
+const hasShareSheet =
   Platform.OS !== "web" ||
   (typeof navigator !== "undefined" && "share" in navigator);
+const COPIED_MS = 1500;
 
 // A round panel over the media for the right-hand buttons: readable on any photo, light or dark.
 const railPill =
@@ -238,6 +240,14 @@ export function MoodReel({
   const [pageWidth, setPageWidth] = useState(0);
   const lastTap = useRef(0);
   const pop = useSharedValue(0);
+  // A check on the share button for a moment after the link went to the clipboard.
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    AccessibilityInfo.announceForAccessibility("Link copied");
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const creator = usePostCreator(post);
   if (!creator) return null;
   const mine = isOwnPost(post);
@@ -245,9 +255,17 @@ export function MoodReel({
 
   const openComments = () => onOpenComments(post.id);
   const share = () => {
-    Share.share({
-      message: `Check out ${creator.name} on BamBOOning`,
-    }).catch(() => {});
+    const message = `Check out ${creator.name} on BamBOOning`;
+    const url =
+      Platform.OS === "web" ? `${window.location.origin}/bamboon` : undefined;
+    if (hasShareSheet) {
+      Share.share(url ? { message, url } : { message }).catch(() => {});
+      return;
+    }
+    navigator.clipboard
+      ?.writeText(`${message} ${url}`)
+      .then(() => setCopied(true))
+      .catch(() => {});
   };
   // Double tap likes (never unlikes), with a heart popping up in the middle.
   const tapPhoto = () => {
@@ -446,20 +464,20 @@ export function MoodReel({
             />
           </Pressable>
         ) : null}
-        {canShare ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Share ${creator.name}'s post`}
-            onPress={share}
-            className={`${railPill} h-[52px] active:opacity-80`}
-          >
-            <MaterialCommunityIcons
-              name="share-variant-outline"
-              size={ui(24)}
-              color={colors.ink}
-            />
-          </Pressable>
-        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            copied ? "Link copied" : `Share ${creator.name}'s post`
+          }
+          onPress={share}
+          className={`${railPill} h-[52px] active:opacity-80`}
+        >
+          <MaterialCommunityIcons
+            name={copied ? "check" : "share-variant-outline"}
+            size={ui(24)}
+            color={copied ? colors.primary : colors.ink}
+          />
+        </Pressable>
       </View>
     </View>
   );

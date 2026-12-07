@@ -99,7 +99,8 @@ export function CommentComposer({
         ...(target ? { replyingTo: target } : {}),
         clientId,
       });
-      setFailed(null);
+      // Only this send's record: another draft's failure must keep its clientId for the retry.
+      setFailed((f) => (f?.id === clientId ? null : f));
     } catch (e) {
       // Taken back: the draft returns, except where the user already started something new.
       setFailed({ id: clientId, draft });

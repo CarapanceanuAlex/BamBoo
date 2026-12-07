@@ -8,6 +8,8 @@ import {
 } from "../data/moodPosts";
 import {
   coinUnlockError,
+  CREATOR_SHARE_PERCENT,
+  creatorShare,
   isOwnPost,
   isPostLocked,
   MAX_COMMENT_LENGTH,
@@ -17,7 +19,7 @@ import {
 import { isValidEmail } from "../account";
 import { isValidImageDataUrl, messagePreview } from "../chatPhotos";
 import { INVALID_GIF_MESSAGE, isSentGif } from "../gifsKlipy";
-import { giftNames, MAX_GIFT_COUNT } from "../gifts";
+import { giftKinds, giftNames, MAX_GIFT_COUNT } from "../gifts";
 import { defaultFilters } from "../filters";
 import { maxReportDetails } from "../reports";
 import {
@@ -43,10 +45,12 @@ import {
   tierIds,
 } from "../tiers";
 import type {
+  AppNotification,
   Gift,
   Block,
   Boost,
   Coords,
+  CreatorEarnings,
   DiscoveryPreferences,
   LikeOptions,
   LikesReceived,
@@ -145,6 +149,16 @@ type UserData = {
     // Posts this user made (shown only to them in the mock), newest last.
     posts: MoodPostSeed[];
   };
+  // Mock only: coins earned from unlocks of my posts. `fans` lists the pandas that unlocked each post (credited once);
+  // `total` is lifetime and survives deleting a post.
+  earnings: { total: number; fans: Record<string, string[]> };
+  // Notification events, oldest first, ids increasing (GET /me/notifications). Mock only: `createdAt` (ms) is when this data
+  // began, `activityDone` how many simulated events happened, `superLikedBy` the pandas that super-liked me.
+  feed: AppNotification[];
+  feedSeq: number;
+  createdAt: number;
+  activityDone: number;
+  superLikedBy: string[];
 };
 
 const db: Record<string, UserData> = {};
@@ -164,7 +178,12 @@ function requireData(): { user: ApiUser; data: UserData } {
     threads: {},
     preferences: defaultFilters,
     privacy: { showDistance: true, showStatus: true, paused: false },
-    notifications: { newMatches: true, messages: true, superLikes: true },
+    notifications: {
+      newMatches: true,
+      messages: true,
+      superLikes: true,
+      earnings: true,
+    },
     blocks: [],
     tier: "free",
     renewsAt: null,
@@ -188,6 +207,12 @@ function requireData(): { user: ApiUser; data: UserData } {
       likedComments: new Set(),
       posts: [],
     },
+    earnings: { total: 0, fans: {} },
+    feed: [],
+    feedSeq: 0,
+    createdAt: Date.now(),
+    activityDone: 0,
+    superLikedBy: [],
   };
   return { user: apiUser, data: db[apiUser.id] };
 }
@@ -495,15 +520,16 @@ const giftWalletKey = {
 } as const;
 // Takes a gift out of the wallet: 400 when it is unknown or the wallet is short. Call it once everything else is checked.
 function spendGift(data: UserData, gift: Gift) {
-  const key = giftWalletKey[gift.kind];
+  // includes, not a lookup: "toString" would find an inherited key.
   if (
-    !key ||
+    !giftKinds.includes(gift.kind) ||
     !Number.isInteger(gift.count) ||
     gift.count < 1 ||
     gift.count > MAX_GIFT_COUNT
   ) {
     throw new ApiError("Unknown gift.", 400);
   }
+  const key = giftWalletKey[gift.kind];
   if (data[key] < gift.count) {
     throw new ApiError(
       data[key] < 1
@@ -628,7 +654,11 @@ export async function getLikesReceived(): Promise<LikesReceived> {
     ...data.blocks.map((b) => b.pandaId),
   ]);
   const liked = pandas
-    .filter((p) => likedMeIds.includes(p.id) && !hidden.has(p.id))
+    .filter(
+      (p) =>
+        (likedMeIds.includes(p.id) || data.superLikedBy.includes(p.id)) &&
+        !hidden.has(p.id),
+    )
     .map(withMyDistance);
   return {
     count: liked.length,
@@ -661,8 +691,198 @@ function toWallet(data: UserData, now: Date): Wallet {
   };
 }
 
+// Mock only: there are no other real users, so a panda unlocks each of my coin-priced posts every FAN_UNLOCK_MS after it
+// was posted, up to MAX_FAN_UNLOCKS. Settled lazily, each unlock credited once. The real backend credits on a real unlock.
+const FAN_UNLOCK_MS = 90_000;
+const MAX_FAN_UNLOCKS = 6;
+
+function settleFanUnlocks(data: UserData, now: Date) {
+  for (const post of data.mood.posts) {
+    if (post.coinPrice === undefined) continue;
+    const fans = (data.earnings.fans[post.id] ??= []);
+    const due = Math.min(
+      MAX_FAN_UNLOCKS,
+      Math.floor(
+        (now.getTime() - new Date(post.postedAt).getTime()) / FAN_UNLOCK_MS,
+      ),
+    );
+    for (const panda of pandas) {
+      if (fans.length >= due) break;
+      if (fans.includes(panda.id) || isBlocked(data, panda.id)) continue;
+      fans.push(panda.id);
+      const share = creatorShare(post.coinPrice);
+      data.coins += share;
+      data.earnings.total += share;
+      pushEvent(data, {
+        kind: "earnings",
+        createdAt: now.toISOString(),
+        postId: post.id,
+        pandaId: panda.id,
+        coins: share,
+      });
+    }
+  }
+}
+
+function pushEvent(
+  data: UserData,
+  event: Omit<AppNotification, "id">,
+): AppNotification {
+  const created = {
+    ...event,
+    id: `n-${String(++data.feedSeq).padStart(6, "0")}`,
+  };
+  data.feed.push(created);
+  return created;
+}
+
+// Mock only: there are no other real users, so a panda super-likes me 2 minutes after this data began and one matches
+// with me ("liked you back") at 3, then they alternate every 5 minutes: 3 of each at most. The real backend sends real events.
+const MINUTE_MS = 60_000;
+const ACTIVITY_SLOTS = 6;
+const activityOffset = (slot: number) =>
+  (slot === 0 ? 2 : slot === 1 ? 3 : 3 + (slot - 1) * 5) * MINUTE_MS;
+
+// The simulated events due by `untilMs`, with the pandas they would involve; changes nothing.
+function planActivity(data: UserData, untilMs: number) {
+  const taken = new Set([
+    ...data.matches.map((m) => m.pandaId),
+    ...data.blocks.map((b) => b.pandaId),
+    ...data.superLikedBy,
+  ]);
+  const plan: {
+    kind: "superLike" | "match";
+    pandaId: string;
+    at: number;
+  }[] = [];
+  for (let slot = data.activityDone; slot < ACTIVITY_SLOTS; slot++) {
+    const at = data.createdAt + activityOffset(slot);
+    if (at > untilMs) break;
+    const kind = slot % 2 === 0 ? "superLike" : "match";
+    const pool = pandas.filter(
+      (p) =>
+        !taken.has(p.id) && (kind === "match" || !likedMeIds.includes(p.id)),
+    );
+    // A match gets an AI panda when there is one, so the chat answers.
+    const panda =
+      (kind === "match" ? pool.find((p) => p.kind === "ai") : undefined) ??
+      pool[0];
+    if (!panda) break;
+    taken.add(panda.id);
+    plan.push({ kind, pandaId: panda.id, at });
+  }
+  return plan;
+}
+
+function settleActivity(data: UserData, now: Date) {
+  const plan = planActivity(data, now.getTime());
+  for (const { kind, pandaId, at } of plan) {
+    const createdAt = new Date(at).toISOString();
+    if (kind === "superLike") {
+      data.superLikedBy.push(pandaId);
+      pushEvent(data, { kind, createdAt, pandaId });
+    } else {
+      const match: Match = {
+        id: `match-${pandaId}-${at}`,
+        pandaId,
+        matchedAt: createdAt,
+        unreadCount: 0,
+      };
+      data.matches = [match, ...data.matches];
+      pushEvent(data, { kind, createdAt, pandaId, matchId: match.id });
+    }
+  }
+  data.activityDone += plan.length;
+}
+
+// GET /me/notifications?after=<id>: events newer than `after`, oldest first.
+export async function listNotifications(
+  after?: string,
+): Promise<AppNotification[]> {
+  const { data } = await begin();
+  const now = new Date();
+  settleFanUnlocks(data, now);
+  settleActivity(data, now);
+  return data.feed.filter((n) => !after || n.id > after);
+}
+
+// Mock only (the phone's background scheduler; not in the api contract): the events that would happen from now to `untilMs`
+// (epoch ms), without creating them. Message events are not predictable and are left out.
+export async function upcomingNotifications(
+  untilMs: number,
+): Promise<AppNotification[]> {
+  const { data } = await begin();
+  const now = Date.now();
+  const upcoming: AppNotification[] = [];
+  for (const post of data.mood.posts) {
+    if (post.coinPrice === undefined) continue;
+    const fans = [...(data.earnings.fans[post.id] ?? [])];
+    for (let n = fans.length + 1; n <= MAX_FAN_UNLOCKS; n++) {
+      const at = Math.max(
+        new Date(post.postedAt).getTime() + n * FAN_UNLOCK_MS,
+        now + 1000,
+      );
+      if (at > untilMs) break;
+      const panda = pandas.find(
+        (p) => !fans.includes(p.id) && !isBlocked(data, p.id),
+      );
+      if (!panda) break;
+      fans.push(panda.id);
+      upcoming.push({
+        id: `upcoming-${post.id}-${n}`,
+        kind: "earnings",
+        createdAt: new Date(at).toISOString(),
+        postId: post.id,
+        pandaId: panda.id,
+        coins: creatorShare(post.coinPrice),
+      });
+    }
+  }
+  for (const { kind, pandaId, at } of planActivity(data, untilMs)) {
+    upcoming.push({
+      id: `upcoming-${kind}-${at}`,
+      kind,
+      createdAt: new Date(Math.max(at, now + 1000)).toISOString(),
+      pandaId,
+      // The id the match gets once it is settled.
+      ...(kind === "match" ? { matchId: `match-${pandaId}-${at}` } : {}),
+    });
+  }
+  return upcoming.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
 export async function getWallet(): Promise<Wallet> {
-  return toWallet((await begin()).data, new Date());
+  const { data } = await begin();
+  const now = new Date();
+  settleFanUnlocks(data, now);
+  settleActivity(data, now);
+  return toWallet(data, now);
+}
+
+// My coin-priced posts, newest first, with what their unlocks earned.
+export async function getMyEarnings(): Promise<CreatorEarnings> {
+  const { data } = await begin();
+  settleFanUnlocks(data, new Date());
+  const posts = data.mood.posts
+    .filter((p) => p.coinPrice !== undefined)
+    .sort((a, b) => b.postedAt.localeCompare(a.postedAt))
+    .map((p) => {
+      const coinPrice = p.coinPrice ?? 0;
+      const unlocks = data.earnings.fans[p.id]?.length ?? 0;
+      return {
+        postId: p.id,
+        caption: p.caption,
+        photoUrl: p.media.kind === "photo" ? p.media.photo.url : undefined,
+        coinPrice,
+        unlocks,
+        coins: unlocks * creatorShare(coinPrice),
+      };
+    });
+  return {
+    sharePercent: CREATOR_SHARE_PERCENT,
+    totalCoins: data.earnings.total,
+    posts,
+  };
 }
 
 // Mock only: the demo account starts with some bamboo and coins (once).
@@ -882,7 +1102,8 @@ export async function setMoodPostLiked(
 export async function unlockMoodPost(postId: string): Promise<Wallet> {
   const { data } = await begin();
   const post = toMoodPost(data, postId);
-  if (!data.mood.unlockedPosts.has(post.id)) {
+  // A post the plan already opens is never charged for.
+  if (post.locked && !data.mood.unlockedPosts.has(post.id)) {
     const problem = coinUnlockError(post, data.coins);
     if (problem) throw new ApiError(problem, 400);
     data.coins -= post.coinPrice ?? 0;

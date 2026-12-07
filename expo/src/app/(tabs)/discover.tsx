@@ -145,7 +145,11 @@ export default function DiscoverScreen() {
     ? getMatch(lastSwipe.matchId)
     : undefined;
   // A pass is undoable only while it still stands: Start over and blocking both void it.
+  // A ref too: a second tap can land before the state renders, and each undo call is charged.
+  const undoing = useRef(false);
+  const [undoBusy, setUndoBusy] = useState(false);
   const canUndo =
+    !undoBusy &&
     lastSwipe !== null &&
     !blockedPandaIds.has(lastSwipe.pandaId) &&
     (lastSwipe.matchId
@@ -162,6 +166,8 @@ export default function DiscoverScreen() {
         setLastSwipe({ pandaId: panda.id, slot });
         return;
       }
+      // Until the like settles, undo must not reach back to the swipe before it.
+      setLastSwipe(null);
       setLikingIds((prev) => [...prev, panda.id]);
       addMatch(panda.id, { superLike: direction === "superlike" })
         .then((match) => {
@@ -214,11 +220,13 @@ export default function DiscoverScreen() {
   };
 
   const handleUndo = async () => {
-    if (!lastSwipe || !canUndo) return;
+    if (!lastSwipe || !canUndo || undoing.current) return;
     if (plan.left("undos") === 0) {
       openPaywall("undos");
       return;
     }
+    undoing.current = true;
+    setUndoBusy(true);
     try {
       await undoSwipe(lastSwipe.pandaId);
     } catch (e) {
@@ -227,6 +235,8 @@ export default function DiscoverScreen() {
       else setLikeError(userMessage(e, "Could not undo. Try again."));
       return;
     } finally {
+      undoing.current = false;
+      setUndoBusy(false);
       void refreshPlan();
     }
     if (lastSwipe.matchId) undoMatch(lastSwipe.matchId);

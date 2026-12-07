@@ -94,16 +94,20 @@ export default function ReportScreen() {
   }, [from, profileFrom, router, navigation]);
 
   // Once reported, the screens underneath show a blocked panda: any way back (gesture, Android or browser
-  // Back) leaves past them like Done does.
+  // Back) leaves past them like Done does. While the report is in flight, back waits for it.
   useEffect(() => {
-    if (!result) return;
+    if (!result && !busy) return;
     navigation.setOptions({ gestureEnabled: false });
-    return navigation.addListener("beforeRemove", (e) => {
+    const unsubscribe = navigation.addListener("beforeRemove", (e) => {
       if (leaving.current) return;
       e.preventDefault();
-      leave();
+      if (result) leave();
     });
-  }, [result, navigation, leave]);
+    return () => {
+      unsubscribe();
+      navigation.setOptions({ gestureEnabled: true });
+    };
+  }, [result, busy, navigation, leave]);
 
   const go = (next: Step) => {
     setForward(next > step);
@@ -219,6 +223,8 @@ export default function ReportScreen() {
             accessibilityRole="button"
             accessibilityLabel="Cancel"
             hitSlop={8}
+            // A report in flight would block after the screen is gone.
+            disabled={busy}
             onPress={close}
             className="min-h-11 justify-center active:opacity-80"
           >

@@ -1,6 +1,8 @@
 import { giftLabel } from "./gifts";
 import type { ChatPhoto, Gift, SentGif } from "./types";
 
+// The model sees only this many recent messages; the client sends no more.
+export const MAX_CHAT_HISTORY = 20;
 export const MAX_CHAT_PHOTOS = 4;
 // Per image, after the picker's JPEG compression (quality 0.5).
 export const MAX_IMAGE_BYTES = 1_500_000;

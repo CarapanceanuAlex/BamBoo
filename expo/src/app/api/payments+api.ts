@@ -35,6 +35,8 @@ export async function POST(request: Request) {
   let body: { tier?: unknown; pack?: unknown; redirectUrl?: unknown };
   try {
     body = await request.json();
+    if (typeof body !== "object" || body === null)
+      throw new Error("Not an object");
   } catch {
     return Response.json({ error: "Invalid JSON." }, { status: 400 });
   }

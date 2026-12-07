@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Image } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useReducedMotion,
@@ -30,7 +31,14 @@ export function BestSellerSticker({
   const wiggle = useSharedValue(0);
 
   useEffect(() => {
-    if (reduced) return;
+    // Turning reduced motion on while mounted must stop the loop, not just skip starting it.
+    if (reduced) {
+      cancelAnimation(pulse);
+      cancelAnimation(wiggle);
+      pulse.set(1);
+      wiggle.set(0);
+      return;
+    }
     const ease = Easing.inOut(Easing.quad);
     pulse.set(
       withRepeat(
@@ -57,6 +65,10 @@ export function BestSellerSticker({
         -1,
       ),
     );
+    return () => {
+      cancelAnimation(pulse);
+      cancelAnimation(wiggle);
+    };
   }, [pulse, wiggle, reduced]);
 
   const style = useAnimatedStyle(() => ({

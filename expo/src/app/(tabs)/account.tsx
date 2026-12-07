@@ -287,6 +287,11 @@ export default function AccountScreen() {
           onPress={() => router.push("/settings/account")}
         />
         <MenuRow
+          icon="cash-multiple"
+          label="Creator earnings"
+          onPress={() => router.push("/earnings")}
+        />
+        <MenuRow
           icon="tune-variant"
           label="Discovery preferences"
           onPress={() => router.push("/settings/preferences")}

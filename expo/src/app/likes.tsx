@@ -17,7 +17,7 @@ import type { LikesReceived, Match, Panda } from "../types";
 // Pandas that liked you, for Bamboo+ and Premium; liking back matches at once.
 export default function LikesScreen() {
   const router = useRouter();
-  const { addMatch, matches } = useMatches();
+  const { addMatch, matches, blockedPandaIds } = useMatches();
   const { refresh } = useSubscription();
   const [likes, setLikes] = useState<LikesReceived | null>(null);
   const [failed, setFailed] = useState(false);
@@ -39,7 +39,7 @@ export default function LikesScreen() {
     return () => clearTimeout(timer);
   }, [until]);
 
-  // A new match changes who is left.
+  // A new match or a block changes who is left.
   useEffect(() => {
     let cancelled = false;
     getLikesReceived()
@@ -48,7 +48,7 @@ export default function LikesScreen() {
     return () => {
       cancelled = true;
     };
-  }, [matches.length, reloadKey, until, expired]);
+  }, [matches.length, blockedPandaIds.size, reloadKey, until, expired]);
 
   const likeBack = async (panda: Panda) => {
     setError("");

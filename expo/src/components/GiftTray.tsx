@@ -97,6 +97,7 @@ export function GiftTray({
           </View>
           <Button
             label={`${actionVerb} ${giftAmount({ kind: selected, count })}`}
+            disabled={max < 1}
             onPress={() => onGift({ kind: selected, count })}
           />
         </>

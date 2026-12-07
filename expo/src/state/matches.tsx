@@ -71,6 +71,8 @@ type MatchesValue = {
   setOpenChat: (matchId: string) => void;
   // Clears only if this chat is still the open one, so a late cleanup can't wipe a newer chat.
   clearOpenChat: (matchId: string) => void;
+  // The chat on screen right now, or null; read it when an event arrives (notifications stay quiet for it).
+  getOpenChatId: () => string | null;
 };
 
 const MatchesContext = createContext<MatchesValue | null>(null);
@@ -319,6 +321,9 @@ function MatchesStore({
     [detachMatch, restoreMatch],
   );
 
+  // Undo: the api's undoSwipe already dropped the match, so only the cache changes (a DELETE would be an unmatch).
+  const undoMatch = detachMatch;
+
   const removeMatch = useCallback(
     (id: string) => {
       const removed = dropMatch(id);
@@ -538,6 +543,8 @@ function MatchesStore({
     if (openChatRef.current === matchId) openChatRef.current = null;
   }, []);
 
+  const getOpenChatId = useCallback(() => openChatRef.current, []);
+
   const replyFailed = useCallback(
     (matchId: string) => failedMatchIds.has(matchId),
     [failedMatchIds],
@@ -564,7 +571,7 @@ function MatchesStore({
       getMatch,
       addMatch,
       removeMatch,
-      undoMatch: dropMatch,
+      undoMatch,
       blockPanda,
       reportPanda,
       unblockPanda,
@@ -576,6 +583,7 @@ function MatchesStore({
       retryReply: requestReply,
       setOpenChat,
       clearOpenChat,
+      getOpenChatId,
     }),
     [
       status,
@@ -593,7 +601,7 @@ function MatchesStore({
       getMatch,
       addMatch,
       removeMatch,
-      dropMatch,
+      undoMatch,
       blockPanda,
       reportPanda,
       unblockPanda,
@@ -605,6 +613,7 @@ function MatchesStore({
       requestReply,
       setOpenChat,
       clearOpenChat,
+      getOpenChatId,
     ],
   );
 

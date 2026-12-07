@@ -100,6 +100,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     sub: string;
     user: User | null;
   } | null>(null);
+  // Signed out: forget the old result, or the same account logging back in looks ready before the api user is set.
+  if (!sub && loaded) setLoaded(null);
 
   // Email may change without a new session; it must not clear the api user.
   useEffect(() => {

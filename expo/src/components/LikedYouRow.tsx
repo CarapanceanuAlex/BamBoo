@@ -22,7 +22,7 @@ export function LikedYouRow() {
   const { colors } = useAppTheme();
   const { tier } = useSubscription();
   // A new match changes who is left, so the count is read again.
-  const { matches } = useMatches();
+  const { matches, blockedPandaIds } = useMatches();
   const [likes, setLikes] = useState<LikesReceived | null>(null);
   const { wallet, flutes } = useWallet();
   const until = wallet?.likesUnlockedUntil ?? null;
@@ -45,7 +45,7 @@ export function LikedYouRow() {
     return () => {
       cancelled = true;
     };
-  }, [tier, matches.length, until, now]);
+  }, [tier, matches.length, blockedPandaIds.size, until, now]);
 
   if (!likes || likes.count === 0) return null;
   const label = `${likes.count} ${likes.count === 1 ? "panda" : "pandas"} liked you`;
