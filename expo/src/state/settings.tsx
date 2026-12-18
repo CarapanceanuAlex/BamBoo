@@ -38,10 +38,14 @@ const SettingsContext = createContext<SettingsValue | null>(null);
 
 // Client cache of the user's saved settings.
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useSession();
+  const { user, getApiAccessToken } = useSession();
   // The key remounts the store, so one user's settings never show for the next.
   return (
-    <SettingsStore key={user?.id ?? "signed-out"} userId={user?.id}>
+    <SettingsStore
+      key={user?.id ?? "signed-out"}
+      userId={user?.id}
+      getApiAccessToken={getApiAccessToken}
+    >
       {children}
     </SettingsStore>
   );
@@ -49,9 +53,11 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
 function SettingsStore({
   userId,
+  getApiAccessToken,
   children,
 }: {
   userId: string | undefined;
+  getApiAccessToken: () => Promise<string | undefined>;
   children: React.ReactNode;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -70,9 +76,9 @@ function SettingsStore({
     if (!userId) return;
     let cancelled = false;
     Promise.all([
-      api.getPreferences(),
-      api.getPrivacy(),
-      api.getNotificationSettings(),
+      getApiAccessToken().then(api.getPreferences),
+      getApiAccessToken().then(api.getPrivacy),
+      getApiAccessToken().then(api.getNotificationSettings),
     ])
       .then(([preferences, privacy, notifications]) => {
         if (!cancelled) commit({ preferences, privacy, notifications });
@@ -85,7 +91,7 @@ function SettingsStore({
       commit(null);
       setFailed(false);
     };
-  }, [userId, reloadKey, commit]);
+  }, [userId, reloadKey, commit, getApiAccessToken]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
@@ -125,10 +131,17 @@ function SettingsStore({
         reload,
         ...loaded,
         updatePreferences: (patch) =>
-          update("preferences", patch, api.updatePreferences),
-        updatePrivacy: (patch) => update("privacy", patch, api.updatePrivacy),
+          update("preferences", patch, async (value) =>
+            api.updatePreferences(value, await getApiAccessToken()),
+          ),
+        updatePrivacy: (patch) =>
+          update("privacy", patch, async (value) =>
+            api.updatePrivacy(value, await getApiAccessToken()),
+          ),
         updateNotifications: (patch) =>
-          update("notifications", patch, api.updateNotificationSettings),
+          update("notifications", patch, async (value) =>
+            api.updateNotificationSettings(value, await getApiAccessToken()),
+          ),
       }
     : { status: failed ? "error" : "loading", reload };
 

@@ -9,6 +9,7 @@ import { pendingPayment, startCheckout, waitForPayment } from "../api/payments";
 import { packById } from "../shop";
 import type { PackId } from "../types";
 import { useWallet } from "./wallet";
+import { useSession } from "./session";
 
 const failureNotice: Record<"failed" | "canceled" | "expired", string> = {
   failed: "The payment failed. Please try again.",
@@ -20,7 +21,8 @@ const failureNotice: Record<"failed" | "canceled" | "expired", string> = {
 // sessionStorage on web), then credits the wallet (the Shop hero counts the coins up). `returning` = the screen was opened with ?payment=pending.
 export function usePackPurchase(returning: boolean) {
   const router = useRouter();
-  const { status, creditPack } = useWallet();
+  const { status, refresh: refreshWallet } = useWallet();
+  const { getApiAccessToken } = useSession();
   const burst = useCurrencyBurst();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -43,7 +45,11 @@ export function usePackPurchase(returning: boolean) {
   };
 
   const settle = async (paymentId: string) => {
-    const result = await waitForPayment(paymentId);
+    const result = await waitForPayment(
+      paymentId,
+      4,
+      await getApiAccessToken(),
+    );
     if (!mounted.current) return;
     if (result.status === "open") {
       setPendingId(paymentId);
@@ -52,7 +58,7 @@ export function usePackPurchase(returning: boolean) {
     }
     if (result.status === "paid" && result.pack) {
       try {
-        await creditPack(result.pack, paymentId);
+        await refreshWallet();
       } catch {
         // The money is taken; keep the id so Check again credits it (the mock never credits one payment twice).
         if (mounted.current) {
@@ -95,7 +101,7 @@ export function usePackPurchase(returning: boolean) {
     try {
       let checkout;
       try {
-        checkout = await startCheckout({ pack });
+        checkout = await startCheckout({ pack }, await getApiAccessToken());
       } catch (e) {
         if (mounted.current) {
           setError(userMessage(e, "Could not start the payment. Try again."));

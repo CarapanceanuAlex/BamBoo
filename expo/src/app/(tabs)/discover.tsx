@@ -22,6 +22,7 @@ import { BambooCounter } from "../../components/BambooCounter";
 import { deckWithAds, type DeckItem } from "../../deckAds";
 import { defaultFilters, filtersActive, matchesFilters } from "../../filters";
 import { useMatches } from "../../state/matches";
+import { useSession } from "../../state/session";
 import { useSettings } from "../../state/settings";
 import { useSubscription } from "../../state/subscription";
 import { useSwipeRequest } from "../../state/swipeRequest";
@@ -54,6 +55,7 @@ export default function DiscoverScreen() {
     dismissSafetyError,
   } = useMatches();
   const settings = useSettings();
+  const { getApiAccessToken } = useSession();
   const plan = useSubscription();
   const { refresh: refreshPlan } = plan;
   // A limit hit opens the paywall on that perk; the card stays.
@@ -99,13 +101,14 @@ export default function DiscoverScreen() {
   useEffect(() => {
     if (profiles !== null || loadFailed) return;
     let cancelled = false;
-    listDiscoverProfiles()
+    getApiAccessToken()
+      .then(listDiscoverProfiles)
       .then((list) => !cancelled && setProfiles(list))
       .catch(() => !cancelled && setLoadFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [profiles, loadFailed]);
+  }, [profiles, loadFailed, getApiAccessToken]);
   // Filters are the saved discovery preferences, so a change here persists.
   const filters =
     settings.status === "ready" ? settings.preferences : defaultFilters;
@@ -162,7 +165,9 @@ export default function DiscoverScreen() {
       setReturnedId(null);
       setLikeError("");
       if (direction === "pass") {
-        passPanda(panda.id);
+        void passPanda(panda.id).catch((error) =>
+          setLikeError(userMessage(error, "Could not save your pass.")),
+        );
         setLastSwipe({ pandaId: panda.id, slot });
         return;
       }
@@ -228,7 +233,7 @@ export default function DiscoverScreen() {
     undoing.current = true;
     setUndoBusy(true);
     try {
-      await undoSwipe(lastSwipe.pandaId);
+      await undoSwipe(lastSwipe.pandaId, await getApiAccessToken());
     } catch (e) {
       const perk = limitPerk(e);
       if (perk) openPaywall(perk);

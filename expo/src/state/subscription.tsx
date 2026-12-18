@@ -47,10 +47,14 @@ export function SubscriptionProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { user } = useSession();
+  const { user, getApiAccessToken } = useSession();
   // The key remounts the store, so one user's plan never shows for the next.
   return (
-    <SubscriptionStore key={user?.id ?? "signed-out"} userId={user?.id}>
+    <SubscriptionStore
+      key={user?.id ?? "signed-out"}
+      userId={user?.id}
+      getApiAccessToken={getApiAccessToken}
+    >
       {children}
     </SubscriptionStore>
   );
@@ -58,9 +62,11 @@ export function SubscriptionProvider({
 
 function SubscriptionStore({
   userId,
+  getApiAccessToken,
   children,
 }: {
   userId: string | undefined;
+  getApiAccessToken: () => Promise<string | undefined>;
   children: React.ReactNode;
 }) {
   const wallet = useWallet();
@@ -82,11 +88,13 @@ function SubscriptionStore({
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    apply(api.getSubscription()).catch(() => !cancelled && setFailed(true));
+    getApiAccessToken()
+      .then((token) => apply(api.getSubscription(token)))
+      .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [userId, reloadKey, apply]);
+  }, [userId, reloadKey, apply, getApiAccessToken]);
 
   // Counters reset at local midnight; this re-renders readers of left() and usage when the day changes.
   const [today, setToday] = useState(() => new Date());
@@ -104,12 +112,12 @@ function SubscriptionStore({
   const refresh = useCallback(
     () =>
       Promise.all([
-        apply(api.getSubscription()).catch((error) =>
-          console.warn("Could not refresh the plan", error),
-        ),
+        getApiAccessToken()
+          .then((token) => apply(api.getSubscription(token)))
+          .catch((error) => console.warn("Could not refresh the plan", error)),
         refreshWallet(),
       ]).then(() => undefined),
-    [apply, refreshWallet],
+    [apply, getApiAccessToken, refreshWallet],
   );
   // A new paid plan also pays its monthly bamboo.
   const changeTier = useCallback(
@@ -117,7 +125,10 @@ function SubscriptionStore({
       apply(api.updateSubscription(tier)).then(() => refreshWallet()),
     [apply, refreshWallet],
   );
-  const startBoost = useCallback(() => apply(api.startBoost()), [apply]);
+  const startBoost = useCallback(
+    () => getApiAccessToken().then((token) => apply(api.startBoost(token))),
+    [apply, getApiAccessToken],
+  );
   // The lantern count lives in the wallet, so that is re-read too.
   const lightLantern = useCallback(
     () => apply(api.lightLantern()).then(() => refreshWallet()),

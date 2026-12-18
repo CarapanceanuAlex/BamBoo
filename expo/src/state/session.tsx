@@ -28,6 +28,8 @@ type SessionValue = {
   logOut: () => Promise<void>;
   // Wipes the user's data through the API, then logs out.
   deleteAccount: () => Promise<void>;
+  // Returns a live API token, or undefined for the demo/mock account.
+  getApiAccessToken: () => Promise<string | undefined>;
   saveProfile: (profile: UserProfile) => Promise<void>;
   // How the user signs in: the demo account, or Auth0 (password or a social provider). Null while signed out.
   login: ({ kind: "demo" } | LoginMethod) | null;
@@ -40,6 +42,7 @@ type SessionValue = {
 const customScheme = "bamboo";
 // Only set when the colleague's API is registered in Auth0; then the access token is made for it.
 const audience = process.env.EXPO_PUBLIC_AUTH0_AUDIENCE || undefined;
+const authScope = "openid profile email offline_access";
 // The Auth0 database connection that holds the passwords (the tenant default unless renamed).
 const dbConnection =
   process.env.EXPO_PUBLIC_AUTH0_DB_CONNECTION ||
@@ -83,6 +86,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     user: auth0User,
     isLoading,
     authorize,
+    getApiCredentials,
     clearSession,
     clearCredentials,
     resetPassword,
@@ -111,8 +115,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!sub) return;
     let cancelled = false;
-    api
-      .getMe()
+    const loadMe = async () => {
+      if (sub !== demoSub && api.backendApiConfigured()) {
+        if (!audience) {
+          throw new api.ApiError(
+            "The Auth0 API audience is not configured.",
+            503,
+          );
+        }
+        const credentials = await getApiCredentials(audience, authScope);
+        return api.verifyBackendSession(credentials.accessToken, sub);
+      }
+      return api.getMe();
+    };
+    loadMe()
       // The demo account starts with a finished profile, so it lands on Discover.
       .then((me) => {
         if (sub === demoSub) api.seedBamboo(DEMO_BAMBOO, DEMO_COINS);
@@ -121,14 +137,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           : me;
       })
       .then((me) => ({ sub, user: me }))
-      .catch(() => ({ sub, user: null }))
+      .catch((error: unknown) => {
+        console.warn("Could not load user data", error);
+        return { sub, user: null };
+      })
       .then((result) => {
         if (!cancelled) setLoaded(result);
       });
     return () => {
       cancelled = true;
     };
-  }, [sub, reloadKey]);
+  }, [getApiCredentials, sub, reloadKey]);
 
   // Only a sub change (log out, other account) clears the api user.
   useEffect(() => () => api.setApiUser(null), [sub]);
@@ -137,6 +156,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setLoaded(null);
     setReloadKey((key) => key + 1);
   }, []);
+
+  const getApiAccessToken = useCallback(async () => {
+    if (demo || !sub || !api.backendApiConfigured()) return undefined;
+    if (!audience) {
+      throw new api.ApiError("The Auth0 API audience is not configured.", 503);
+    }
+    return (await getApiCredentials(audience, authScope)).accessToken;
+  }, [demo, sub, getApiCredentials]);
 
   const logIn = useCallback(
     async ({ signUp = false } = {}) => {
@@ -147,8 +174,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       try {
         await authorize(
           {
-            // offline_access gives a refresh token, so getCredentials() renews silently.
-            scope: "openid profile email offline_access",
+            // offline_access enables silent token renewal.
+            scope: authScope,
             ...(audience ? { audience } : {}),
             // Universal Login opens on the sign-up tab.
             ...(signUp
@@ -182,7 +209,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [clearSession, demo, setDemo]);
 
   const deleteAccount = useCallback(async () => {
-    await api.deleteAccount();
+    await api.deleteAccount(await getApiAccessToken());
     if (demo) {
       setDemo(false);
       return;
@@ -199,39 +226,64 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         );
       }
     }
-  }, [clearSession, clearCredentials, demo, setDemo]);
+  }, [clearSession, clearCredentials, demo, setDemo, getApiAccessToken]);
 
   const saveProfile = useCallback(
     async (profile: UserProfile) => {
       if (!sub) throw new api.ApiError("You are not logged in.", 401);
       const saved = loaded?.user?.profile?.photos ?? [];
-      // Photos only change on the server now: new ones upload, the profile is saved, then removed ones are deleted.
-      const photos = await Promise.all(
-        profile.photos.map((photo) =>
-          saved.some((s) => s.id === photo.id)
-            ? photo
-            : api.uploadPhoto(photo.url),
-        ),
-      );
-      const user = await api.updateMyProfile({ ...profile, photos });
+      const accessToken = await getApiAccessToken();
+      const uploaded: Photo[] = [];
+      const photos: Photo[] = [];
+      const cleanUploadedPhotos = async () => {
+        if (!accessToken) return;
+        await Promise.all(
+          uploaded.map((photo) =>
+            api.deletePhoto(photo.id, accessToken).catch((cleanupError) => {
+              console.warn("Could not clean up uploaded photo", cleanupError);
+            }),
+          ),
+        );
+      };
+      try {
+        for (const photo of profile.photos) {
+          if (saved.some((existing) => existing.id === photo.id)) {
+            photos.push(photo);
+            continue;
+          }
+          const result = await api.uploadPhoto(photo.url, accessToken);
+          uploaded.push(result);
+          photos.push(result);
+        }
+      } catch (error) {
+        await cleanUploadedPhotos();
+        throw error;
+      }
+      let user: User;
+      try {
+        user = await api.updateMyProfile({ ...profile, photos }, accessToken);
+      } catch (error) {
+        if (
+          error instanceof api.ApiError &&
+          error.status !== undefined &&
+          (error.status < 500 || error.status === 502)
+        ) {
+          await cleanUploadedPhotos();
+        }
+        throw error;
+      }
       setLoaded({ sub, user });
-      // Saving first keeps at least one photo stored at every step; a failed cleanup does not undo the save.
-      await Promise.all(
-        saved
-          .filter((s) => !photos.some((p) => p.id === s.id))
-          .map((s) => api.deletePhoto(s.id).catch(() => {})),
-      );
     },
-    [sub, loaded],
+    [getApiAccessToken, sub, loaded],
   );
 
   const updateEmail = useCallback(
     async (next: string) => {
       if (!sub) throw new api.ApiError("You are not logged in.", 401);
-      const user = await api.updateEmail(next);
+      const user = await api.updateEmail(next, await getApiAccessToken());
       setLoaded({ sub, user });
     },
-    [sub],
+    [sub, getApiAccessToken],
   );
 
   // Auth0's own address, not the profile email: an email change in the app only reaches Auth0 once the backend does it.
@@ -265,6 +317,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       logIn,
       logOut,
       deleteAccount,
+      getApiAccessToken,
       saveProfile,
       login: !sub ? null : demo ? { kind: "demo" as const } : loginMethod(sub),
       updateEmail,
@@ -279,6 +332,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     logIn,
     logOut,
     deleteAccount,
+    getApiAccessToken,
     saveProfile,
     updateEmail,
     requestPasswordReset,

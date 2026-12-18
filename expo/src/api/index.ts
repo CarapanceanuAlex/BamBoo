@@ -1,4 +1,5 @@
 // Mock stand-in for the colleague's Neon backend: same async shape as the future REST calls, so only this folder changes then.
+import { Platform } from "react-native";
 import { getMessagesForMatch, initialMatches, pandas } from "../data";
 import { threadParentId } from "../moodThreads";
 import {
@@ -65,6 +66,7 @@ import type {
   Perk,
   PaidTier,
   PrivacySettings,
+  Photo,
   SentGif,
   Wallet,
   Subscription,
@@ -260,13 +262,390 @@ export function withMyDistance(panda: Panda): Panda {
   return { ...panda, coords, distanceKm: haversineKm(mine, coords) };
 }
 
+export const backendBaseUrl = () =>
+  process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+
+export const backendApiConfigured = () => Boolean(backendBaseUrl());
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isUserPhoto(value: unknown): value is UserPhoto {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.url === "string" &&
+    typeof value.thumbUrl === "string" &&
+    typeof value.alt === "string" &&
+    value.source === "user"
+  );
+}
+
+function isPhoto(value: unknown): value is Photo {
+  if (!isRecord(value) || typeof value.id !== "string") return false;
+  if (
+    typeof value.url !== "string" ||
+    typeof value.thumbUrl !== "string" ||
+    typeof value.alt !== "string"
+  ) {
+    return false;
+  }
+  if (value.source === "user") return isUserPhoto(value);
+  return (
+    (value.source === undefined || value.source === "unsplash") &&
+    typeof value.author === "string" &&
+    typeof value.authorUrl === "string" &&
+    typeof value.unsplashUrl === "string"
+  );
+}
+
+function isPanda(value: unknown): value is Panda {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    (value.kind !== "ai" && value.kind !== "user") ||
+    typeof value.name !== "string" ||
+    (value.species !== "giant" && value.species !== "red") ||
+    typeof value.age !== "number" ||
+    typeof value.bio !== "string" ||
+    !Array.isArray(value.photos) ||
+    !value.photos.every(isPhoto) ||
+    !Array.isArray(value.interests) ||
+    !value.interests.every((interest) => typeof interest === "string") ||
+    typeof value.location !== "string" ||
+    typeof value.distanceKm !== "number"
+  ) {
+    return false;
+  }
+  if (
+    value.coords !== undefined &&
+    (!isRecord(value.coords) ||
+      typeof value.coords.lat !== "number" ||
+      typeof value.coords.lng !== "number")
+  ) {
+    return false;
+  }
+  if (
+    value.status !== undefined &&
+    (!isRecord(value.status) ||
+      typeof value.status.text !== "string" ||
+      typeof value.status.updatedAt !== "string")
+  ) {
+    return false;
+  }
+  return (
+    (value.trait === undefined || typeof value.trait === "string") &&
+    (value.personality === undefined ||
+      typeof value.personality === "string") &&
+    (value.tier === undefined ||
+      value.tier === "free" ||
+      value.tier === "plus" ||
+      value.tier === "premium") &&
+    (value.boosted === undefined || typeof value.boosted === "boolean")
+  );
+}
+
+function isMatch(value: unknown): value is Match {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.pandaId === "string" &&
+    typeof value.matchedAt === "string" &&
+    typeof value.unreadCount === "number" &&
+    (value.superLike === undefined || typeof value.superLike === "boolean")
+  );
+}
+
+function isSubscription(value: unknown): value is Subscription {
+  return (
+    isRecord(value) &&
+    (value.tier === "free" ||
+      value.tier === "plus" ||
+      value.tier === "premium") &&
+    (value.renewsAt === null || typeof value.renewsAt === "string") &&
+    isRecord(value.usage) &&
+    typeof value.usage.likes === "number" &&
+    typeof value.usage.superLikes === "number" &&
+    typeof value.usage.undos === "number" &&
+    typeof value.usage.resetsAt === "string" &&
+    isRecord(value.boost) &&
+    typeof value.boost.availableAt === "string" &&
+    (value.boost.activeUntil === null ||
+      typeof value.boost.activeUntil === "string")
+  );
+}
+
+function isServerChatPhoto(value: unknown): value is {
+  url: string;
+  width: number;
+  height: number;
+} {
+  return (
+    isRecord(value) &&
+    typeof value.url === "string" &&
+    typeof value.width === "number" &&
+    typeof value.height === "number"
+  );
+}
+
+function isServerGif(value: unknown): value is SentGif {
+  return (
+    isRecord(value) &&
+    typeof value.url === "string" &&
+    typeof value.width === "number" &&
+    typeof value.height === "number" &&
+    (value.title === undefined || typeof value.title === "string")
+  );
+}
+
+function isServerMessage(value: unknown): value is {
+  id: string;
+  matchId: string;
+  sender: string;
+  text: string;
+  photos?: { url: string; width: number; height: number }[];
+  gift?: Gift;
+  gif?: SentGif;
+  sentAt: string;
+  read: boolean;
+} {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.matchId !== "string" ||
+    typeof value.sender !== "string" ||
+    typeof value.text !== "string" ||
+    typeof value.sentAt !== "string" ||
+    typeof value.read !== "boolean"
+  ) {
+    return false;
+  }
+  if (
+    value.photos !== undefined &&
+    (!Array.isArray(value.photos) || !value.photos.every(isServerChatPhoto))
+  ) {
+    return false;
+  }
+  if (
+    value.gift !== undefined &&
+    (!isRecord(value.gift) ||
+      (value.gift.kind !== "bamboo" &&
+        value.gift.kind !== "lantern" &&
+        value.gift.kind !== "flute") ||
+      typeof value.gift.count !== "number")
+  ) {
+    return false;
+  }
+  return (
+    value.gif === undefined || (isServerGif(value.gif) && isSentGif(value.gif))
+  );
+}
+
+function toMessage(value: {
+  id: string;
+  matchId: string;
+  sender: string;
+  text: string;
+  photos?: { url: string; width: number; height: number }[];
+  gift?: Gift;
+  gif?: SentGif;
+  sentAt: string;
+  read: boolean;
+}): Message {
+  return {
+    id: value.id,
+    matchId: value.matchId,
+    sender: value.sender === apiUser?.id ? "me" : value.sender,
+    text: value.text,
+    ...(value.photos
+      ? {
+          photos: value.photos.map((photo) => ({
+            uri: photo.url,
+            width: photo.width,
+            height: photo.height,
+          })),
+        }
+      : {}),
+    ...(value.gift ? { gift: value.gift } : {}),
+    ...(value.gif ? { gif: value.gif } : {}),
+    sentAt: value.sentAt,
+    read: value.read,
+    status: "sent",
+  };
+}
+
+function isBlock(value: unknown): value is Block {
+  return (
+    isRecord(value) &&
+    typeof value.pandaId === "string" &&
+    typeof value.blockedAt === "string"
+  );
+}
+
+function isPreferences(value: unknown): value is DiscoveryPreferences {
+  return (
+    isRecord(value) &&
+    Number.isInteger(value.minAge) &&
+    Number.isInteger(value.maxAge) &&
+    (value.maxDistanceKm === null ||
+      (typeof value.maxDistanceKm === "number" &&
+        Number.isInteger(value.maxDistanceKm))) &&
+    Array.isArray(value.interests) &&
+    value.interests.every((interest) => typeof interest === "string")
+  );
+}
+
+function isPrivacy(value: unknown): value is PrivacySettings {
+  return (
+    isRecord(value) &&
+    typeof value.showDistance === "boolean" &&
+    typeof value.showStatus === "boolean" &&
+    typeof value.paused === "boolean"
+  );
+}
+
+function isNotificationSettings(value: unknown): value is NotificationSettings {
+  return (
+    isRecord(value) &&
+    typeof value.newMatches === "boolean" &&
+    typeof value.messages === "boolean" &&
+    typeof value.superLikes === "boolean" &&
+    typeof value.earnings === "boolean"
+  );
+}
+
+function isUser(value: unknown): value is User {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.email !== "string"
+  ) {
+    return false;
+  }
+  if (value.profile === null) return true;
+  if (!isRecord(value.profile)) return false;
+  const profile = value.profile;
+  return (
+    typeof profile.name === "string" &&
+    typeof profile.age === "number" &&
+    typeof profile.bio === "string" &&
+    Array.isArray(profile.photos) &&
+    profile.photos.every(isUserPhoto) &&
+    Array.isArray(profile.interests) &&
+    profile.interests.every((interest) => typeof interest === "string") &&
+    typeof profile.location === "string" &&
+    profile.species === "giant" &&
+    (profile.coords === undefined ||
+      (isRecord(profile.coords) &&
+        typeof profile.coords.lat === "number" &&
+        typeof profile.coords.lng === "number"))
+  );
+}
+
+async function backendJSON(
+  path: string,
+  accessToken: string,
+  init: RequestInit = {},
+): Promise<unknown> {
+  const baseUrl = backendBaseUrl();
+  if (!baseUrl) throw new ApiError("The backend URL is not configured.", 503);
+  if (!accessToken) throw new ApiError("You are not logged in.", 401);
+
+  let response: Response;
+  try {
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${accessToken}`);
+    headers.set(
+      "X-Timezone",
+      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    );
+    response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      "Could not reach the backend. Check your connection.",
+      503,
+    );
+  }
+
+  if (response.status === 204 && response.ok) return null;
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new ApiError(
+      response.ok
+        ? "The backend returned an invalid response."
+        : "The backend request failed.",
+      response.status,
+    );
+  }
+  if (!response.ok) {
+    const message =
+      isRecord(body) && typeof body.error === "string"
+        ? body.error
+        : "The backend request failed.";
+    const code =
+      isRecord(body) &&
+      (body.code === "limit_reached" || body.code === "upgrade_required")
+        ? body.code
+        : undefined;
+    const perk =
+      isRecord(body) && typeof body.perk === "string" ? body.perk : undefined;
+    if (
+      code &&
+      (perk === "likes" ||
+        perk === "superLikes" ||
+        perk === "undos" ||
+        perk === "whoLikedYou" ||
+        perk === "impostorRadar" ||
+        perk === "boost" ||
+        perk === "goldSeal" ||
+        perk === "noAds" ||
+        perk === "bambooBonus")
+    ) {
+      throw new ApiError(message, response.status, { code, perk });
+    }
+    throw new ApiError(message, response.status);
+  }
+  return body;
+}
+
+export async function verifyBackendSession(
+  accessToken: string,
+  expectedUserId: string,
+): Promise<User> {
+  const body = await backendJSON("/api/v1/me", accessToken);
+  if (!isUser(body) || body.id !== expectedUserId) {
+    throw new ApiError("The backend returned an invalid account.", 502);
+  }
+  return body;
+}
+
 // The logged-in user; the profile stays null until setup is done.
 export async function getMe(): Promise<User> {
   const { user, data } = await begin();
   return { id: user.id, email: user.email, profile: data.profile };
 }
 
-export async function updateMyProfile(profile: UserProfile): Promise<User> {
+export async function updateMyProfile(
+  profile: UserProfile,
+  accessToken?: string,
+): Promise<User> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/profile", accessToken, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(profile),
+    });
+    if (!isUser(body)) {
+      throw new ApiError("The backend returned an invalid profile.", 502);
+    }
+    return body;
+  }
   const { user, data } = await begin();
   if (profile.photos.length < 1 || profile.photos.length > 6) {
     throw new ApiError("Add 1 to 6 photos.", 400);
@@ -277,7 +656,21 @@ export async function updateMyProfile(profile: UserProfile): Promise<User> {
 }
 
 // Mock only: the real backend changes the email in Auth0 (Management API) and asks the user to verify it again.
-export async function updateEmail(email: string): Promise<User> {
+export async function updateEmail(
+  email: string,
+  accessToken?: string,
+): Promise<User> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/email", accessToken, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!isUser(body)) {
+      throw new ApiError("The backend returned an invalid account.", 502);
+    }
+    return body;
+  }
   const { user, data } = await begin();
   const next = email.trim();
   if (!isValidEmail(next)) throw new ApiError("Enter a valid email.", 400);
@@ -285,9 +678,47 @@ export async function updateEmail(email: string): Promise<User> {
   return { id: user.id, email: user.email, profile: data.profile };
 }
 
-// Mock only: a real backend picks the unique id and stores the file; the mock keeps the local uri as the url.
+// Without a token, the mock keeps the local URI as the photo URL.
 let photoCounter = 0;
-export async function uploadPhoto(uri: string): Promise<UserPhoto> {
+export async function uploadPhoto(
+  uri: string,
+  accessToken?: string,
+): Promise<UserPhoto> {
+  if (accessToken) {
+    const form = new FormData();
+    if (Platform.OS === "web") {
+      let response: Response;
+      try {
+        response = await fetch(uri);
+      } catch {
+        throw new ApiError("Could not read the selected photo.");
+      }
+      if (!response.ok)
+        throw new ApiError("Could not read the selected photo.");
+      form.append("photo", await response.blob(), "profile-photo.jpg");
+    } else {
+      // React Native FormData accepts URI file parts; DOM TypeScript types do not include that overload.
+      const nativeForm = form as FormData & {
+        append(
+          name: string,
+          value: { uri: string; name: string; type: string },
+        ): void;
+      };
+      nativeForm.append("photo", {
+        uri,
+        name: "profile-photo.jpg",
+        type: "image/jpeg",
+      });
+    }
+    const body = await backendJSON("/api/v1/me/photos", accessToken, {
+      method: "POST",
+      body: form,
+    });
+    if (!isUserPhoto(body)) {
+      throw new ApiError("The backend returned an invalid photo.", 502);
+    }
+    return body;
+  }
   await begin();
   return {
     id: `user-photo-${Date.now()}-${photoCounter++}`,
@@ -299,7 +730,21 @@ export async function uploadPhoto(uri: string): Promise<UserPhoto> {
 }
 
 // Removes the photo from the saved profile; a profile never drops to zero photos.
-export async function deletePhoto(photoId: string): Promise<User> {
+export async function deletePhoto(
+  photoId: string,
+  accessToken?: string,
+): Promise<User> {
+  if (accessToken) {
+    const body = await backendJSON(
+      `/api/v1/me/photos/${encodeURIComponent(photoId)}`,
+      accessToken,
+      { method: "DELETE" },
+    );
+    if (!isUser(body)) {
+      throw new ApiError("The backend returned an invalid profile.", 502);
+    }
+    return body;
+  }
   const { user, data } = await begin();
   if (data.profile) {
     const photos = data.profile.photos.filter((p) => p.id !== photoId);
@@ -310,49 +755,138 @@ export async function deletePhoto(photoId: string): Promise<User> {
   return { id: user.id, email: user.email, profile: data.profile };
 }
 
-export async function getPreferences(): Promise<DiscoveryPreferences> {
+export async function getPreferences(
+  accessToken?: string,
+): Promise<DiscoveryPreferences> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/preferences", accessToken);
+    if (!isPreferences(body)) {
+      throw new ApiError("The backend returned invalid preferences.", 502);
+    }
+    return body;
+  }
   return (await begin()).data.preferences;
 }
 
 export async function updatePreferences(
   preferences: DiscoveryPreferences,
+  accessToken?: string,
 ): Promise<DiscoveryPreferences> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/preferences", accessToken, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(preferences),
+    });
+    if (!isPreferences(body)) {
+      throw new ApiError("The backend returned invalid preferences.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   data.preferences = preferences;
   return preferences;
 }
 
-export async function getPrivacy(): Promise<PrivacySettings> {
+export async function getPrivacy(
+  accessToken?: string,
+): Promise<PrivacySettings> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/privacy", accessToken);
+    if (!isPrivacy(body)) {
+      throw new ApiError("The backend returned invalid privacy settings.", 502);
+    }
+    return body;
+  }
   return (await begin()).data.privacy;
 }
 
 export async function updatePrivacy(
   privacy: PrivacySettings,
+  accessToken?: string,
 ): Promise<PrivacySettings> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/privacy", accessToken, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(privacy),
+    });
+    if (!isPrivacy(body)) {
+      throw new ApiError("The backend returned invalid privacy settings.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   data.privacy = privacy;
   return privacy;
 }
 
-export async function getNotificationSettings(): Promise<NotificationSettings> {
+export async function getNotificationSettings(
+  accessToken?: string,
+): Promise<NotificationSettings> {
+  if (accessToken) {
+    const body = await backendJSON(
+      "/api/v1/me/notification-settings",
+      accessToken,
+    );
+    if (!isNotificationSettings(body)) {
+      throw new ApiError(
+        "The backend returned invalid notification settings.",
+        502,
+      );
+    }
+    return body;
+  }
   return (await begin()).data.notifications;
 }
 
 export async function updateNotificationSettings(
   settings: NotificationSettings,
+  accessToken?: string,
 ): Promise<NotificationSettings> {
+  if (accessToken) {
+    const body = await backendJSON(
+      "/api/v1/me/notification-settings",
+      accessToken,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings),
+      },
+    );
+    if (!isNotificationSettings(body)) {
+      throw new ApiError(
+        "The backend returned invalid notification settings.",
+        502,
+      );
+    }
+    return body;
+  }
   const { data } = await begin();
   data.notifications = settings;
   return settings;
 }
 
 // The mock wipes the user's data; the backend also deletes the Auth0 user (Management API).
-export async function deleteAccount(): Promise<void> {
+export async function deleteAccount(accessToken?: string): Promise<void> {
+  if (accessToken) {
+    await backendJSON("/api/v1/me", accessToken, { method: "DELETE" });
+    return;
+  }
   const { user } = await begin();
   delete db[user.id];
 }
 
-export async function listDiscoverProfiles(): Promise<Panda[]> {
+export async function listDiscoverProfiles(
+  accessToken?: string,
+): Promise<Panda[]> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/discover", accessToken);
+    if (!Array.isArray(body) || !body.every(isPanda)) {
+      throw new ApiError("The backend returned invalid profiles.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const blocked = new Set(data.blocks.map((b) => b.pandaId));
   // Boosted profiles come first.
@@ -417,7 +951,23 @@ function refund(data: UserData, charge: Charge) {
 export async function likeProfile(
   pandaId: string,
   options?: LikeOptions,
+  accessToken?: string,
 ): Promise<Match | null> {
+  if (accessToken) {
+    const body = await backendJSON(
+      `/api/v1/discover/${encodeURIComponent(pandaId)}/like`,
+      accessToken,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ superLike: options?.superLike ?? false }),
+      },
+    );
+    if (!isRecord(body) || (body.match !== null && !isMatch(body.match))) {
+      throw new ApiError("The backend returned an invalid match.", 502);
+    }
+    return body.match;
+  }
   const { data } = await begin();
   if (!pandas.some((p) => p.id === pandaId)) return null;
   const existing = data.matches.find((m) => m.pandaId === pandaId);
@@ -437,9 +987,35 @@ export async function likeProfile(
   return created;
 }
 
+export async function passProfile(
+  pandaId: string,
+  accessToken?: string,
+): Promise<void> {
+  if (accessToken) {
+    await backendJSON(
+      `/api/v1/discover/${encodeURIComponent(pandaId)}/pass`,
+      accessToken,
+      { method: "POST" },
+    );
+    return;
+  }
+  await begin();
+}
+
 // Takes back a like or pass just made; also drops the match with them. Counts against the daily undo limit, and gives
 // back the like or super-like it undoes (the daily count or the bought extra).
-export async function undoSwipe(pandaId: string): Promise<void> {
+export async function undoSwipe(
+  pandaId: string,
+  accessToken?: string,
+): Promise<void> {
+  if (accessToken) {
+    await backendJSON(
+      `/api/v1/discover/${encodeURIComponent(pandaId)}/undo`,
+      accessToken,
+      { method: "POST" },
+    );
+    return;
+  }
   const { data } = await begin();
   spend(data, "undos");
   const charge = data.charges[pandaId];
@@ -453,11 +1029,29 @@ export async function undoSwipe(pandaId: string): Promise<void> {
   data.matches = data.matches.filter((m) => m.pandaId !== pandaId);
 }
 
-export async function listMatches(): Promise<Match[]> {
+export async function listMatches(accessToken?: string): Promise<Match[]> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/matches", accessToken);
+    if (!Array.isArray(body) || !body.every(isMatch)) {
+      throw new ApiError("The backend returned invalid matches.", 502);
+    }
+    return body;
+  }
   return (await begin()).data.matches;
 }
 
-export async function deleteMatch(matchId: string): Promise<void> {
+export async function deleteMatch(
+  matchId: string,
+  accessToken?: string,
+): Promise<void> {
+  if (accessToken) {
+    await backendJSON(
+      `/api/v1/matches/${encodeURIComponent(matchId)}`,
+      accessToken,
+      { method: "DELETE" },
+    );
+    return;
+  }
   const { data } = await begin();
   const gone = data.matches.find((m) => m.id === matchId);
   // An unmatched panda never comes back through undo, so its like can no longer be refunded.
@@ -466,12 +1060,30 @@ export async function deleteMatch(matchId: string): Promise<void> {
   delete data.threads[matchId];
 }
 
-export async function listBlocks(): Promise<Block[]> {
+export async function listBlocks(accessToken?: string): Promise<Block[]> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/blocks", accessToken);
+    if (!Array.isArray(body) || !body.every(isBlock)) {
+      throw new ApiError("The backend returned invalid blocked profiles.", 502);
+    }
+    return body;
+  }
   return (await begin()).data.blocks;
 }
 
 // Also deletes any match and chat with them.
-export async function blockPanda(pandaId: string): Promise<void> {
+export async function blockPanda(
+  pandaId: string,
+  accessToken?: string,
+): Promise<void> {
+  if (accessToken) {
+    await backendJSON("/api/v1/blocks", accessToken, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pandaId }),
+    });
+    return;
+  }
   const { data } = await begin();
   // After an unblock the panda can be passed and undone again; that undo must not refund this old like.
   delete data.charges[pandaId];
@@ -490,8 +1102,9 @@ export async function blockPanda(pandaId: string): Promise<void> {
 // Saves the report (the mock drops it), then blocks.
 export async function reportPanda(
   pandaId: string,
-  _reason: string,
+  reason: string,
   details?: string,
+  accessToken?: string,
 ): Promise<void> {
   if (details && details.length > maxReportDetails) {
     throw new ApiError(
@@ -499,16 +1112,54 @@ export async function reportPanda(
       400,
     );
   }
+  if (accessToken) {
+    await backendJSON("/api/v1/reports", accessToken, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pandaId,
+        reason,
+        ...(details ? { details } : {}),
+      }),
+    });
+    return;
+  }
   await blockPanda(pandaId);
 }
 
 // The old match and chat stay deleted; the panda can show in Discover again.
-export async function unblockPanda(pandaId: string): Promise<void> {
+export async function unblockPanda(
+  pandaId: string,
+  accessToken?: string,
+): Promise<void> {
+  if (accessToken) {
+    await backendJSON(
+      `/api/v1/blocks/${encodeURIComponent(pandaId)}`,
+      accessToken,
+      { method: "DELETE" },
+    );
+    return;
+  }
   const { data } = await begin();
   data.blocks = data.blocks.filter((b) => b.pandaId !== pandaId);
 }
 
-export async function listMessages(matchId: string): Promise<Message[]> {
+export async function listMessages(
+  matchId: string,
+  accessToken?: string,
+  since?: string,
+): Promise<Message[]> {
+  if (accessToken) {
+    const query = since ? `?since=${encodeURIComponent(since)}` : "";
+    const body = await backendJSON(
+      `/api/v1/matches/${encodeURIComponent(matchId)}/messages${query}`,
+      accessToken,
+    );
+    if (!Array.isArray(body) || !body.every(isServerMessage)) {
+      throw new ApiError("The backend returned invalid messages.", 502);
+    }
+    return body.map(toMessage);
+  }
   const { data } = await begin();
   return data.threads[matchId] ?? getMessagesForMatch(matchId);
 }
@@ -547,7 +1198,36 @@ export async function sendMessage(
   text: string,
   clientId: string,
   { photos, gift, gif }: MessageExtras = {},
+  accessToken?: string,
 ): Promise<Message> {
+  if (accessToken) {
+    const uploaded = photos
+      ? await Promise.all(
+          photos.map((photo) =>
+            uploadChatPhoto(matchId, photo.uri, accessToken),
+          ),
+        )
+      : undefined;
+    const body = await backendJSON(
+      `/api/v1/matches/${encodeURIComponent(matchId)}/messages`,
+      accessToken,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text,
+          clientId,
+          ...(uploaded ? { photos: uploaded } : {}),
+          ...(gift ? { gift } : {}),
+          ...(gif ? { gif } : {}),
+        }),
+      },
+    );
+    if (!isServerMessage(body)) {
+      throw new ApiError("The backend returned an invalid message.", 502);
+    }
+    return toMessage(body);
+  }
   const { data } = await begin();
   if (Math.random() < mockFailRate) throw new ApiError("Could not send.", 503);
   const match = data.matches.find((m) => m.id === matchId);
@@ -590,6 +1270,59 @@ export async function sendMessage(
   return message;
 }
 
+export async function uploadChatPhoto(
+  matchId: string,
+  uri: string,
+  accessToken: string,
+): Promise<{ url: string; width: number; height: number }> {
+  const form = new FormData();
+  if (Platform.OS === "web") {
+    let response: Response;
+    try {
+      response = await fetch(uri);
+    } catch {
+      throw new ApiError("Could not read the selected photo.");
+    }
+    if (!response.ok) throw new ApiError("Could not read the selected photo.");
+    form.append("photo", await response.blob(), "chat-photo.jpg");
+  } else {
+    const nativeForm = form as FormData & {
+      append(
+        name: string,
+        value: { uri: string; name: string; type: string },
+      ): void;
+    };
+    nativeForm.append("photo", {
+      uri,
+      name: "chat-photo.jpg",
+      type: "image/jpeg",
+    });
+  }
+  const body = await backendJSON(
+    `/api/v1/matches/${encodeURIComponent(matchId)}/messages/photos`,
+    accessToken,
+    { method: "POST", body: form },
+  );
+  if (!isServerChatPhoto(body)) {
+    throw new ApiError("The backend returned an invalid photo.", 502);
+  }
+  return body;
+}
+
+export async function markMatchRead(
+  matchId: string,
+  accessToken?: string,
+): Promise<void> {
+  if (accessToken) {
+    await backendJSON(
+      `/api/v1/matches/${encodeURIComponent(matchId)}/read`,
+      accessToken,
+      { method: "POST" },
+    );
+    return;
+  }
+}
+
 function toSubscription(data: UserData, now: Date): Subscription {
   data.usage = currentUsage(data.usage, now);
   return {
@@ -600,7 +1333,16 @@ function toSubscription(data: UserData, now: Date): Subscription {
   };
 }
 
-export async function getSubscription(): Promise<Subscription> {
+export async function getSubscription(
+  accessToken?: string,
+): Promise<Subscription> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/subscription", accessToken);
+    if (!isSubscription(body)) {
+      throw new ApiError("The backend returned an invalid subscription.", 502);
+    }
+    return body;
+  }
   return toSubscription((await begin()).data, new Date());
 }
 
@@ -617,7 +1359,16 @@ export async function updateSubscription(tier: TierId): Promise<Subscription> {
 }
 
 // Premium: your profile is shown first to others for 30 minutes (the mock only stores the times), once a week.
-export async function startBoost(): Promise<Subscription> {
+export async function startBoost(accessToken?: string): Promise<Subscription> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/boost", accessToken, {
+      method: "POST",
+    });
+    if (!isSubscription(body)) {
+      throw new ApiError("The backend returned an invalid subscription.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const now = new Date();
   if (!tierHasPerk(data.tier, "boost")) {

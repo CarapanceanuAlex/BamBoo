@@ -49,7 +49,7 @@ type MatchesValue = {
   ) => Promise<void>;
   // Pandas passed this session; Discover hides them.
   passedPandaIds: string[];
-  passPanda: (pandaId: string) => void;
+  passPanda: (pandaId: string) => Promise<void>;
   unpassPanda: (pandaId: string) => void;
   resetPassed: () => void;
   // Set when a block or report failed; screens show it until dismissed.
@@ -79,10 +79,14 @@ const MatchesContext = createContext<MatchesValue | null>(null);
 
 // Client cache of the API's matches, chats and blocks; reports are kept in memory only and reset on reload.
 export function MatchesProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useSession();
+  const { user, getApiAccessToken } = useSession();
   // The key remounts the store, so no state of one user survives into the next (or past a log out).
   return (
-    <MatchesStore key={user?.id ?? "signed-out"} userId={user?.id}>
+    <MatchesStore
+      key={user?.id ?? "signed-out"}
+      userId={user?.id}
+      getApiAccessToken={getApiAccessToken}
+    >
       {children}
     </MatchesStore>
   );
@@ -90,9 +94,11 @@ export function MatchesProvider({ children }: { children: React.ReactNode }) {
 
 function MatchesStore({
   userId,
+  getApiAccessToken,
   children,
 }: {
   userId: string | undefined;
+  getApiAccessToken: () => Promise<string | undefined>;
   children: React.ReactNode;
 }) {
   const { refresh: refreshWallet } = useWallet();
@@ -138,10 +144,15 @@ function MatchesStore({
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    Promise.all([api.listMatches(), api.listBlocks()])
+    Promise.all([
+      getApiAccessToken().then(api.listMatches),
+      getApiAccessToken().then(api.listBlocks),
+    ])
       .then(async ([list, blocks]) => {
         const lists = await Promise.all(
-          list.map((m) => api.listMessages(m.id)),
+          list.map((m) =>
+            getApiAccessToken().then((token) => api.listMessages(m.id, token)),
+          ),
         );
         if (cancelled) return;
         matchesRef.current = list;
@@ -172,7 +183,7 @@ function MatchesStore({
       setLoadedFor(null);
       setFailedFor(null);
     };
-  }, [userId, reloadKey, getThread]);
+  }, [userId, reloadKey, getThread, getApiAccessToken]);
   const status: MatchesValue["status"] = !userId
     ? "loading"
     : failedFor === userId
@@ -263,7 +274,11 @@ function MatchesStore({
       pendingLikesRef.current[pandaId] = pending;
       let created: Match | null;
       try {
-        created = await api.likeProfile(pandaId, options);
+        created = await api.likeProfile(
+          pandaId,
+          options,
+          await getApiAccessToken(),
+        );
       } finally {
         if (pendingLikesRef.current[pandaId] === pending) {
           delete pendingLikesRef.current[pandaId];
@@ -272,7 +287,9 @@ function MatchesStore({
       if (!created) return null;
       if (pending.cancelled) {
         // Blocked while the like was in flight: undo it on the API, best effort.
-        api.deleteMatch(created.id).catch(() => {});
+        getApiAccessToken()
+          .then((token) => api.deleteMatch(created.id, token))
+          .catch(() => {});
         return null;
       }
       // A double swipe resolves to the same match; keep one copy.
@@ -281,7 +298,7 @@ function MatchesStore({
       commitMatches([created, ...matchesRef.current]);
       return created;
     },
-    [commitMatches],
+    [commitMatches, getApiAccessToken],
   );
 
   // Removes the match and its chat from the cache only; the caller owns the API call and any rollback.
@@ -315,10 +332,12 @@ function MatchesStore({
       const detached = detachMatch(id);
       if (!detached) return undefined;
       // The API still has the match, so put it back rather than show a stale list.
-      api.deleteMatch(id).catch(() => restoreMatch(detached));
+      getApiAccessToken()
+        .then((token) => api.deleteMatch(id, token))
+        .catch(() => restoreMatch(detached));
       return detached.match;
     },
-    [detachMatch, restoreMatch],
+    [detachMatch, getApiAccessToken, restoreMatch],
   );
 
   // Undo: the api's undoSwipe already dropped the match, so only the cache changes (a DELETE would be an unmatch).
@@ -366,8 +385,11 @@ function MatchesStore({
   );
 
   const blockPanda = useCallback(
-    (pandaId: string) => hidePanda(pandaId, () => api.blockPanda(pandaId)),
-    [hidePanda],
+    (pandaId: string) =>
+      hidePanda(pandaId, async () =>
+        api.blockPanda(pandaId, await getApiAccessToken()),
+      ),
+    [hidePanda, getApiAccessToken],
   );
 
   const reportPanda = useCallback(
@@ -385,7 +407,12 @@ function MatchesStore({
           pandaId,
           async () => {
             try {
-              await api.reportPanda(pandaId, reason, details);
+              await api.reportPanda(
+                pandaId,
+                reason,
+                details,
+                await getApiAccessToken(),
+              );
               resolve();
             } catch (e) {
               reject(e);
@@ -396,24 +423,34 @@ function MatchesStore({
         ),
       );
     },
-    [hidePanda],
+    [hidePanda, getApiAccessToken],
   );
 
   // Back in Discover: off the blocked, unmatched and passed lists. The old match and chat stay deleted.
   const unblockPanda = useCallback(
     async (pandaId: string) => {
-      await api.unblockPanda(pandaId);
+      await api.unblockPanda(pandaId, await getApiAccessToken());
       blockSeqRef.current[pandaId] = (blockSeqRef.current[pandaId] ?? 0) + 1;
       unhidePanda(pandaId);
       setUnmatchedPandaIds((prev) => prev.filter((id) => id !== pandaId));
       setPassedPandaIds((prev) => prev.filter((id) => id !== pandaId));
     },
-    [unhidePanda],
+    [unhidePanda, getApiAccessToken],
   );
 
   const passPanda = useCallback(
-    (pandaId: string) => setPassedPandaIds((prev) => [...prev, pandaId]),
-    [],
+    async (pandaId: string) => {
+      setPassedPandaIds((prev) =>
+        prev.includes(pandaId) ? prev : [...prev, pandaId],
+      );
+      try {
+        await api.passProfile(pandaId, await getApiAccessToken());
+      } catch (error) {
+        setPassedPandaIds((prev) => prev.filter((id) => id !== pandaId));
+        throw error;
+      }
+    },
+    [getApiAccessToken],
   );
   const unpassPanda = useCallback(
     (pandaId: string) =>
@@ -449,7 +486,13 @@ function MatchesStore({
       const { gift } = extras;
       try {
         // The local id doubles as the clientId, so a retry is deduped by the API.
-        const saved = await api.sendMessage(matchId, text, localId, extras);
+        const saved = await api.sendMessage(
+          matchId,
+          text,
+          localId,
+          extras,
+          await getApiAccessToken(),
+        );
         // The api deducted the gift from the wallet; re-read the counts.
         if (gift) void refreshWallet();
         // The match may have been removed while the message was on its way.
@@ -470,7 +513,14 @@ function MatchesStore({
         }
       }
     },
-    [commitThread, getThread, refreshWallet, requestReply, setMessageStatus],
+    [
+      commitThread,
+      getApiAccessToken,
+      getThread,
+      refreshWallet,
+      requestReply,
+      setMessageStatus,
+    ],
   );
 
   const clientSeqRef = useRef(0);
@@ -535,8 +585,13 @@ function MatchesStore({
           ),
         );
       }
+      void getApiAccessToken()
+        .then((token) => api.markMatchRead(matchId, token))
+        .catch((error) => {
+          console.warn("Could not mark chat read", error);
+        });
     },
-    [commitMatches],
+    [commitMatches, getApiAccessToken],
   );
 
   const clearOpenChat = useCallback((matchId: string) => {

@@ -1,0 +1,77 @@
+# BamBoo API
+
+The Go API verifies Auth0 access tokens and reads/writes the Neon database. It
+expects the schema from `database/latest_schema.sql` to already be applied.
+
+## Local setup
+
+1. Copy `.env.example` to `.env.local`.
+2. Set `DATABASE_URL` to the pooled connection string for the
+   `dev-bamboo-finalv1` Neon branch. Keep it private.
+3. Create an Auth0 Machine-to-Machine application authorized for the Auth0
+   Management API. Give it `update:users` and `delete:users`, then set
+   `AUTH0_MANAGEMENT_CLIENT_ID` and `AUTH0_MANAGEMENT_CLIENT_SECRET`.
+   Email changes and account deletion are unavailable until these are set.
+4. Set `MOLLIE_API_KEY`. For an organization access token, also set
+   `MOLLIE_PROFILE_ID=pfl_...`. Add extra payment return origins to
+   `PAYMENT_RETURN_ORIGINS` as comma-separated origins. Payments are unavailable
+   until Mollie is configured.
+5. If Expo web uses a different origin from `http://localhost:8081`, set
+   `CORS_ALLOWED_ORIGINS` to that exact origin (or comma-separated origins).
+6. Get `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, and
+   `AWS_REGION` for the linked Neon branch with `neon env pull`, and put them in
+   `.env.local`. Keep them private. `PROFILE_PHOTO_BUCKET` defaults to
+   `profile-photos`.
+7. In Auth0, create a **Post Login Action**, add it to the Login flow, and
+   publish it. It must add the user's email to the access token as
+   `https://api.bamboo/email`. For example:
+
+   ```js
+   exports.onExecutePostLogin = async (event, api) => {
+     if (event.user.email) {
+       api.accessToken.setCustomClaim(
+         "https://api.bamboo/email",
+         event.user.email,
+       );
+     }
+   };
+   ```
+
+   The API does not trust an email sent by the app.
+
+8. From this directory, run:
+
+   ```powershell
+   go run ./cmd/server
+   ```
+
+The liveness endpoint is `GET /healthz`, the database readiness endpoint is
+`GET /readyz`, and the protected account endpoints include `GET /api/v1/me`,
+`PUT /api/v1/me/email`, `GET/PUT /api/v1/me/preferences`,
+`GET/PUT /api/v1/me/privacy`, `GET/PUT /api/v1/me/notification-settings`,
+and `DELETE /api/v1/me`. Profile photo endpoints are `PUT /api/v1/me/profile`,
+`POST /api/v1/me/photos`, and `DELETE /api/v1/me/photos/{photoID}`. Photo
+uploads accept JPEG, PNG, or WebP files up to 10 MB; the bucket stays private
+and the API returns temporary signed read URLs.
+
+Discovery endpoints are `GET /api/v1/discover`,
+`POST /api/v1/discover/{pandaID}/like`,
+`POST /api/v1/discover/{pandaID}/pass`, and
+`POST /api/v1/discover/{pandaID}/undo`. The app sends `X-Timezone` so daily
+limits reset at the user's local midnight.
+
+Safety endpoints are `GET /api/v1/blocks`,
+`POST /api/v1/blocks`, `DELETE /api/v1/blocks/{pandaID}`, and
+`POST /api/v1/reports`.
+
+Match and chat endpoints are `GET /api/v1/matches`,
+`DELETE /api/v1/matches/{matchID}`,
+`GET /api/v1/matches/{matchID}/messages`,
+`POST /api/v1/matches/{matchID}/messages`,
+`POST /api/v1/matches/{matchID}/messages/photos`, and
+`POST /api/v1/matches/{matchID}/read`.
+
+Subscription and payment endpoints are `GET /api/v1/me/subscription`,
+`POST /api/v1/me/boost`, `POST /api/v1/payments`, and
+`GET /api/v1/payments/{paymentID}`. Payment status is verified with Mollie and
+paid subscriptions or coin packs are applied in Neon transactionally.

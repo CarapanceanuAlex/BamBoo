@@ -13,6 +13,7 @@ import { CurrencyIcon, decorativeA11y, TierBadge } from "../components/Decor";
 import { FieldError } from "../components/FieldError";
 import { SettingsScreen } from "../components/SettingsScreen";
 import { useSubscription } from "../state/subscription";
+import { useSession } from "../state/session";
 import { asPerk, formatPrice, perkIds, perks, tierIds, tiers } from "../tiers";
 import { shadowStyle, useAppTheme } from "../theme";
 import type { TierId } from "../types";
@@ -43,18 +44,14 @@ export default function PaywallScreen() {
   const perk = asPerk(perkParam);
   const planParam = tierIds.find((id) => id === params.plan);
   const welcome = params.welcome === "1";
-  const { tier, status, reload, changeTier } = useSubscription();
+  const { tier, status, reload } = useSubscription();
+  const { getApiAccessToken } = useSession();
   const [picked, setPicked] = useState<TierId | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // A payment Mollie has not finished yet; "Check again" polls it.
   const [pendingId, setPendingId] = useState<string | null>(null);
-  // A paid payment whose plan change failed; Try again re-runs only that.
-  const [upgradeFor, setUpgradeFor] = useState<{
-    paymentId: string;
-    tier: TierId;
-  } | null>(null);
   const [notice, setNotice] = useState("");
 
   // Without a perk, suggest the next plan up.
@@ -95,22 +92,11 @@ export default function PaywallScreen() {
     if (Platform.OS === "web") pendingPayment.clear("plan");
   };
 
-  // Security note: the client upgrades the plan itself after "paid", which a user could fake; the real backend must do it.
-  const upgrade = async (paymentId: string, paidTier: TierId) => {
-    try {
-      await changeTier(paidTier);
-    } catch {
-      // The money is taken: keep the payment id so Try again re-runs only the upgrade.
-      if (!mounted.current) return;
-      setPendingId(null);
-      setUpgradeFor({ paymentId, tier: paidTier });
-      setNotice("Payment received — upgrading failed. Try again.");
-      return;
-    }
+  const upgrade = async (paidTier: TierId) => {
+    reload();
     clearStored();
     if (!mounted.current) return;
     setPendingId(null);
-    setUpgradeFor(null);
     setNotice("");
     // Replace, so Back from the success screen skips the paywall.
     router.replace({
@@ -121,7 +107,11 @@ export default function PaywallScreen() {
 
   // Looks the payment up on the server and acts on its status.
   const settle = async (paymentId: string) => {
-    const result = await waitForPayment(paymentId);
+    const result = await waitForPayment(
+      paymentId,
+      4,
+      await getApiAccessToken(),
+    );
     if (!mounted.current) return;
     if (result.status === "open") {
       setPendingId(paymentId);
@@ -129,7 +119,7 @@ export default function PaywallScreen() {
       return;
     }
     if (result.status === "paid" && result.tier) {
-      await upgrade(paymentId, result.tier);
+      await upgrade(result.tier);
       return;
     }
     clearStored();
@@ -157,7 +147,10 @@ export default function PaywallScreen() {
     try {
       let checkout;
       try {
-        checkout = await startCheckout({ tier: selected });
+        checkout = await startCheckout(
+          { tier: selected },
+          await getApiAccessToken(),
+        );
       } catch (e) {
         if (mounted.current) {
           setError(userMessage(e, "Could not start the payment. Try again."));
@@ -188,8 +181,7 @@ export default function PaywallScreen() {
     starting.current = true;
     setBusy(true);
     try {
-      if (upgradeFor) await upgrade(upgradeFor.paymentId, upgradeFor.tier);
-      else if (pendingId) await settleSafe(pendingId);
+      if (pendingId) await settleSafe(pendingId);
     } finally {
       starting.current = false;
       if (mounted.current) setBusy(false);
@@ -246,9 +238,9 @@ export default function PaywallScreen() {
         {notice ? (
           <Card className="gap-2 rounded-[7px] p-4">
             <Text className="text-label font-bold text-ink">{notice}</Text>
-            {pendingId || upgradeFor ? (
+            {pendingId ? (
               <Button
-                label={upgradeFor ? "Try again" : "Check again"}
+                label="Check again"
                 loading={busy}
                 onPress={() => void retry()}
               />

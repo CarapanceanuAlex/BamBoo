@@ -56,9 +56,11 @@ type Photo =
 Sign-up, log-in, log-out, password reset and email checks all happen on Auth0; the backend has no auth endpoints and stores no passwords. The app asks Auth0 to email the password reset link itself (public `change_password` call); only the email change goes through the backend (`PUT /me/email`), which must also update the Auth0 user, since the reset link goes to the address Auth0 has.
 
 - Create an **API** in the Auth0 dashboard (e.g. identifier `https://api.bamboo`); the app requests access tokens for it (`EXPO_PUBLIC_AUTH0_AUDIENCE`).
+- Configure the API to sign access tokens with RS256. Set the same identifier as `EXPO_PUBLIC_AUTH0_AUDIENCE` in the Expo app's ignored `.env.local` and as the backend's `AUTH0_AUDIENCE`; keep the tenant domain in backend config as `AUTH0_DOMAIN`.
 - On every request, validate the JWT: signature via the tenant's JWKS (`https://<tenant>/.well-known/jwks.json`), `iss` = `https://<tenant>/`, `aud` = the API identifier, not expired. A JWT middleware does this (e.g. `express-oauth2-jwt-bearer`, `jose`).
 - The user id is the token's `sub` (e.g. `auth0|65f…`). The first request from a new `sub` creates the `users` row; read the email from the access token (add it with an Auth0 Action) or from Auth0's `/userinfo` endpoint.
 - `401` when the token is missing, invalid or expired; the app then sends the user back through login.
+- When `EXPO_PUBLIC_API_URL` is set, the Expo session sends an Auth0 access token as a Bearer token to `GET /api/v1/me`; other API calls still use the mock. Never put an Auth0 client secret or Management API token in the app.
 
 ```ts
 type User = {
@@ -79,21 +81,23 @@ type UserProfile = {
 
 ## Me
 
-| Method | Path                        | Body                                                 | Returns                                                                                                                                                                                    |
-| ------ | --------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| GET    | `/me`                       | –                                                    | `User` (creates the user on first call, `profile: null`) · `401` without a valid token                                                                                                     |
-| PUT    | `/me/email`                 | `{ email }`                                          | `User`. `400` for a malformed email. The backend must change it in Auth0 through the Management API (`update:users`) and have Auth0 re-verify it; the app never changes it in Auth0 itself |
-| PUT    | `/me/profile`               | `UserProfile`                                        | `User`                                                                                                                                                                                     |
-| POST   | `/me/photos`                | `multipart/form-data`, field `photo` (jpeg/png/webp) | `Photo` with `source: "user"` and a unique `id`                                                                                                                                            |
-| DELETE | `/me/photos/{photoId}`      | –                                                    | `User`. Removes the photo from the saved profile and storage                                                                                                                               |
-| GET    | `/me/preferences`           | –                                                    | `DiscoveryPreferences`                                                                                                                                                                     |
-| PUT    | `/me/preferences`           | `DiscoveryPreferences`                               | `DiscoveryPreferences`                                                                                                                                                                     |
-| GET    | `/me/privacy`               | –                                                    | `PrivacySettings`                                                                                                                                                                          |
-| PUT    | `/me/privacy`               | `PrivacySettings`                                    | `PrivacySettings`                                                                                                                                                                          |
-| GET    | `/me/notification-settings` | –                                                    | `NotificationSettings`                                                                                                                                                                     |
-| PUT    | `/me/notification-settings` | `NotificationSettings`                               | `NotificationSettings`                                                                                                                                                                     |
-| GET    | `/me/notifications`         | query `after=<id>` (optional)                        | `AppNotification[]`, oldest first, only events after `after`. See "Notifications" below                                                                                                    |
-| DELETE | `/me`                       | –                                                    | `204`. Deletes the user's data (profile, photos, swipes, matches, messages, blocks, settings)                                                                                              |
+| Method | Path                        | Body                                                                       | Returns                                                                                                                                                                                    |
+| ------ | --------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/me`                       | –                                                                          | `User` (creates the user on first call, `profile: null`) · `401` without a valid token                                                                                                     |
+| PUT    | `/me/email`                 | `{ email }`                                                                | `User`. `400` for a malformed email. The backend must change it in Auth0 through the Management API (`update:users`) and have Auth0 re-verify it; the app never changes it in Auth0 itself |
+| PUT    | `/me/profile`               | `UserProfile`; photos must be returned by this user's `/me/photos` uploads | `User`; replaces profile and photo order in one database transaction                                                                                                                       |
+| POST   | `/me/photos`                | `multipart/form-data`, field `photo` (jpeg/png/webp), max 10 MB            | `Photo` with `source: "user"` and a unique `id`; private object storage, signed read URL expires after 1 hour                                                                              |
+| DELETE | `/me/photos/{photoId}`      | –                                                                          | `User`. Removes a saved photo (while at least one remains) or cleans up an uploaded photo not yet saved                                                                                    |
+| GET    | `/me/preferences`           | –                                                                          | `DiscoveryPreferences`                                                                                                                                                                     |
+| PUT    | `/me/preferences`           | `DiscoveryPreferences`                                                     | `DiscoveryPreferences`                                                                                                                                                                     |
+| GET    | `/me/privacy`               | –                                                                          | `PrivacySettings`                                                                                                                                                                          |
+| PUT    | `/me/privacy`               | `PrivacySettings`                                                          | `PrivacySettings`                                                                                                                                                                          |
+| GET    | `/me/notification-settings` | –                                                                          | `NotificationSettings`                                                                                                                                                                     |
+| PUT    | `/me/notification-settings` | `NotificationSettings`                                                     | `NotificationSettings`                                                                                                                                                                     |
+| GET    | `/me/notifications`         | query `after=<id>` (optional)                                              | `AppNotification[]`, oldest first, only events after `after`. See "Notifications" below                                                                                                    |
+| DELETE | `/me`                       | –                                                                          | `204`. Deletes the user's data (profile, photos, swipes, matches, messages, blocks, settings)                                                                                              |
+
+Profile photos are stored in the private `profile-photos` bucket. Postgres stores the object key, never the temporary signed URL; `GET /me` creates fresh one-hour URLs. Updating a profile removes old photo objects only after the new profile transaction commits.
 
 - `coords` come from the device (expo-location) during profile setup; on web, or when permission is denied, the user types the city and `coords` may be missing. The server computes every `distanceKm` from the user's `coords`. **Mock only:** `expo/src/api/index.ts` scatters the mock pandas 1 to 50 km around the user (seeded by panda id) so distances look right anywhere; the real backend uses true positions. If the user edits the city text, the app drops `coords`, so send none and fall back.
 
@@ -171,7 +175,7 @@ type LikesReceived = { count: number; pandas: Panda[] }; // pandas = [] without 
 | GET    | `/me/likes-received`       | –          | `LikesReceived`: users who liked the user and are not matched yet. On Free send only `count`                                                                                                        |
 | POST   | `/discover/{pandaId}/undo` | –          | `204`. Takes back the last like or pass (drops the match too); counts against the daily undo limit (`429 limit_reached`, perk `undos`) and refunds the like or super-like (see below)               |
 
-- **Mollie checkout (interim Expo API routes, `expo/src/app/api/payments*`):** `POST /api/payments` `{ tier, redirectUrl }` or `{ pack, redirectUrl }` (a coin pack, never both) returns `{ paymentId, checkoutUrl }`; `GET /api/payments/{id}` returns `{ status: "open" | "paid" | "failed" | "canceled" | "expired", tier, pack }` (one of the two is null). Price comes from `tiers.ts` / `shop.ts` (never from the client), the tier or pack from the payment's metadata, and `redirectUrl` must be `bamboo://…`, `http://localhost:8081` or an origin in the server-only env `PAYMENT_RETURN_ORIGINS` (never the Host header). These interim routes are unauthenticated (anyone can create test payments or read a status by id); the backend must require the Auth0 token and tie payments to the user. The key is `MOLLIE_API_KEY`, server-only; an organization access token (`access_…`) also needs `MOLLIE_PROFILE_ID` and is sent with `testmode: true`. No `webhookUrl` (Mollie can't reach localhost), so the app polls. The app opens `checkoutUrl` (native: `openAuthSessionAsync`, then polls; web: page redirect, id kept in `sessionStorage`) and, on `paid`, calls `PUT /me/subscription`. That is fakeable by a user.
+- **Mollie checkout:** `POST /api/v1/payments` `{ tier, redirectUrl }` or `{ pack, redirectUrl }` (a coin pack, never both) returns `{ paymentId, checkoutUrl }`; `GET /api/v1/payments/{id}` returns `{ status: "open" | "paid" | "failed" | "canceled" | "expired", tier, pack }` (one of the two is null). Price comes from the backend's tier/pack catalogue, never the client. `redirectUrl` must be `bamboo://…`, `http://localhost:8081` or an origin in server-only `PAYMENT_RETURN_ORIGINS`. The backend requires the Auth0 token, ties payments to the user, verifies Mollie status, and applies paid plans/packs transactionally. The key is `MOLLIE_API_KEY`, server-only; an organization access token (`access_…`) also needs `MOLLIE_PROFILE_ID` and is sent with `testmode: true`. The app polls status and refreshes its subscription/wallet.
 - **Wallet (Shop tab):** three things. **Coins** are bought with money (the Mollie packs) and buy bamboo, lanterns and flutes. **Bamboo** (daily claim, monthly bonus, or bought with coins) is spent only on extra super-likes and extra undos, used after the daily tier limit (`429` only when no extras are left; likes are never extra). A **lantern** is a 30-minute boost on any plan; a **flute** shows who liked you for 24 hours on any plan. Catalogue and amounts: `expo/src/shop.ts`.
 
 ```ts
@@ -219,7 +223,7 @@ type Wallet = {
 
 - `/discover` returns AI pandas and other users with a finished profile. Leave out: yourself, anyone you liked, passed, matched, unmatched, blocked, or who blocked you.
 - Like on an **AI panda** → match right away. Like on a **user** → store the like; return a `Match` only when they already liked you (mutual), else `{ match: null }`.
-- **Not wired yet:** pass is local in the app today; it will call `/pass` so passes survive reloads.
+- Passes call `/pass` and survive reloads.
 - Filters (age, distance, interests) run in the app for now, using the saved `/me/preferences`; query params can come later.
 
 ## Matches
@@ -242,7 +246,7 @@ type Match = {
 | DELETE | `/matches/{matchId}`      | –    | `204`. Unmatch: both sides lose the match and chat; the pair never shows in Discover again                                                                            |
 | POST   | `/matches/{matchId}/undo` | –    | `204`. Like undone right after swiping: drop the like/match and let the profile show in Discover again. Only allowed while the chat has no messages (`409` otherwise) |
 
-- **Not wired yet:** undo is local in the app today.
+- Undo calls `/discover/{pandaId}/undo`; the server rejects it after chat messages exist.
 
 ## Messages
 
@@ -261,16 +265,16 @@ type Message = {
 // The app adds a local `status` ("sending" | "sent" | "failed") to its own messages; the server doesn't store it.
 ```
 
-| Method | Path                                           | Body                                                           | Returns                                                                                                        |
-| ------ | ---------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| GET    | `/matches/{matchId}/messages?since=<ISO date>` | –                                                              | `Message[]` oldest first; with `since`, only newer ones (**not wired yet:** the app loads whole threads today) |
-| POST   | `/matches/{matchId}/messages`                  | `{ text, clientId, photos?, gift?, gif? }`                     | `Message`                                                                                                      |
-| POST   | `/matches/{matchId}/messages/photos`           | `multipart/form-data`, field `photo` (jpeg/png/webp, max 5 MB) | `{ url, width, height }`. Upload first, then reference the results in `photos`                                 |
-| POST   | `/matches/{matchId}/read`                      | –                                                              | `204`, marks the other side's messages read, resets `unreadCount`                                              |
+| Method | Path                                           | Body                                                           | Returns                                                                        |
+| ------ | ---------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| GET    | `/matches/{matchId}/messages?since=<ISO date>` | –                                                              | `Message[]` oldest first; with `since`, only newer ones                        |
+| POST   | `/matches/{matchId}/messages`                  | `{ text, clientId, photos?, gift?, gif? }`                     | `Message`                                                                      |
+| POST   | `/matches/{matchId}/messages/photos`           | `multipart/form-data`, field `photo` (jpeg/png/webp, max 5 MB) | `{ url, width, height }`. Upload first, then reference the results in `photos` |
+| POST   | `/matches/{matchId}/read`                      | –                                                              | `204`, marks the other side's messages read, resets `unreadCount`              |
 
 - `clientId`: a random id the app makes per message. Retrying a failed send reuses it, so the server must not store the same `clientId` twice in a match (return the existing message instead).
 - `404` "This chat no longer exists." if the match was deleted or you're blocked.
-- **Chat photos:** a message needs `text` or 1 to 4 `photos` (else `400`). Reject non-image types and more than 4 with `400`; store files in object storage, only `url`/`width`/`height` in Postgres. `GET` returns `photos` with URLs the other side can load. The mock keeps the local file URI and is not wired to the upload endpoint yet.
+- **Chat photos:** a message needs `text` or 1 to 4 `photos` (else `400`). Reject non-image types and more than 4 with `400`; store files in object storage, only `url`/`width`/`height` in Postgres. `GET` returns `photos` with URLs the other side can load.
 - **Chat gifts:** a message may carry `gift` (a gift message has no text, photos or GIF: any of them with it is `400`; `count` is an integer 1 to 99; coins cannot be gifted). The server deducts `count` of it from the sender's wallet in the same transaction that stores the message; a retry with the same `clientId` returns the stored message and deducts nothing. Fewer than `count` of the item in the wallet, or an unknown `kind`/`count`, is `400` with a message such as "You don't have any lanterns left." or "You only have 3 lanterns." and nothing is stored. Crediting the receiving user is up to the backend (the mock has no panda wallets, so nothing is credited). Match preview: `"🎁 Bamboo"` (`Lantern`, `Flute`).
 - **Chat GIFs:** a message may carry `gif` (same shape as a Bamboon comment GIF, plus Klipy's `title`). `400` ("That GIF cannot be used.") when `gif` is not a `https://static.klipy.com/` URL with a positive size, and `400` when the message also has `photos`. Only the URL, size and title are stored; the GIF itself stays on Klipy. The AI panda is told `[they sent you a GIF: <title>]` and never gets the image.
 - Match preview: a GIF message sets `lastMessage` to `"GIF: <caption>"`, or `"GIF"` without a caption. For a photo message set `lastMessage` to `"📷 <caption>"`, or `"📷 Photo"` / `"📷 N photos"` when there is no caption.
@@ -300,7 +304,7 @@ Polling for now; no websocket needed for the first version.
 | POST   | `/reports`          | `{ pandaId, reason, details? }` | `204`. Saves the report, then blocks. `details` is optional free text, at most 500 characters (else `400`) |
 
 - `reason` is one of: `"Impostor (not a giant panda)"`, `"Fake profile"`, `"Inappropriate photos"`, `"Harassment"`, `"Spam or scams"`, `"Inappropriate messages"`, `"Safety concern"`, `"Other"` (the app's report flow picks a category first, then one of these; only the reason is sent).
-- Block, report, the blocked list and unblock all go through `src/api/`; the app keeps a cache of the blocked ids.
+- Block, report, the blocked list and unblock all go through `src/api/`; the app keeps a cache of the blocked ids. Blocking deletes the pair's match/chat and swipes; unblocking makes the panda eligible for Discover again.
 
 ## Bamboon feed (BamBOOning)
 
@@ -358,20 +362,17 @@ type MoodComment = {
 - A locked post should not send its media to clients that cannot see it (the mock sends it so the card can show a blurred preview).
 - Reaction GIFs come from Klipy through the app's own server route `GET /api/gifs` (`src/app/api/gifs+api.ts`, key `KLIPY_API_KEY`); the backend only stores the `{ url, width, height, title? }` the app sends, and accepts only `https://static.klipy.com/` URLs (`400` otherwise).
 
-## Tables (suggestion)
+## Database schema
 
-| Table      | Columns                                                                                                                                                                                                   |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`    | `id` (= Auth0 `sub`), `email`, `created_at`                                                                                                                                                               |
-| `profiles` | `id` (= user id, or an id for AI pandas), `kind` (`ai`/`user`), `name`, `species`, `age`, `bio`, `interests text[]`, `location`, `lat`, `lng`, `trait`, `status_text`, `status_updated_at`, `personality` |
-| `photos`   | `id`, `profile_id`, `url`, `thumb_url`, `alt`, `source`, `author`, `author_url`, `unsplash_url`, `position`                                                                                               |
-| `swipes`   | `from_user_id`, `to_profile_id`, `kind` (`like`/`superlike`/`pass`), `created_at`; unique pair                                                                                                            |
-| `matches`  | `id`, `user_a`, `profile_b`, `super_like`, `matched_at`, `deleted_at`                                                                                                                                     |
-| `messages` | `id`, `match_id`, `sender_id`, `client_id`, `text`, `photos jsonb` (url, width, height), `sent_at`, `read_at`; unique (`match_id`, `client_id`)                                                           |
-| `blocks`   | `blocker_id`, `blocked_id`, `created_at`                                                                                                                                                                  |
-| `reports`  | `id`, `reporter_id`, `reported_id`, `reason`, `details` (nullable), `created_at`                                                                                                                          |
+The PostgreSQL schema is versioned in [`database/migrations/`](../database/migrations/). Apply migrations in numeric order to a development branch before promoting them; `schema_migrations` records applied versions. No framework-specific migration runner is wired because the REST backend is separate. `0004_unify_profiles_into_users.sql` moves profile fields into `users`, adds `is_bot` and PostGIS geography, and removes the separate `profiles` table. The schema covers:
 
-- AI pandas are rows in `profiles` with `kind = 'ai'` and no `users` row; seed them from `expo/src/data/`.
+- Identity and settings: `users` (human and bot profiles), `photos`, `user_preferences`, `privacy_settings`, `notification_settings`, `push_tokens`.
+- Discovery and chat: `swipes`, `matches`, `match_read_states`, `messages`, `blocks`, `reports`, `app_notifications`.
+- Entitlements and wallet: `subscriptions`, `daily_usage`, wallet balances on `users`, `payment_records`, `creator_earnings`.
+- Bamboon feed: `mood_posts`, `mood_post_likes`, `mood_post_unlocks`, `mood_comments`, `mood_comment_likes`.
+
+Auth0 remains the identity provider; a human `users.id` is the Auth0 `sub`, while bot users have application-generated ids and `is_bot = true`. The API returns the contract's `kind: "ai" | "user"` by mapping from `is_bot`. Store coordinates in `users.coordinates` as PostGIS `GEOGRAPHY(Point, 4326)` (longitude, latitude); keep `users.location` for the display city/country. Uploaded files belong in object storage; Postgres stores their URLs and metadata. The API must perform wallet, payment, and usage changes transactionally and enforce authorization before reading or writing these tables.
+
 - `distanceKm` is computed from `lat`/`lng` of both profiles; the app sends `coords` with the profile (mock pandas have them too). Without user coords, fall back to a default.
 
 ## Not covered yet
