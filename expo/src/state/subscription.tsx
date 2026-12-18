@@ -131,8 +131,11 @@ function SubscriptionStore({
   );
   // The lantern count lives in the wallet, so that is re-read too.
   const lightLantern = useCallback(
-    () => apply(api.lightLantern()).then(() => refreshWallet()),
-    [apply, refreshWallet],
+    () =>
+      getApiAccessToken()
+        .then((token) => apply(api.lightLantern(token)))
+        .then(() => refreshWallet()),
+    [apply, getApiAccessToken, refreshWallet],
   );
 
   const value = useMemo<SubscriptionValue>(() => {

@@ -75,3 +75,8 @@ Subscription and payment endpoints are `GET /api/v1/me/subscription`,
 `POST /api/v1/me/boost`, `POST /api/v1/payments`, and
 `GET /api/v1/payments/{paymentID}`. Payment status is verified with Mollie and
 paid subscriptions or coin packs are applied in Neon transactionally.
+
+Wallet endpoints are `GET /api/v1/me/wallet`,
+`POST /api/v1/me/wallet/daily`, `POST /api/v1/me/wallet/purchases`,
+`POST /api/v1/me/wallet/exchange`, `POST /api/v1/me/wallet/lantern`, and
+`POST /api/v1/me/wallet/flute`.

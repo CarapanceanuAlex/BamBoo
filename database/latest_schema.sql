@@ -33,6 +33,7 @@ CREATE TABLE users (
   lanterns integer NOT NULL DEFAULT 0 CHECK (lanterns >= 0),
   flutes integer NOT NULL DEFAULT 0 CHECK (flutes >= 0),
   likes_unlocked_until timestamptz,
+  daily_claim_at timestamptz,
   extra_super_likes integer NOT NULL DEFAULT 0 CHECK (extra_super_likes >= 0),
   extra_undos integer NOT NULL DEFAULT 0 CHECK (extra_undos >= 0),
   created_at timestamptz NOT NULL DEFAULT now(),

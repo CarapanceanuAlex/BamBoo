@@ -65,6 +65,12 @@ func TestProtectedAccountRoutesRejectMissingToken(t *testing.T) {
 		{http.MethodPost, "/api/v1/me/boost"},
 		{http.MethodPost, "/api/v1/payments"},
 		{http.MethodGet, "/api/v1/payments/tr_test"},
+		{http.MethodGet, "/api/v1/me/wallet"},
+		{http.MethodPost, "/api/v1/me/wallet/daily"},
+		{http.MethodPost, "/api/v1/me/wallet/purchases"},
+		{http.MethodPost, "/api/v1/me/wallet/exchange"},
+		{http.MethodPost, "/api/v1/me/wallet/lantern"},
+		{http.MethodPost, "/api/v1/me/wallet/flute"},
 	}
 	for _, route := range routes {
 		request := httptest.NewRequest(route.method, route.path, nil)

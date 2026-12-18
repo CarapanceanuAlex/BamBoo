@@ -41,10 +41,14 @@ const WalletContext = createContext<WalletValue | null>(null);
 
 // Client cache of GET /me/wallet, per user.
 export function WalletProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useSession();
+  const { user, getApiAccessToken } = useSession();
   // The key remounts the store, so one user's bamboo never shows for the next.
   return (
-    <WalletStore key={user?.id ?? "signed-out"} userId={user?.id}>
+    <WalletStore
+      key={user?.id ?? "signed-out"}
+      userId={user?.id}
+      getApiAccessToken={getApiAccessToken}
+    >
       {children}
     </WalletStore>
   );
@@ -52,9 +56,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
 function WalletStore({
   userId,
+  getApiAccessToken,
   children,
 }: {
   userId: string | undefined;
+  getApiAccessToken: () => Promise<string | undefined>;
   children: React.ReactNode;
 }) {
   const [wallet, setWallet] = useState<Wallet | null>(null);
@@ -73,11 +79,13 @@ function WalletStore({
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    apply(api.getWallet()).catch(() => !cancelled && setFailed(true));
+    getApiAccessToken()
+      .then((token) => apply(api.getWallet(token)))
+      .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [userId, reloadKey, apply]);
+  }, [userId, reloadKey, apply, getApiAccessToken]);
 
   // Re-render when the daily claim opens again.
   const [now, setNow] = useState(() => Date.now());
@@ -95,21 +103,30 @@ function WalletStore({
   }, []);
   const refresh = useCallback(
     () =>
-      apply(api.getWallet()).catch((error) =>
-        console.warn("Could not refresh the wallet", error),
-      ),
-    [apply],
+      getApiAccessToken()
+        .then((token) => apply(api.getWallet(token)))
+        .catch((error) => console.warn("Could not refresh the wallet", error)),
+    [apply, getApiAccessToken],
   );
-  const claimDaily = useCallback(() => apply(api.claimDailyBamboo()), [apply]);
+  const claimDaily = useCallback(
+    () =>
+      getApiAccessToken().then((token) => apply(api.claimDailyBamboo(token))),
+    [apply, getApiAccessToken],
+  );
   const buy = useCallback(
-    (itemId: ShopItemId) => apply(api.buyItem(itemId)),
-    [apply],
+    (itemId: ShopItemId) =>
+      getApiAccessToken().then((token) => apply(api.buyItem(itemId, token))),
+    [apply, getApiAccessToken],
   );
   const exchange = useCallback(
-    (itemId: ExchangeItemId) => apply(api.exchange(itemId)),
-    [apply],
+    (itemId: ExchangeItemId) =>
+      getApiAccessToken().then((token) => apply(api.exchange(itemId, token))),
+    [apply, getApiAccessToken],
   );
-  const playFlute = useCallback(() => apply(api.playFlute()), [apply]);
+  const playFlute = useCallback(
+    () => getApiAccessToken().then((token) => apply(api.playFlute(token))),
+    [apply, getApiAccessToken],
+  );
   const creditPack = useCallback(
     (packId: PackId, paymentId: string) =>
       apply(api.creditCoinPack(packId, paymentId)),

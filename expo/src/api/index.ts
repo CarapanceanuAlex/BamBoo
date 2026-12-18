@@ -376,6 +376,22 @@ function isSubscription(value: unknown): value is Subscription {
   );
 }
 
+function isWallet(value: unknown): value is Wallet {
+  return (
+    isRecord(value) &&
+    typeof value.coins === "number" &&
+    typeof value.bamboo === "number" &&
+    typeof value.lanterns === "number" &&
+    typeof value.flutes === "number" &&
+    (value.likesUnlockedUntil === null ||
+      typeof value.likesUnlockedUntil === "string") &&
+    typeof value.extraSuperLikes === "number" &&
+    typeof value.extraUndos === "number" &&
+    (value.nextDailyClaimAt === null ||
+      typeof value.nextDailyClaimAt === "string")
+  );
+}
+
 function isServerChatPhoto(value: unknown): value is {
   url: string;
   width: number;
@@ -1602,7 +1618,14 @@ export async function upcomingNotifications(
   return upcoming.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-export async function getWallet(): Promise<Wallet> {
+export async function getWallet(accessToken?: string): Promise<Wallet> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/wallet", accessToken);
+    if (!isWallet(body)) {
+      throw new ApiError("The backend returned an invalid wallet.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const now = new Date();
   settleFanUnlocks(data, now);
@@ -1646,7 +1669,16 @@ export function seedBamboo(amount: number, coins = 0) {
 }
 
 // One free claim per local calendar day.
-export async function claimDailyBamboo(): Promise<Wallet> {
+export async function claimDailyBamboo(accessToken?: string): Promise<Wallet> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/wallet/daily", accessToken, {
+      method: "POST",
+    });
+    if (!isWallet(body)) {
+      throw new ApiError("The backend returned an invalid wallet.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const now = new Date();
   if (data.claimedOn === localDate(now)) {
@@ -1658,7 +1690,21 @@ export async function claimDailyBamboo(): Promise<Wallet> {
 }
 
 // Spends bamboo on extras that are used once the daily tier limit is reached.
-export async function buyItem(itemId: string): Promise<Wallet> {
+export async function buyItem(
+  itemId: string,
+  accessToken?: string,
+): Promise<Wallet> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/wallet/purchases", accessToken, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemId }),
+    });
+    if (!isWallet(body)) {
+      throw new ApiError("The backend returned an invalid wallet.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const item = itemById(itemId);
   if (!item) throw new ApiError("Unknown item.", 400);
@@ -1670,7 +1716,21 @@ export async function buyItem(itemId: string): Promise<Wallet> {
 }
 
 // Spends coins on bamboo, a lantern or a flute.
-export async function exchange(itemId: string): Promise<Wallet> {
+export async function exchange(
+  itemId: string,
+  accessToken?: string,
+): Promise<Wallet> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/wallet/exchange", accessToken, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemId }),
+    });
+    if (!isWallet(body)) {
+      throw new ApiError("The backend returned an invalid wallet.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const item = exchangeById(itemId);
   if (!item) throw new ApiError("Unknown item.", 400);
@@ -1683,7 +1743,18 @@ export async function exchange(itemId: string): Promise<Wallet> {
 }
 
 // Uses a lantern: a 30-minute boost on any plan. Lighting one while a boost runs extends it; Premium's weekly cooldown is untouched.
-export async function lightLantern(): Promise<Subscription> {
+export async function lightLantern(
+  accessToken?: string,
+): Promise<Subscription> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/wallet/lantern", accessToken, {
+      method: "POST",
+    });
+    if (!isSubscription(body)) {
+      throw new ApiError("The backend returned an invalid subscription.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const now = new Date();
   if (data.lanterns < 1) throw new ApiError("You have no lanterns.", 400);
@@ -1701,7 +1772,16 @@ export async function lightLantern(): Promise<Subscription> {
 }
 
 // Uses a flute: see who liked you for 24 hours on any plan. One at a time (409 while it plays).
-export async function playFlute(): Promise<Wallet> {
+export async function playFlute(accessToken?: string): Promise<Wallet> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/wallet/flute", accessToken, {
+      method: "POST",
+    });
+    if (!isWallet(body)) {
+      throw new ApiError("The backend returned an invalid wallet.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const now = new Date();
   if (data.flutes < 1) throw new ApiError("You have no flutes.", 400);

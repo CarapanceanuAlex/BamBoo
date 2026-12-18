@@ -4,6 +4,8 @@ import {
   blockPanda,
   deleteAccount,
   deleteMatch,
+  exchange,
+  getWallet,
   getSubscription,
   likeProfile,
   listBlocks,
@@ -14,11 +16,14 @@ import {
   passProfile,
   reportPanda,
   sendMessage,
+  buyItem,
+  claimDailyBamboo,
   startBoost,
   setApiUser,
   updateEmail,
   updateMyProfile,
   updatePreferences,
+  playFlute,
   uploadPhoto,
   undoSwipe,
   unblockPanda,
@@ -586,6 +591,53 @@ describe("verifyBackendSession", () => {
     );
     expect(fetchMock.mock.calls[1][0]).toBe(
       "http://localhost:8080/api/v1/payments/tr_test",
+    );
+  });
+
+  it("loads and changes a live wallet", async () => {
+    process.env.EXPO_PUBLIC_API_URL = "http://localhost:8080";
+    const wallet = {
+      coins: 100,
+      bamboo: 20,
+      lanterns: 1,
+      flutes: 1,
+      likesUnlockedUntil: null,
+      extraSuperLikes: 0,
+      extraUndos: 0,
+      nextDailyClaimAt: null,
+    };
+    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => wallet,
+    } as Response);
+
+    await expect(getWallet("test-access-token")).resolves.toEqual(wallet);
+    await expect(claimDailyBamboo("test-access-token")).resolves.toEqual(
+      wallet,
+    );
+    await expect(buyItem("superLike1", "test-access-token")).resolves.toEqual(
+      wallet,
+    );
+    await expect(exchange("bamboo50", "test-access-token")).resolves.toEqual(
+      wallet,
+    );
+    await expect(playFlute("test-access-token")).resolves.toEqual(wallet);
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://localhost:8080/api/v1/me/wallet",
+    );
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      "http://localhost:8080/api/v1/me/wallet/daily",
+    );
+    expect(fetchMock.mock.calls[2][0]).toBe(
+      "http://localhost:8080/api/v1/me/wallet/purchases",
+    );
+    expect(fetchMock.mock.calls[3][0]).toBe(
+      "http://localhost:8080/api/v1/me/wallet/exchange",
+    );
+    expect(fetchMock.mock.calls[4][0]).toBe(
+      "http://localhost:8080/api/v1/me/wallet/flute",
     );
   });
 });
