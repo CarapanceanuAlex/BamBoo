@@ -515,6 +515,89 @@ function withoutPanda<T extends object>(item: T): T {
   return rest as T;
 }
 
+const isGiftValue = (value: unknown): value is Gift =>
+  isRecord(value) &&
+  (value.kind === "bamboo" ||
+    value.kind === "lantern" ||
+    value.kind === "flute") &&
+  typeof value.count === "number";
+
+function isPostMedia(value: unknown): value is MoodPost["media"] {
+  if (!isRecord(value)) return false;
+  if (value.kind === "photo") return isPhoto(value.photo);
+  const video = value.video;
+  return (
+    value.kind === "video" &&
+    isRecord(video) &&
+    ((video.provider === "youtube" && typeof video.videoId === "string") ||
+      (video.provider === "facebook" && typeof video.href === "string"))
+  );
+}
+
+function isMoodPost(value: unknown): value is MoodPost {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.pandaId === "string" &&
+    typeof value.caption === "string" &&
+    isPostMedia(value.media) &&
+    typeof value.postedAt === "string" &&
+    typeof value.likeCount === "number" &&
+    typeof value.likedByMe === "boolean" &&
+    typeof value.commentCount === "number" &&
+    typeof value.locked === "boolean" &&
+    (value.requiredTier === undefined ||
+      value.requiredTier === "plus" ||
+      value.requiredTier === "premium") &&
+    (value.coinPrice === undefined || typeof value.coinPrice === "number") &&
+    (value.panda === undefined || isPanda(value.panda))
+  );
+}
+
+function isMoodComment(value: unknown): value is MoodComment {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.postId === "string" &&
+    typeof value.authorId === "string" &&
+    typeof value.text === "string" &&
+    typeof value.createdAt === "string" &&
+    typeof value.likeCount === "number" &&
+    typeof value.likedByMe === "boolean" &&
+    (value.gif === undefined ||
+      (isServerGif(value.gif) && isSentGif(value.gif))) &&
+    (value.gift === undefined || isGiftValue(value.gift)) &&
+    (value.parentId === undefined || typeof value.parentId === "string") &&
+    (value.replyToAuthorId === undefined ||
+      typeof value.replyToAuthorId === "string") &&
+    (value.author === undefined || isPanda(value.author))
+  );
+}
+
+// A comment carries its author's profile as `author`: it goes to the lookup like a match's `panda`.
+function withoutAuthor(comment: MoodComment): MoodComment {
+  const { author, ...rest } = comment as MoodComment & { author?: Panda };
+  if (author) rememberPandas([author]);
+  return rest;
+}
+
+function backendPost(body: unknown): MoodPost {
+  if (!isMoodPost(body)) {
+    throw new ApiError("The backend returned an invalid post.", 502);
+  }
+  return withoutPanda(body);
+}
+
+function backendComment(body: unknown): MoodComment {
+  if (!isMoodComment(body)) {
+    throw new ApiError("The backend returned an invalid comment.", 502);
+  }
+  return withoutAuthor(body);
+}
+
+const postPath = (postId: string) =>
+  `/api/v1/mood/posts/${encodeURIComponent(postId)}`;
+
 function isPreferences(value: unknown): value is DiscoveryPreferences {
   return (
     isRecord(value) &&
@@ -1327,11 +1410,8 @@ export async function sendMessage(
   return message;
 }
 
-export async function uploadChatPhoto(
-  matchId: string,
-  uri: string,
-  accessToken: string,
-): Promise<{ url: string; width: number; height: number }> {
+// A multipart form with the picked photo as its `photo` field (web reads the file, phones hand over the uri).
+async function photoForm(uri: string, fileName: string): Promise<FormData> {
   const form = new FormData();
   if (Platform.OS === "web") {
     let response: Response;
@@ -1341,7 +1421,7 @@ export async function uploadChatPhoto(
       throw new ApiError("Could not read the selected photo.");
     }
     if (!response.ok) throw new ApiError("Could not read the selected photo.");
-    form.append("photo", await response.blob(), "chat-photo.jpg");
+    form.append("photo", await response.blob(), fileName);
   } else {
     const nativeForm = form as FormData & {
       append(
@@ -1349,12 +1429,17 @@ export async function uploadChatPhoto(
         value: { uri: string; name: string; type: string },
       ): void;
     };
-    nativeForm.append("photo", {
-      uri,
-      name: "chat-photo.jpg",
-      type: "image/jpeg",
-    });
+    nativeForm.append("photo", { uri, name: fileName, type: "image/jpeg" });
   }
+  return form;
+}
+
+export async function uploadChatPhoto(
+  matchId: string,
+  uri: string,
+  accessToken: string,
+): Promise<{ url: string; width: number; height: number }> {
+  const form = await photoForm(uri, "chat-photo.jpg");
   const body = await backendJSON(
     `/api/v1/matches/${encodeURIComponent(matchId)}/messages/photos`,
     accessToken,
@@ -1743,7 +1828,31 @@ export async function getWallet(accessToken?: string): Promise<Wallet> {
 }
 
 // My coin-priced posts, newest first, with what their unlocks earned.
-export async function getMyEarnings(): Promise<CreatorEarnings> {
+export async function getMyEarnings(
+  accessToken?: string,
+): Promise<CreatorEarnings> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/earnings", accessToken);
+    if (
+      !isRecord(body) ||
+      typeof body.sharePercent !== "number" ||
+      typeof body.totalCoins !== "number" ||
+      !Array.isArray(body.posts) ||
+      !body.posts.every(
+        (p) =>
+          isRecord(p) &&
+          typeof p.postId === "string" &&
+          typeof p.caption === "string" &&
+          (p.photoUrl === undefined || typeof p.photoUrl === "string") &&
+          typeof p.coinPrice === "number" &&
+          typeof p.unlocks === "number" &&
+          typeof p.coins === "number",
+      )
+    ) {
+      throw new ApiError("The backend returned invalid earnings.", 502);
+    }
+    return body as CreatorEarnings;
+  }
   const { data } = await begin();
   settleFanUnlocks(data, new Date());
   const posts = data.mood.posts
@@ -1957,7 +2066,14 @@ function toMoodPost(data: UserData, postId: string): MoodPost {
 }
 
 // Newest first, your own posts included; posts by blocked pandas are left out.
-export async function listMoodPosts(): Promise<MoodPost[]> {
+export async function listMoodPosts(accessToken?: string): Promise<MoodPost[]> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/mood/posts", accessToken);
+    if (!Array.isArray(body)) {
+      throw new ApiError("The backend returned an invalid feed.", 502);
+    }
+    return body.map(backendPost);
+  }
   const { data } = await begin();
   return [...data.mood.posts, ...moodPostSeeds]
     .filter((p) => !isBlocked(data, p.pandaId))
@@ -1968,12 +2084,30 @@ export async function listMoodPosts(): Promise<MoodPost[]> {
 let ownPostCounter = 0;
 
 // One photo (a chat-sized, validated data URL), a caption and an optional paywall (a coin price and/or a plan).
-export async function createMoodPost(input: {
-  photo: ChatPhoto;
-  caption: string;
-  coinPrice?: number;
-  requiredTier?: PaidTier;
-}): Promise<MoodPost> {
+export async function createMoodPost(
+  input: {
+    photo: ChatPhoto;
+    caption: string;
+    coinPrice?: number;
+    requiredTier?: PaidTier;
+  },
+  accessToken?: string,
+): Promise<MoodPost> {
+  if (accessToken) {
+    if (!input.photo?.uri) throw new ApiError("Add a photo.", 400);
+    const form = await photoForm(input.photo.uri, "post-photo.jpg");
+    form.append("caption", input.caption.trim());
+    if (input.coinPrice !== undefined) {
+      form.append("coinPrice", String(input.coinPrice));
+    }
+    if (input.requiredTier) form.append("requiredTier", input.requiredTier);
+    return backendPost(
+      await backendJSON("/api/v1/mood/posts", accessToken, {
+        method: "POST",
+        body: form,
+      }),
+    );
+  }
   const { data } = await begin();
   const caption = input.caption.trim();
   const problem = newPostError({
@@ -2008,7 +2142,14 @@ export async function createMoodPost(input: {
 }
 
 // Only your own posts; its comments go with it.
-export async function deleteMoodPost(postId: string): Promise<void> {
+export async function deleteMoodPost(
+  postId: string,
+  accessToken?: string,
+): Promise<void> {
+  if (accessToken) {
+    await backendJSON(postPath(postId), accessToken, { method: "DELETE" });
+    return;
+  }
   const { data } = await begin();
   const own = data.mood.posts.find((p) => p.id === postId);
   if (!own) {
@@ -2024,7 +2165,17 @@ export async function deleteMoodPost(postId: string): Promise<void> {
 export async function setMoodPostLiked(
   postId: string,
   liked: boolean,
+  accessToken?: string,
 ): Promise<MoodPost> {
+  if (accessToken) {
+    return backendPost(
+      await backendJSON(`${postPath(postId)}/like`, accessToken, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liked }),
+      }),
+    );
+  }
   const { data } = await begin();
   const post = toMoodPost(data, postId);
   if (liked) data.mood.likedPosts.add(post.id);
@@ -2033,7 +2184,19 @@ export async function setMoodPostLiked(
 }
 
 // Pays the coin price; paying twice costs nothing.
-export async function unlockMoodPost(postId: string): Promise<Wallet> {
+export async function unlockMoodPost(
+  postId: string,
+  accessToken?: string,
+): Promise<Wallet> {
+  if (accessToken) {
+    const body = await backendJSON(`${postPath(postId)}/unlock`, accessToken, {
+      method: "POST",
+    });
+    if (!isWallet(body)) {
+      throw new ApiError("The backend returned an invalid wallet.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const post = toMoodPost(data, postId);
   // A post the plan already opens is never charged for.
@@ -2046,7 +2209,17 @@ export async function unlockMoodPost(postId: string): Promise<Wallet> {
   return toWallet(data, new Date());
 }
 
-export async function listMoodComments(postId: string): Promise<MoodComment[]> {
+export async function listMoodComments(
+  postId: string,
+  accessToken?: string,
+): Promise<MoodComment[]> {
+  if (accessToken) {
+    const body = await backendJSON(`${postPath(postId)}/comments`, accessToken);
+    if (!Array.isArray(body)) {
+      throw new ApiError("The backend returned invalid comments.", 502);
+    }
+    return body.map(backendComment);
+  }
   const { data } = await begin();
   if (toMoodPost(data, postId).locked) {
     throw new ApiError("Unlock this post to see its comments.", 403);
@@ -2065,7 +2238,17 @@ export async function addMoodComment(
     replyTo?: string;
     clientId: string;
   },
+  accessToken?: string,
 ): Promise<MoodComment> {
+  if (accessToken) {
+    return backendComment(
+      await backendJSON(`${postPath(postId)}/comments`, accessToken, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      }),
+    );
+  }
   const { data } = await begin();
   // A retry with the same clientId returns what was stored, before anything else is checked (so a lost response never pays twice).
   const id = `me-${input.clientId}`;
@@ -2118,7 +2301,20 @@ export async function addMoodComment(
 export async function setMoodCommentLiked(
   commentId: string,
   liked: boolean,
+  accessToken?: string,
 ): Promise<void> {
+  if (accessToken) {
+    await backendJSON(
+      `/api/v1/mood/comments/${encodeURIComponent(commentId)}/like`,
+      accessToken,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liked }),
+      },
+    );
+    return;
+  }
   const { data } = await begin();
   const known =
     data.mood.comments.some((c) => c.id === commentId) ||

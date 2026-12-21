@@ -96,6 +96,7 @@ function MoodStore({
   children: React.ReactNode;
 }) {
   const { blockedPandaIds } = useMatches();
+  const { getApiAccessToken } = useSession();
   const { tier } = useSubscription();
   const { refresh: refreshWallet } = useWallet();
   const [rawPosts, setRawPosts] = useState<MoodPost[] | null>(null);
@@ -112,11 +113,11 @@ function MoodStore({
   useEffect(() => {
     if (!userId) return;
     const request = ++latest.current;
-    api
-      .listMoodPosts()
+    getApiAccessToken()
+      .then(api.listMoodPosts)
       .then((next) => request === latest.current && setRawPosts(next))
       .catch(() => request === latest.current && setFailed(true));
-  }, [userId, tier, reloadKey, blockedKey]);
+  }, [userId, tier, reloadKey, blockedKey, getApiAccessToken]);
 
   const reload = useCallback(() => {
     setFailed(false);
@@ -158,32 +159,40 @@ function MoodStore({
           likeCount: p.likeCount + (on === p.likedByMe ? 0 : on ? 1 : -1),
         }));
       set(liked);
-      api.setMoodPostLiked(id, liked).catch(() => set(!liked));
+      getApiAccessToken()
+        .then((token) => api.setMoodPostLiked(id, liked, token))
+        .catch(() => set(!liked));
     },
-    [rawPosts, patchPost],
+    [rawPosts, patchPost, getApiAccessToken],
   );
 
   const unlockPost = useCallback(
     async (id: string) => {
-      await api.unlockMoodPost(id);
+      await api.unlockMoodPost(id, await getApiAccessToken());
       // The coins left the wallet; the post now opens.
       void refreshWallet();
       reload();
     },
-    [refreshWallet, reload],
+    [refreshWallet, reload, getApiAccessToken],
   );
 
-  const loadComments = useCallback(async (postId: string) => {
-    const list = await api.listMoodComments(postId);
-    // This load may have started before one of my comments was sent or saved: keep mine that the list lacks, so none vanishes.
-    setComments((all) => {
-      const ids = new Set(list.map((c) => c.id));
-      const mine = (all[postId] ?? []).filter(
-        (c) => isOwnAuthor(c.authorId) && !ids.has(c.id),
+  const loadComments = useCallback(
+    async (postId: string) => {
+      const list = await api.listMoodComments(
+        postId,
+        await getApiAccessToken(),
       );
-      return { ...all, [postId]: [...mine, ...list] };
-    });
-  }, []);
+      // This load may have started before one of my comments was sent or saved: keep mine that the list lacks, so none vanishes.
+      setComments((all) => {
+        const ids = new Set(list.map((c) => c.id));
+        const mine = (all[postId] ?? []).filter(
+          (c) => isOwnAuthor(c.authorId) && !ids.has(c.id),
+        );
+        return { ...all, [postId]: [...mine, ...list] };
+      });
+    },
+    [getApiAccessToken],
+  );
 
   const commentsFor = useCallback(
     (postId: string) => comments[postId] ?? null,
@@ -218,13 +227,17 @@ function MoodStore({
       }));
       bump(1);
       try {
-        const saved = await api.addMoodComment(postId, {
-          text: input.text,
-          gif: input.gif,
-          gift: input.gift,
-          replyTo: input.replyingTo?.id,
-          clientId,
-        });
+        const saved = await api.addMoodComment(
+          postId,
+          {
+            text: input.text,
+            gif: input.gif,
+            gift: input.gift,
+            replyTo: input.replyingTo?.id,
+            clientId,
+          },
+          await getApiAccessToken(),
+        );
         setComments((all) => ({
           ...all,
           // A load that finished first may already hold the saved comment.
@@ -244,19 +257,22 @@ function MoodStore({
         if (input.gift) void refreshWallet();
       }
     },
-    [patchPost, refreshWallet],
+    [patchPost, refreshWallet, getApiAccessToken],
   );
 
   const [createdCount, setCreatedCount] = useState(0);
   const createPost = useCallback(
     async (input: NewPost) => {
-      const created = await api.createMoodPost(input);
+      const created = await api.createMoodPost(
+        input,
+        await getApiAccessToken(),
+      );
       // Without a loaded feed (still loading, or failed) it is read again instead, so a failure stays visible as one.
       if (rawPosts) setRawPosts((list) => [created, ...(list ?? [])]);
       else reload();
       setCreatedCount((n) => n + 1);
     },
-    [rawPosts, reload],
+    [rawPosts, reload, getApiAccessToken],
   );
 
   const deletePost = useCallback(
@@ -265,7 +281,7 @@ function MoodStore({
       const removed = rawPosts?.[index];
       setRawPosts((list) => list?.filter((p) => p.id !== id) ?? list);
       try {
-        await api.deleteMoodPost(id);
+        await api.deleteMoodPost(id, await getApiAccessToken());
         setComments(({ [id]: _gone, ...rest }) => rest);
       } catch (error) {
         if (removed) {
@@ -280,7 +296,7 @@ function MoodStore({
         throw error;
       }
     },
-    [rawPosts],
+    [rawPosts, getApiAccessToken],
   );
 
   const likeComment = useCallback(
@@ -299,9 +315,11 @@ function MoodStore({
           ),
         }));
       set(liked);
-      api.setMoodCommentLiked(commentId, liked).catch(() => set(!liked));
+      getApiAccessToken()
+        .then((token) => api.setMoodCommentLiked(commentId, liked, token))
+        .catch(() => set(!liked));
     },
-    [rawComments],
+    [rawComments, getApiAccessToken],
   );
 
   const value = useMemo<MoodValue>(

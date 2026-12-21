@@ -13,6 +13,10 @@ import {
   listMatches,
   listMessages,
   listNotifications,
+  listMoodPosts,
+  listMoodComments,
+  addMoodComment,
+  getMyEarnings,
   registerPushToken,
   markMatchRead,
   passProfile,
@@ -749,5 +753,77 @@ describe("verifyBackendSession", () => {
     const [match] = await listMatches("test-access-token");
     expect(match).not.toHaveProperty("panda");
     expect(getPandaById(panda.id)?.name).toBe("Lin");
+  });
+
+  it("loads the live Bamboon feed, comments and earnings", async () => {
+    process.env.EXPO_PUBLIC_API_URL = "http://localhost:8080";
+    const creator = {
+      id: "auth0|creator",
+      kind: "user",
+      name: "Bao",
+      species: "giant",
+      age: 30,
+      bio: "Posts bamboo",
+      photos: [],
+      interests: ["tea", "hiking", "music"],
+      location: "Chengdu",
+    };
+    const post = {
+      id: "11111111-1111-1111-1111-111111111111",
+      pandaId: creator.id,
+      caption: "Members only",
+      media: {
+        kind: "photo",
+        photo: { id: "p1", url: "", thumbUrl: "", alt: "x", source: "user" },
+      },
+      postedAt: "2026-12-21T10:00:00Z",
+      likeCount: 2,
+      likedByMe: false,
+      commentCount: 0,
+      coinPrice: 15,
+      locked: true,
+      panda: creator,
+    };
+    const comment = {
+      id: "c1",
+      postId: post.id,
+      authorId: "me",
+      text: "Nice",
+      gift: { kind: "bamboo", count: 3 },
+      createdAt: "2026-12-21T10:01:00Z",
+      likeCount: 0,
+      likedByMe: false,
+    };
+    const earnings = { sharePercent: 80, totalCoins: 12, posts: [] };
+    const ok = (body: unknown) =>
+      ({ ok: true, status: 200, json: async () => body }) as Response;
+    const fetchMock = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(ok([post]))
+      .mockResolvedValueOnce(ok([comment]))
+      .mockResolvedValueOnce(ok(comment))
+      .mockResolvedValueOnce(ok(earnings));
+
+    const [feedPost] = await listMoodPosts("test-access-token");
+    expect(feedPost).not.toHaveProperty("panda");
+    expect(feedPost.locked).toBe(true);
+    expect(getPandaById(creator.id)?.name).toBe("Bao");
+    await expect(
+      listMoodComments(post.id, "test-access-token"),
+    ).resolves.toEqual([comment]);
+    await addMoodComment(
+      post.id,
+      { text: "Nice", gift: { kind: "bamboo", count: 3 }, clientId: "k1" },
+      "test-access-token",
+    );
+    expect(fetchMock.mock.calls[2][0]).toBe(
+      `http://localhost:8080/api/v1/mood/posts/${post.id}/comments`,
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({
+      text: "Nice",
+      gift: { kind: "bamboo", count: 3 },
+      clientId: "k1",
+    });
+    await expect(getMyEarnings("test-access-token")).resolves.toEqual(earnings);
   });
 });

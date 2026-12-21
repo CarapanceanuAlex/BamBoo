@@ -7,6 +7,7 @@ import { Card } from "../components/Card";
 import { CurrencyIcon } from "../components/Decor";
 import { EmptyState } from "../components/EmptyState";
 import { SettingsScreen } from "../components/SettingsScreen";
+import { useSession } from "../state/session";
 import { useWallet } from "../state/wallet";
 import { useAppTheme } from "../theme";
 import type { CreatorEarnings } from "../types";
@@ -16,6 +17,7 @@ export default function EarningsScreen() {
   const router = useRouter();
   const { post } = useLocalSearchParams<{ post?: string }>();
   const { refresh } = useWallet();
+  const { getApiAccessToken } = useSession();
   const { ui } = useAppTheme();
   const [earnings, setEarnings] = useState<CreatorEarnings | null>(null);
   const [failed, setFailed] = useState(false);
@@ -23,7 +25,8 @@ export default function EarningsScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    getMyEarnings()
+    getApiAccessToken()
+      .then(getMyEarnings)
       .then((result) => {
         if (cancelled) return;
         setEarnings(result);
@@ -34,7 +37,7 @@ export default function EarningsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, refresh]);
+  }, [reloadKey, refresh, getApiAccessToken]);
 
   return (
     <SettingsScreen

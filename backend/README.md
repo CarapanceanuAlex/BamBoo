@@ -87,6 +87,18 @@ other user's profile. Discover, matches, blocks and likes apply the other
 user's privacy settings (paused users leave Discover; hidden status and
 distance are left out). Wallet spends need `database/migrations/0009_wallet_operations.sql`.
 
+Bamboon endpoints are `GET/POST /api/v1/mood/posts`,
+`DELETE /api/v1/mood/posts/{postID}`, `PUT /api/v1/mood/posts/{postID}/like`,
+`POST /api/v1/mood/posts/{postID}/unlock`,
+`GET/POST /api/v1/mood/posts/{postID}/comments`,
+`PUT /api/v1/mood/comments/{commentID}/like` and `GET /api/v1/me/earnings`.
+Post photos go in the same private bucket under `mood/`. Comments with a gift
+and text need `database/migrations/0010_comment_gift_with_text.sql`.
+
+`database/migrations/0011_seed_bots.sql` adds five bot pandas (the app's p1, p2,
+p3, p4 and the red-panda impostor p9) with their Unsplash photos and Bamboon
+posts, so Discover, chats and the feed are not empty. It is safe to run twice.
+
 Notification endpoints are `GET /api/v1/me/notifications?after=<id>` and
 `POST /api/v1/me/push-tokens`. A like that makes a match, or a super-like,
 adds an event to the other user's feed and sends an Expo push to their phones;

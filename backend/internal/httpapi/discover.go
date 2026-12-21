@@ -385,7 +385,7 @@ func (s *Server) likePanda(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if notified {
-		go s.pushNotification(targetID, notifyKind, userID, notifyMatchID, "")
+		go s.pushNotification(pushEvent{Recipient: targetID, Kind: notifyKind, PandaID: userID, MatchID: notifyMatchID})
 	}
 	writeJSON(w, http.StatusOK, map[string]*matchResult{"match": match})
 }

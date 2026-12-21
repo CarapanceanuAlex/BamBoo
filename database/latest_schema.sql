@@ -293,8 +293,7 @@ CREATE TABLE mood_comments (
   UNIQUE (post_id, author_user_id, client_id),
   CHECK ((gift_kind IS NULL) = (gift_count IS NULL)),
   CHECK (gift_count IS NULL OR gift_count BETWEEN 1 AND 99),
-  CHECK (length(text) > 0 OR gif IS NOT NULL OR gift_kind IS NOT NULL),
-  CHECK (gift_kind IS NULL OR (text = '' AND gif IS NULL))
+  CHECK (length(text) > 0 OR gif IS NOT NULL OR gift_kind IS NOT NULL)
 );
 
 CREATE INDEX mood_comments_post_created_idx ON mood_comments(post_id, created_at DESC);

@@ -58,3 +58,19 @@ func TestWebpDimensions(t *testing.T) {
 		t.Fatalf("dimensions = %d x %d", width, height)
 	}
 }
+
+func TestChatPhotoKey(t *testing.T) {
+	match := "11111111-1111-1111-1111-111111111111"
+	photoID := "0123456789abcdef0123456789abcdef"
+	key := chatPhotoStorageKey("auth0|me", match, photoID)
+	signed := "https://bucket.example/" + key + "?X-Amz-Signature=abc"
+	if got, ok := chatPhotoKey(signed, "auth0|me", match); !ok || got != key {
+		t.Fatalf("own upload refused: %q %v", got, ok)
+	}
+	if _, ok := chatPhotoKey(signed, "auth0|other", match); ok {
+		t.Fatal("someone else's upload accepted")
+	}
+	if _, ok := chatPhotoKey("https://evil.example/pixel.gif", "auth0|me", match); ok {
+		t.Fatal("outside URL accepted")
+	}
+}

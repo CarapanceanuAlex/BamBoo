@@ -29,6 +29,38 @@ type chatPhoto struct {
 	URL    string `json:"url"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
+	// Stored only: the object key, signed into URL on every read. Older rows have just a URL.
+	Key string `json:"key,omitempty"`
+}
+
+var chatPhotoKeyPattern = regexp.MustCompile(`chat/[0-9a-f]{64}/[0-9a-fA-F-]{36}/[a-f0-9]{32}`)
+
+// The object key inside an uploaded photo's URL, if it is this user's upload to this chat.
+func chatPhotoKey(url, userID, matchID string) (string, bool) {
+	key := chatPhotoKeyPattern.FindString(url)
+	if key == "" || key != chatPhotoStorageKey(userID, matchID, key[len(key)-32:]) {
+		return "", false
+	}
+	return key, true
+}
+
+// Signs fresh URLs for a message's stored photos.
+func (s *Server) signChatPhotos(ctx context.Context, message *messageResult) error {
+	for i := range message.Photos {
+		p := &message.Photos[i]
+		if p.Key == "" {
+			continue
+		}
+		if s.storage == nil {
+			return errors.New("photo storage is not configured")
+		}
+		signed, err := s.storage.PresignGet(ctx, p.Key)
+		if err != nil {
+			return err
+		}
+		p.URL, p.Key = signed, ""
+	}
+	return nil
 }
 
 type giftInput struct {
@@ -253,6 +285,10 @@ func (s *Server) deleteMatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	matchID := strings.TrimSpace(r.PathValue("matchID"))
+	if !uuidPattern.MatchString(matchID) {
+		writeError(w, http.StatusNotFound, "This chat no longer exists.")
+		return
+	}
 	ctx := r.Context()
 	if err := s.ensureUser(ctx, userID, email); err != nil {
 		slog.Error("ensure account before match deletion failed", "error", err)
@@ -305,6 +341,9 @@ func (s *Server) deleteMatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) matchAccess(ctx context.Context, userID, matchID string) (*matchAccess, error) {
+	if !uuidPattern.MatchString(matchID) {
+		return nil, pgx.ErrNoRows
+	}
 	var access matchAccess
 	err := s.db.QueryRow(ctx, `
 		SELECT id, user_low_id, user_high_id, status = 'active'
@@ -408,6 +447,14 @@ func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) {
 		slog.Error("read messages failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not load this chat.")
 		return
+	}
+	rows.Close()
+	for i := range messages {
+		if err := s.signChatPhotos(ctx, &messages[i]); err != nil {
+			slog.Error("sign chat photos failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "Could not load this chat.")
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, messages)
 }
@@ -562,6 +609,11 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "Could not send your message.")
 			return
 		}
+		if err := s.signChatPhotos(ctx, &existing); err != nil {
+			slog.Error("sign chat photos failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "Could not send your message.")
+			return
+		}
 		writeJSON(w, http.StatusOK, existing)
 		return
 	}
@@ -572,7 +624,7 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if input.Gift != nil {
-		if err := spendGift(ctx, tx, userID, input.Gift); err != nil {
+		if err := spendGift(ctx, tx, userID, access.TargetID, input.Gift); err != nil {
 			var walletErr *walletError
 			if errors.As(err, &walletErr) {
 				writeError(w, http.StatusBadRequest, walletErr.message)
@@ -583,7 +635,16 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	photosJSON, err := json.Marshal(input.Photos)
+	stored := make([]chatPhoto, len(input.Photos))
+	for i, p := range input.Photos {
+		key, ok := chatPhotoKey(p.URL, userID, matchID)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "Upload photos to this chat first.")
+			return
+		}
+		stored[i] = chatPhoto{Width: p.Width, Height: p.Height, Key: key}
+	}
+	photosJSON, err := json.Marshal(stored)
 	if err != nil {
 		slog.Error("encode message photos failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not send your message.")
@@ -632,11 +693,18 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	message.MatchID = matchID
 	message.Sender = userID
 	message.Text = strings.TrimSpace(input.Text)
-	message.Photos = input.Photos
+	message.Photos = stored
 	message.Gift = input.Gift
 	message.GIF = input.GIF
-	go s.pushNotification(access.TargetID, "message", userID, &matchID,
-		messagePreview(message.Text, message.Photos, message.Gift, message.GIF))
+	if err := s.signChatPhotos(ctx, &message); err != nil {
+		slog.Error("sign chat photos failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Your message was sent, but could not be reloaded.")
+		return
+	}
+	go s.pushNotification(pushEvent{
+		Recipient: access.TargetID, Kind: "message", PandaID: userID, MatchID: &matchID,
+		Preview: messagePreview(message.Text, message.Photos, message.Gift, message.GIF),
+	})
 	writeJSON(w, http.StatusCreated, message)
 }
 
@@ -646,6 +714,9 @@ func (s *Server) matchAccessTx(
 	userID string,
 	matchID string,
 ) (*matchAccess, error) {
+	if !uuidPattern.MatchString(matchID) {
+		return nil, pgx.ErrNoRows
+	}
 	var access matchAccess
 	err := tx.QueryRow(ctx, `
 		SELECT id, user_low_id, user_high_id, status = 'active'
@@ -689,10 +760,12 @@ func (e *walletError) Error() string {
 	return e.message
 }
 
+// Moves a gift from the sender's wallet to the recipient's.
 func spendGift(
 	ctx context.Context,
 	tx pgx.Tx,
 	userID string,
+	recipientID string,
 	gift *giftInput,
 ) error {
 	column := "bamboo"
@@ -705,9 +778,15 @@ func spendGift(
 		column = "flutes"
 		name = "flutes"
 	}
+	// Both wallets change: lock them in id order, so two people gifting each other never deadlock.
+	if _, err := tx.Exec(ctx, `
+		SELECT id FROM users WHERE id IN ($1, $2) ORDER BY id FOR UPDATE
+	`, userID, recipientID); err != nil {
+		return err
+	}
 	var owned int
 	if err := tx.QueryRow(ctx, `
-		SELECT `+column+` FROM users WHERE id = $1 FOR UPDATE
+		SELECT `+column+` FROM users WHERE id = $1
 	`, userID).Scan(&owned); err != nil {
 		return err
 	}
@@ -724,7 +803,10 @@ func spendGift(
 	`, userID, gift.Count); err != nil {
 		return err
 	}
-	return nil
+	_, err := tx.Exec(ctx, `
+		UPDATE users SET `+column+` = `+column+` + $2 WHERE id = $1
+	`, recipientID, gift.Count)
+	return err
 }
 
 func (s *Server) markRead(w http.ResponseWriter, r *http.Request) {

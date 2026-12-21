@@ -177,8 +177,18 @@ func addNotification(
 	return tag.RowsAffected() > 0, err
 }
 
+// One event for one person's phones: who it is about, and what the text needs.
+type pushEvent struct {
+	Recipient string
+	Kind      string
+	PandaID   string
+	MatchID   *string
+	Preview   string
+	Coins     int
+}
+
 // Sends the event to the recipient's phones after the transaction committed. Failures only log: the feed still has it.
-func (s *Server) pushNotification(recipientID, kind, pandaID string, matchID *string, preview string) {
+func (s *Server) pushNotification(event pushEvent) {
 	if s.push == nil {
 		return
 	}
@@ -195,7 +205,7 @@ func (s *Server) pushNotification(recipientID, kind, pandaID string, matchID *st
 			(SELECT name FROM users WHERE id = $3),
 			ARRAY(SELECT token FROM push_tokens WHERE user_id = u.id)
 		FROM users u WHERE u.id = $1
-	`, recipientID, kind, pandaID).Scan(&enabled, &canSeeWho, &name, &tokens)
+	`, event.Recipient, event.Kind, event.PandaID).Scan(&enabled, &canSeeWho, &name, &tokens)
 	if err != nil {
 		slog.Error("load push recipient failed", "error", err)
 		return
@@ -203,7 +213,7 @@ func (s *Server) pushNotification(recipientID, kind, pandaID string, matchID *st
 	if !enabled || len(tokens) == 0 {
 		return
 	}
-	title, body, url := pushText(kind, name, matchID, preview, canSeeWho)
+	title, body, url := pushText(event, name, canSeeWho)
 	message := pushMessage{
 		To: tokens, Title: title, Body: body,
 		Data: map[string]string{"url": url}, Sound: "default", ChannelID: "default",
@@ -220,16 +230,19 @@ func (s *Server) pushNotification(recipientID, kind, pandaID string, matchID *st
 }
 
 // Same texts and urls as expo/src/notifications.ts.
-func pushText(kind string, name, matchID *string, preview string, canSeeWho bool) (string, string, string) {
+func pushText(event pushEvent, name *string, canSeeWho bool) (string, string, string) {
 	panda := "A panda"
 	if name != nil && *name != "" {
 		panda = *name
 	}
 	chat := "/chat/"
-	if matchID != nil {
-		chat += *matchID
+	if event.MatchID != nil {
+		chat += *event.MatchID
 	}
-	switch kind {
+	preview := event.Preview
+	switch event.Kind {
+	case "earnings":
+		return fmt.Sprintf("+%d coins! 🪙", event.Coins), panda + " unlocked your post.", "/earnings"
 	case "match":
 		return "It's a match! 🐼", panda + " likes you too. Say hi before the bamboo runs out!", chat
 	case "superLike":

@@ -377,6 +377,10 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		SELECT storage_key
 		FROM photos
 		WHERE user_id = $1 AND storage_key IS NOT NULL
+		UNION ALL
+		SELECT media->'photo'->>'storageKey'
+		FROM mood_posts
+		WHERE creator_user_id = $1 AND media->'photo'->>'storageKey' IS NOT NULL
 	`, userID)
 	if err != nil {
 		slog.Error("read account photo keys failed", "error", err)
