@@ -125,6 +125,14 @@ export default function AccountScreen() {
   const { tier, status: planStatus } = useSubscription();
   const premium = tierHasPerk(tier, "goldSeal");
   const [draft, setDraft] = useState(myStatus?.text ?? "");
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteError, setNoteError] = useState("");
+  // The note loads after the screen mounts, and a save may trim it: keep the field in step.
+  const [shownStatus, setShownStatus] = useState(myStatus);
+  if (shownStatus !== myStatus) {
+    setShownStatus(myStatus);
+    setDraft(myStatus?.text ?? "");
+  }
   // Web has no focus ring on inputs (global.css), so the pill border shows focus instead.
   const [focused, setFocused] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -133,6 +141,18 @@ export default function AccountScreen() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const unchanged = draft.trim() === (myStatus?.text ?? "");
+
+  const saveNote = async (text: string) => {
+    setNoteSaving(true);
+    setNoteError("");
+    try {
+      await setMyStatus(text);
+    } catch (e) {
+      setNoteError(userMessage(e, "Could not save your note."));
+    } finally {
+      setNoteSaving(false);
+    }
+  };
 
   const closeDelete = () => {
     setDeleteOpen(false);
@@ -257,22 +277,22 @@ export default function AccountScreen() {
             </Text>
           </View>
         ) : null}
+        {noteError ? <FieldError>{noteError}</FieldError> : null}
         <View className="flex-row items-center gap-3">
           <Button
             label="Save"
             disabled={unchanged}
-            onPress={() => setMyStatus(draft)}
+            loading={noteSaving}
+            onPress={() => saveNote(draft)}
             className="min-h-[44px] flex-1 flex-row items-center justify-center py-2"
           />
           {myStatus ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Clear note"
+              disabled={noteSaving}
               className="min-h-[44px] justify-center px-3 active:opacity-80"
-              onPress={() => {
-                setMyStatus("");
-                setDraft("");
-              }}
+              onPress={() => saveNote("")}
             >
               <Text className="text-label font-bold text-primary">Clear</Text>
             </Pressable>

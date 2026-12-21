@@ -48,7 +48,7 @@ expects the schema from `database/latest_schema.sql` to already be applied.
 The liveness endpoint is `GET /healthz`, the database readiness endpoint is
 `GET /readyz`, and the protected account endpoints include `GET /api/v1/me`,
 `PUT /api/v1/me/email`, `GET/PUT /api/v1/me/preferences`,
-`GET/PUT /api/v1/me/privacy`, `GET/PUT /api/v1/me/notification-settings`,
+`GET/PUT /api/v1/me/privacy`, `GET/PUT /api/v1/me/status`, `GET/PUT /api/v1/me/notification-settings`,
 and `DELETE /api/v1/me`. Profile photo endpoints are `PUT /api/v1/me/profile`,
 `POST /api/v1/me/photos`, and `DELETE /api/v1/me/photos/{photoID}`. Photo
 uploads accept JPEG, PNG, or WebP files up to 10 MB; the bucket stays private

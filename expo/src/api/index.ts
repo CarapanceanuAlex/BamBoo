@@ -128,6 +128,7 @@ type UserData = {
   preferences: DiscoveryPreferences;
   privacy: PrivacySettings;
   notifications: NotificationSettings;
+  status: MyStatus | null;
   blocks: Block[];
   // Demo subscription: no real billing.
   tier: TierId;
@@ -187,6 +188,7 @@ function requireData(): { user: ApiUser; data: UserData } {
     threads: {},
     preferences: defaultFilters,
     privacy: { showDistance: true, showStatus: true, paused: false },
+    status: null,
     notifications: {
       newMatches: true,
       messages: true,
@@ -958,6 +960,61 @@ export async function updatePrivacy(
   const { data } = await begin();
   data.privacy = privacy;
   return privacy;
+}
+
+export const STATUS_MAX_LENGTH = 60;
+
+export type MyStatus = { text: string; updatedAt: string };
+
+function isMyStatus(value: unknown): value is { status: MyStatus | null } {
+  if (!isRecord(value)) return false;
+  const { status } = value;
+  return (
+    status === null ||
+    (isRecord(status) &&
+      typeof status.text === "string" &&
+      typeof status.updatedAt === "string")
+  );
+}
+
+export async function getMyStatus(
+  accessToken?: string,
+): Promise<MyStatus | null> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/status", accessToken);
+    if (!isMyStatus(body)) {
+      throw new ApiError("The backend returned an invalid note.", 502);
+    }
+    return body.status;
+  }
+  return (await begin()).data.status;
+}
+
+// Trims the text; empty clears the note.
+export async function setMyStatus(
+  text: string,
+  accessToken?: string,
+): Promise<MyStatus | null> {
+  const clean = text.trim();
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/status", accessToken, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean }),
+    });
+    if (!isMyStatus(body)) {
+      throw new ApiError("The backend returned an invalid note.", 502);
+    }
+    return body.status;
+  }
+  if (clean.length > STATUS_MAX_LENGTH) {
+    throw new ApiError("Keep your note to 60 characters.", 400);
+  }
+  const { data } = await begin();
+  data.status = clean
+    ? { text: clean, updatedAt: new Date().toISOString() }
+    : null;
+  return data.status;
 }
 
 export async function getNotificationSettings(

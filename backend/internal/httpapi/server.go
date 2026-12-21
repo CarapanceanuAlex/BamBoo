@@ -121,6 +121,8 @@ func NewWithServices(
 	mux.Handle("GET /api/v1/me/earnings", jwt.CheckJWT(http.HandlerFunc(s.getMyEarnings)))
 	mux.Handle("GET /api/v1/me/notifications", jwt.CheckJWT(http.HandlerFunc(s.listNotifications)))
 	mux.Handle("POST /api/v1/me/push-tokens", jwt.CheckJWT(http.HandlerFunc(s.registerPushToken)))
+	mux.Handle("GET /api/v1/me/status", jwt.CheckJWT(http.HandlerFunc(s.getMyStatus)))
+	mux.Handle("PUT /api/v1/me/status", jwt.CheckJWT(http.HandlerFunc(s.updateMyStatus)))
 	mux.Handle("PUT /api/v1/me/email", jwt.CheckJWT(http.HandlerFunc(s.updateEmail)))
 	mux.Handle("GET /api/v1/me/preferences", jwt.CheckJWT(http.HandlerFunc(s.getPreferences)))
 	mux.Handle("PUT /api/v1/me/preferences", jwt.CheckJWT(http.HandlerFunc(s.updatePreferences)))

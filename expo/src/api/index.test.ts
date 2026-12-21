@@ -9,6 +9,8 @@ import {
   deleteAccount,
   deleteMatch,
   getMe,
+  getMyStatus,
+  setMyStatus,
   haversineKm,
   likeProfile,
   listNotifications,
@@ -66,6 +68,19 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers();
   setApiUser(null);
+});
+
+describe("status", () => {
+  it("saves, trims and clears the note", async () => {
+    expect(await run(getMyStatus())).toBeNull();
+    const saved = await run(setMyStatus("  napping  "));
+    expect(saved?.text).toBe("napping");
+    expect(await run(getMyStatus())).toEqual(saved);
+    expect(await run(setMyStatus("   "))).toBeNull();
+    await expect(run(setMyStatus("a".repeat(61)))).rejects.toMatchObject({
+      status: 400,
+    });
+  });
 });
 
 describe("profile", () => {

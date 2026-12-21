@@ -26,6 +26,7 @@ import {
   claimDailyBamboo,
   startBoost,
   setApiUser,
+  setMyStatus,
   updateEmail,
   updateMyProfile,
   updatePreferences,
@@ -250,6 +251,25 @@ describe("verifyBackendSession", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe(
       "Bearer test-access-token",
     );
+  });
+
+  it("saves the live note with the Auth0 token", async () => {
+    process.env.EXPO_PUBLIC_API_URL = "http://localhost:8080";
+    const status = { text: "napping", updatedAt: "2026-12-21T10:00:00Z" };
+    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ status }),
+    } as Response);
+
+    await expect(
+      setMyStatus(" napping ", "test-access-token"),
+    ).resolves.toEqual(status);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://localhost:8080/api/v1/me/status");
+    expect(init?.method).toBe("PUT");
+    expect(init?.body).toBe(JSON.stringify({ text: "napping" }));
   });
 
   it("changes the email with the Auth0 token", async () => {

@@ -92,6 +92,8 @@ type UserProfile = {
 | PUT    | `/me/preferences`           | `DiscoveryPreferences`                                                     | `DiscoveryPreferences`                                                                                                                                                                     |
 | GET    | `/me/privacy`               | –                                                                          | `PrivacySettings`                                                                                                                                                                          |
 | PUT    | `/me/privacy`               | `PrivacySettings`                                                          | `PrivacySettings`                                                                                                                                                                          |
+| GET    | `/me/status`                | –                                                                          | `{ status: { text, updatedAt } \| null }`                                                                                                                                                  |
+| PUT    | `/me/status`                | `{ text }` (trimmed, max 60 characters, one line; empty clears)            | `{ status: { text, updatedAt } \| null }`                                                                                                                                                  |
 | GET    | `/me/notification-settings` | –                                                                          | `NotificationSettings`                                                                                                                                                                     |
 | PUT    | `/me/notification-settings` | `NotificationSettings`                                                     | `NotificationSettings`                                                                                                                                                                     |
 | GET    | `/me/notifications`         | query `after=<id>` (optional)                                              | `AppNotification[]`, oldest first, only events after `after`. See "Notifications" below                                                                                                    |
@@ -381,4 +383,4 @@ Auth0 remains the identity provider; a human `users.id` is the Auth0 `sub`, whil
 
 ## Not covered yet
 
-- The user's own Notes status is mock-only; endpoints can follow the same pattern when needed.
+- The user's own Notes status: `GET/PUT /me/status`. Others see it as `Panda.status` unless `showStatus` is off.
