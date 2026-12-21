@@ -32,8 +32,8 @@ type SubscriptionValue = {
   left: (kind: UsageKind) => number | null;
   // The limit this swipe would hit right now, or null; the server still has the last word.
   blockedPerk: (direction: SwipeDirection) => Perk | null;
-  // Applies a plan after a paid test payment (or Cancel back to Free); the mock stands in for the backend.
-  changeTier: (tier: TierId) => Promise<void>;
+  // Cancel: back to Free at once.
+  cancelPlan: () => Promise<void>;
   startBoost: () => Promise<void>;
   // Uses a lantern: a 30-minute boost on any plan (extends a running one).
   lightLantern: () => Promise<void>;
@@ -119,11 +119,10 @@ function SubscriptionStore({
       ]).then(() => undefined),
     [apply, getApiAccessToken, refreshWallet],
   );
-  // A new paid plan also pays its monthly bamboo.
-  const changeTier = useCallback(
-    (tier: TierId) =>
-      apply(api.updateSubscription(tier)).then(() => refreshWallet()),
-    [apply, refreshWallet],
+  const cancelPlan = useCallback(
+    () =>
+      getApiAccessToken().then((token) => apply(api.cancelSubscription(token))),
+    [apply, getApiAccessToken],
   );
   const startBoost = useCallback(
     () => getApiAccessToken().then((token) => apply(api.startBoost(token))),
@@ -167,7 +166,7 @@ function SubscriptionStore({
         const kind = swipeLimit[direction];
         return kind && left(kind) === 0 ? kind : null;
       },
-      changeTier,
+      cancelPlan,
       startBoost,
       lightLantern,
     };
@@ -176,7 +175,7 @@ function SubscriptionStore({
     failed,
     reload,
     refresh,
-    changeTier,
+    cancelPlan,
     startBoost,
     lightLantern,
     today,

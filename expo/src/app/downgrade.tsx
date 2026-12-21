@@ -22,7 +22,7 @@ export default function DowngradeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, ui } = useAppTheme();
-  const { tier, status, changeTier } = useSubscription();
+  const { tier, status, cancelPlan } = useSubscription();
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -53,7 +53,7 @@ export default function DowngradeScreen() {
     setBusy(true);
     setError("");
     try {
-      await changeTier("free");
+      await cancelPlan();
       left.current = true;
       back();
     } catch (e) {

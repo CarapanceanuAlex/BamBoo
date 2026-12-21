@@ -30,11 +30,7 @@ function PasswordCard() {
     setError("");
     try {
       await requestPasswordReset();
-      setNotice(
-        login?.kind === "demo"
-          ? "Demo account: nothing was sent."
-          : "Check your email for a link to set a new password.",
-      );
+      setNotice("Check your email for a link to set a new password.");
     } catch (e) {
       setError(userMessage(e, "Could not send the email."));
     } finally {
@@ -54,11 +50,6 @@ function PasswordCard() {
           <Text className="text-caption text-muted">
             We email you a link to choose a new password.
           </Text>
-          {login?.kind === "demo" ? (
-            <Text className="text-caption text-muted">
-              Demo account: no email is sent.
-            </Text>
-          ) : null}
           <Button
             variant="secondary"
             icon="lock-reset"

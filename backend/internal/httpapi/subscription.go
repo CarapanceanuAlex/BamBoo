@@ -140,6 +140,37 @@ func (s *Server) getSubscription(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, subscription)
 }
 
+// DELETE /me/subscription: back to Free at once (test payments only, so no refund).
+func (s *Server) cancelSubscription(w http.ResponseWriter, r *http.Request) {
+	userID, email, err := identity(r)
+	if err != nil {
+		writeIdentityError(w, err)
+		return
+	}
+	ctx := r.Context()
+	if err := s.ensureUser(ctx, userID, email); err != nil {
+		slog.Error("ensure account before cancel failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Could not cancel your plan.")
+		return
+	}
+	if _, err := s.db.Exec(ctx, `
+		UPDATE subscriptions SET tier = 'free', renews_at = NULL, updated_at = now()
+		WHERE user_id = $1
+	`, userID); err != nil {
+		slog.Error("cancel subscription failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Could not cancel your plan.")
+		return
+	}
+	_, timezone := localUsageDate(r)
+	subscription, err := s.loadSubscription(ctx, userID, timezone)
+	if err != nil {
+		slog.Error("load subscription after cancel failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Your plan was cancelled, but could not be reloaded.")
+		return
+	}
+	writeJSON(w, http.StatusOK, subscription)
+}
+
 func (s *Server) startBoost(w http.ResponseWriter, r *http.Request) {
 	userID, email, err := identity(r)
 	if err != nil {

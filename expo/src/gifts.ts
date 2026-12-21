@@ -21,8 +21,3 @@ export function giftAmount(gift: Gift): string {
   const names = giftNames[gift.kind];
   return `${gift.count} ${gift.count === 1 ? names.one : names.many}`;
 }
-
-// Plain-text stand-in for the model, like photoNote.
-export function giftNote(gift: Gift): string {
-  return `[they sent you a gift: ${giftAmount(gift)}]`;
-}

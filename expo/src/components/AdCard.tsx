@@ -1,8 +1,9 @@
 import { useRouter } from "expo-router";
 import { Image, Text, View } from "react-native";
 
-import { pandas } from "../data";
+import photos from "../data/photos.json";
 import type { Ad } from "../deckAds";
+import type { UnsplashPhoto } from "../types";
 import { useWallet } from "../state/wallet";
 import { formatPrice, tiers } from "../tiers";
 import { Button } from "./Button";
@@ -11,9 +12,7 @@ import { decorativeA11y, TierBadge } from "./Decor";
 import { PhotoCredit } from "./PandaCard";
 
 // A blurred stock photo for the plan ad; its Unsplash credit stays under it.
-const adPhoto = pandas
-  .flatMap((p) => p.photos)
-  .find((p) => p.source !== "user");
+const adPhoto = photos.p1[0] as UnsplashPhoto;
 
 // "Earn & spend!" art: coins and bamboo bundles.
 const promotion = require("../../../assets/promotion.png");

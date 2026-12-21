@@ -80,29 +80,6 @@ export function showWebNotification(
   };
 }
 
-export type ScheduledItem = {
-  title: string;
-  body: string;
-  url: string;
-  at: number;
-};
-
-// Phones: the events the mock already knows about, as date-triggered local notifications.
-export async function scheduleSystemNotifications(items: ScheduledItem[]) {
-  if (isWeb) return;
-  await Notifications.cancelAllScheduledNotificationsAsync();
-  for (const { title, body, url, at } of items) {
-    await Notifications.scheduleNotificationAsync({
-      content: { title, body, data: { url } },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: new Date(at),
-        channelId: CHANNEL_ID,
-      },
-    });
-  }
-}
-
 // Phones with permission: this device's Expo push token. Undefined on the web, without permission, or without an EAS
 // project id (`extra.eas.projectId` in app.json, set by `eas init`), which Expo push needs.
 export async function getPushToken(): Promise<string | undefined> {
@@ -112,11 +89,6 @@ export async function getPushToken(): Promise<string | undefined> {
     Constants.easConfig?.projectId;
   if (!projectId) return undefined;
   return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-}
-
-export async function cancelSystemNotifications() {
-  if (isWeb) return;
-  await Notifications.cancelAllScheduledNotificationsAsync();
 }
 
 const TAP_FRESH_MS = 60_000;

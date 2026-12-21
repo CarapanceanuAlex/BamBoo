@@ -34,34 +34,6 @@ func New(
 	return NewWithServices(db, jwt, allowedOrigins, nil, nil, nil, nil, nil)
 }
 
-func NewWithStorage(
-	db *pgxpool.Pool,
-	jwt *jwtmiddleware.JWTMiddleware,
-	allowedOrigins []string,
-	storage objectstore.Store,
-) http.Handler {
-	return NewWithServices(db, jwt, allowedOrigins, storage, nil, nil, nil, nil)
-}
-
-func NewWithAccount(
-	db *pgxpool.Pool,
-	jwt *jwtmiddleware.JWTMiddleware,
-	allowedOrigins []string,
-	storage objectstore.Store,
-	management auth.ManagementAPI,
-) http.Handler {
-	return NewWithServices(
-		db,
-		jwt,
-		allowedOrigins,
-		storage,
-		management,
-		nil,
-		nil,
-		nil,
-	)
-}
-
 func NewWithServices(
 	db *pgxpool.Pool,
 	jwt *jwtmiddleware.JWTMiddleware,
@@ -105,6 +77,7 @@ func NewWithServices(
 	mux.Handle("POST /api/v1/matches/{matchID}/reply", jwt.CheckJWT(http.HandlerFunc(s.replyToMatch)))
 	mux.Handle("POST /api/v1/matches/{matchID}/read", jwt.CheckJWT(http.HandlerFunc(s.markRead)))
 	mux.Handle("GET /api/v1/me/subscription", jwt.CheckJWT(http.HandlerFunc(s.getSubscription)))
+	mux.Handle("DELETE /api/v1/me/subscription", jwt.CheckJWT(http.HandlerFunc(s.cancelSubscription)))
 	mux.Handle("POST /api/v1/me/boost", jwt.CheckJWT(http.HandlerFunc(s.startBoost)))
 	mux.Handle("POST /api/v1/payments", jwt.CheckJWT(http.HandlerFunc(s.createPayment)))
 	mux.Handle("GET /api/v1/payments/{paymentID}", jwt.CheckJWT(http.HandlerFunc(s.getPayment)))

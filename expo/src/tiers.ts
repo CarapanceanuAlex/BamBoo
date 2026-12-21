@@ -110,7 +110,6 @@ export const limits: Record<TierId, Record<UsageKind, number | null>> = {
 };
 
 export const BOOST_DURATION_MS = 30 * 60 * 1000;
-export const BOOST_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 const rank = (tier: TierId) => tierIds.indexOf(tier);
 
@@ -182,20 +181,6 @@ export function formatCountdown(ms: number): string {
   const mm = String(Math.floor(total / 60)).padStart(2, "0");
   const ss = String(total % 60).padStart(2, "0");
   return `${mm}:${ss}`;
-}
-
-// Demo renewal: one month ahead, clamped to the month's last day (Jan 31 gives Feb 28 or 29).
-export function addMonth(from: Date): Date {
-  const next = new Date(from);
-  next.setDate(1);
-  next.setMonth(next.getMonth() + 1);
-  const lastDay = new Date(
-    next.getFullYear(),
-    next.getMonth() + 1,
-    0,
-  ).getDate();
-  next.setDate(Math.min(from.getDate(), lastDay));
-  return next;
 }
 
 // Prices are in EUR (chosen for the Mollie test setup).

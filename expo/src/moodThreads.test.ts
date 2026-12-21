@@ -5,7 +5,8 @@ import {
   threadRows,
   toggleLabel,
 } from "./moodThreads";
-import type { MoodComment } from "./types";
+import { rememberPandas } from "./data";
+import type { MoodComment, Panda } from "./types";
 
 const c = (id: string, createdAt: string, parentId?: string): MoodComment => ({
   id,
@@ -73,6 +74,7 @@ describe("authorName", () => {
   it("says you for yourself and the name for a panda", () => {
     expect(authorName("me")).toBe("you");
     expect(authorName("me", true)).toBe("You");
+    rememberPandas([{ id: "p1", name: "Mei" } as Panda]);
     expect(authorName("p1")).toBe("Mei");
     expect(authorName("nobody")).toBe("someone");
   });

@@ -164,7 +164,7 @@ export function usePackPurchase(returning: boolean) {
         if (mounted.current) setBusy(false);
       }
     });
-    // settleSafe only reads refs, state setters and creditPack; running once per ready wallet is intended.
+    // settleSafe only reads refs, state setters and refreshWallet; running once per ready wallet is intended.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 

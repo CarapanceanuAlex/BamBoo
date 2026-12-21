@@ -65,18 +65,6 @@ export function isEmojiName(name: string): name is EmojiName {
   return Object.prototype.hasOwnProperty.call(customEmojis, name);
 }
 
-// The AI sometimes drops the closing colon (":kissy") or capitalises (":Happy:"); fix both for known
-// names only, and only when the token starts a word so "plan:happy hour" stays text.
-export function closeEmojiTokens(text: string): string {
-  return text.replace(
-    /(^|\s):([a-z0-9_]+)\b:?/gi,
-    (whole, lead: string, name: string) => {
-      const lower = name.toLowerCase();
-      return isEmojiName(lower) ? `${lead}:${lower}:` : whole;
-    },
-  );
-}
-
 // Messages store emojis as ":name:" tokens; unknown tokens stay as plain text.
 export function splitEmojiTokens(text: string): TextPart[] {
   const parts: TextPart[] = [];

@@ -32,8 +32,8 @@ export default function HomeScreen() {
   }, [seen, status, router]);
 
   const start = async (signUp: boolean) => {
-    // "Log in" always opens the demo account, even over a remembered Auth0 session (temporary).
-    if (signUp && destination !== "login") {
+    // A remembered Auth0 session goes straight in.
+    if (destination !== "login") {
       router.replace(destination);
       return;
     }

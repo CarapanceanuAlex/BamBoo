@@ -1,13 +1,9 @@
-import { pandas } from "./data";
 import type { DiscoveryPreferences, Panda } from "./types";
 
-export const ageBounds = {
-  min: Math.min(...pandas.map((p) => p.age)),
-  max: Math.max(...pandas.map((p) => p.age)),
-};
+// Same range the backend accepts (users.age and the preferences check).
+export const ageBounds = { min: 18, max: 99 };
 
 export const distanceStepKm = 5;
-// Matches the mock's 1 to 50 km scatter in api/index.ts.
 export const maxDistanceBoundKm = 50;
 
 export const defaultFilters: DiscoveryPreferences = {

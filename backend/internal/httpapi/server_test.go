@@ -65,6 +65,7 @@ func TestProtectedAccountRoutesRejectMissingToken(t *testing.T) {
 		{http.MethodGet, "/api/v1/me/status"},
 		{http.MethodPut, "/api/v1/me/status"},
 		{http.MethodGet, "/api/v1/me/subscription"},
+		{http.MethodDelete, "/api/v1/me/subscription"},
 		{http.MethodPost, "/api/v1/me/boost"},
 		{http.MethodPost, "/api/v1/payments"},
 		{http.MethodGet, "/api/v1/payments/tr_test"},

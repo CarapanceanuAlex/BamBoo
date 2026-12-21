@@ -9,7 +9,6 @@ import { ChatOptionsModal } from "../components/ChatOptionsModal";
 import { EmptyState } from "../components/EmptyState";
 import { PandaCard } from "../components/PandaCard";
 import { useScrollUnderTop } from "../components/PushedScene";
-import { withMyDistance } from "../api";
 import { getPandaById } from "../data";
 import { useMatches } from "../state/matches";
 import { useSubscription } from "../state/subscription";
@@ -42,7 +41,7 @@ export default function ProfileScreen() {
     pandaId && !blockedPandaIds.has(pandaId)
       ? getPandaById(pandaId)
       : undefined;
-  const panda = found && withMyDistance(found);
+  const panda = found;
   const [menuOpen, setMenuOpen] = useState(false);
   // Deep links have no history, so fall back to the discover tab.
   const goBack = () =>

@@ -1,5 +1,4 @@
 import {
-  closeEmojiTokens,
   customEmojis,
   emojiStandIns,
   splitEmojiTokens,
@@ -33,24 +32,6 @@ describe("splitEmojiTokens", () => {
 
   it("returns no parts for an empty string", () => {
     expect(splitEmojiTokens("")).toEqual([]);
-  });
-});
-
-describe("closeEmojiTokens", () => {
-  it("adds a missing closing colon", () => {
-    expect(closeEmojiTokens("love :kissy")).toBe("love :kissy:");
-  });
-
-  it("lowercases a capitalised name", () => {
-    expect(closeEmojiTokens(":Happy: day")).toBe(":happy: day");
-  });
-
-  it("leaves unknown names alone", () => {
-    expect(closeEmojiTokens(":nope")).toBe(":nope");
-  });
-
-  it("ignores a token that does not start a word", () => {
-    expect(closeEmojiTokens("plan:happy hour")).toBe("plan:happy hour");
   });
 });
 

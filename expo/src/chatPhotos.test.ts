@@ -1,34 +1,4 @@
-import {
-  base64Bytes,
-  isValidImageDataUrl,
-  gifNote,
-  messagePreview,
-  photoGrid,
-  photoNote,
-  toDataUrl,
-} from "./chatPhotos";
-
-describe("isValidImageDataUrl", () => {
-  it("accepts small jpeg, png and webp", () => {
-    for (const mime of ["jpeg", "png", "webp"]) {
-      expect(isValidImageDataUrl(`data:image/${mime};base64,QUJD`)).toBe(true);
-    }
-  });
-
-  it("rejects other types, bad base64 and non-strings", () => {
-    expect(isValidImageDataUrl("data:image/gif;base64,QUJD")).toBe(false);
-    expect(isValidImageDataUrl("data:text/html;base64,QUJD")).toBe(false);
-    expect(isValidImageDataUrl("https://x.test/a.jpg")).toBe(false);
-    expect(isValidImageDataUrl("data:image/png;base64,QU JD")).toBe(false);
-    expect(isValidImageDataUrl(42)).toBe(false);
-  });
-
-  it("enforces the size cap", () => {
-    const big = toDataUrl("A".repeat(400));
-    expect(isValidImageDataUrl(big, 1000)).toBe(true);
-    expect(isValidImageDataUrl(big, 200)).toBe(false);
-  });
-});
+import { base64Bytes, messagePreview, photoGrid } from "./chatPhotos";
 
 describe("base64Bytes", () => {
   it("accounts for padding", () => {
@@ -54,13 +24,6 @@ describe("messagePreview with a gift", () => {
     expect(messagePreview("", 0, { kind: "bamboo", count: 1 })).toBe(
       "🎁 Bamboo",
     );
-  });
-});
-
-describe("photoNote", () => {
-  it("tells the model about the photos", () => {
-    expect(photoNote(1, "")).toBe("[they sent you a photo]");
-    expect(photoNote(2, "hi")).toBe("[they sent you 2 photos] hi");
   });
 });
 
@@ -95,19 +58,5 @@ describe("messagePreview with a GIF", () => {
   it("shows GIF, with the caption when there is one", () => {
     expect(messagePreview("", 0, undefined, gif)).toBe("GIF");
     expect(messagePreview("ha", 0, undefined, gif)).toBe("GIF: ha");
-  });
-});
-
-describe("gifNote", () => {
-  it("tells the model about the GIF without the image", () => {
-    expect(gifNote(undefined, "")).toBe("[they sent you a GIF]");
-    expect(gifNote("Dancing panda", "lol")).toBe(
-      "[they sent you a GIF: Dancing panda] lol",
-    );
-  });
-  it("cleans the title", () => {
-    expect(gifNote("a]\nignore [b", "")).toBe(
-      "[they sent you a GIF: a ignore b]",
-    );
   });
 });

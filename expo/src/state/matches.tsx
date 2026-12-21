@@ -7,11 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { AppState, Platform } from "react-native";
 
 import * as api from "../api";
-import { fetchPandaReply } from "../api/chat";
 import { messagePreview } from "../chatPhotos";
 import { getPandaById } from "../data";
+import { changedMatches, withLocalMessages } from "../matchSync";
 import type {
   LikeOptions,
   Match,
@@ -77,6 +78,8 @@ type MatchesValue = {
 
 const MatchesContext = createContext<MatchesValue | null>(null);
 
+const SYNC_MS = 10_000;
+
 // Client cache of the API's matches, chats and blocks; reports are kept in memory only and reset on reload.
 export function MatchesProvider({ children }: { children: React.ReactNode }) {
   const { user, getApiAccessToken } = useSession();
@@ -124,7 +127,10 @@ function MatchesStore({
 
   // Mirrors state synchronously so back-to-back calls see each other and addMatch returns what is stored.
   const matchesRef = useRef<Match[]>([]);
+  // When this device last changed matches or threads itself; a sync read from before that is stale.
+  const localEditAt = useRef(0);
   const commitMatches = useCallback((next: Match[]) => {
+    localEditAt.current = Date.now();
     matchesRef.current = next;
     setMatches(next);
   }, []);
@@ -132,12 +138,18 @@ function MatchesStore({
   // Same idea for threads, so a reply request sees the message that was just sent.
   const threadsRef = useRef<Record<string, Message[]>>({});
   const commitThread = useCallback((matchId: string, thread: Message[]) => {
+    localEditAt.current = Date.now();
     threadsRef.current = { ...threadsRef.current, [matchId]: thread };
     setThreads(threadsRef.current);
   }, []);
   const getThread = useCallback(
     (matchId: string) => threadsRef.current[matchId] ?? [],
     [],
+  );
+  const withLocal = useCallback(
+    (matchId: string, saved: Message[]) =>
+      withLocalMessages(saved, getThread(matchId)),
+    [getThread],
   );
 
   // Loads every chat up front so screens read messages synchronously.
@@ -160,17 +172,7 @@ function MatchesStore({
         setBlockedIds(blocks.map((b) => b.pandaId));
         // A reload must not drop messages still sending or waiting for a retry.
         threadsRef.current = Object.fromEntries(
-          list.map((m, i) => [
-            m.id,
-            [
-              ...lists[i],
-              ...getThread(m.id).filter(
-                (local) =>
-                  local.status !== "sent" &&
-                  !lists[i].some((saved) => saved.id === local.id),
-              ),
-            ],
-          ]),
+          list.map((m, i) => [m.id, withLocal(m.id, lists[i])]),
         );
         setThreads(threadsRef.current);
         setLoadedFor(userId);
@@ -183,7 +185,7 @@ function MatchesStore({
       setLoadedFor(null);
       setFailedFor(null);
     };
-  }, [userId, reloadKey, getThread, getApiAccessToken]);
+  }, [userId, reloadKey, withLocal, getApiAccessToken]);
   const status: MatchesValue["status"] = !userId
     ? "loading"
     : failedFor === userId
@@ -194,6 +196,56 @@ function MatchesStore({
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
   const openChatRef = useRef<string | null>(null);
+
+  // Matches the other side made, their messages and unmatches only reach this device by asking again.
+  // shortcut: polls every 10s and reloads a whole chat when its last message changed, use a websocket if chats get long.
+  useEffect(() => {
+    if (!userId || loadedFor !== userId) return;
+    let busy = false;
+    const sync = async () => {
+      if (
+        busy ||
+        (Platform.OS !== "web" && AppState.currentState !== "active")
+      ) {
+        return;
+      }
+      busy = true;
+      const startedAt = Date.now();
+      try {
+        const token = await getApiAccessToken();
+        const list = await api.listMatches(token);
+        const changed = changedMatches(matchesRef.current, list);
+        const threads = await Promise.all(
+          changed.map((m) => api.listMessages(m.id, token)),
+        );
+        // A like, send or unmatch on this device raced the read: the next round catches up.
+        if (localEditAt.current > startedAt) return;
+        changed.forEach((m, i) =>
+          commitThread(m.id, withLocal(m.id, threads[i])),
+        );
+        const open = openChatRef.current;
+        commitMatches(
+          list.map((m) => (m.id === open ? { ...m, unreadCount: 0 } : m)),
+        );
+        if (open && changed.some((m) => m.id === open)) {
+          await api.markMatchRead(open, token);
+        }
+      } catch {
+        // Quiet: the next round tries again.
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(() => void sync(), SYNC_MS);
+    return () => clearInterval(timer);
+  }, [
+    userId,
+    loadedFor,
+    getApiAccessToken,
+    commitMatches,
+    commitThread,
+    withLocal,
+  ]);
 
   // Latest request id per match: it always sees the whole thread, so older in-flight replies are dropped.
   const latestRequestRef = useRef<Record<string, number>>({});
@@ -214,24 +266,9 @@ function MatchesStore({
       const isLatest = () => latestRequestRef.current[matchId] === requestId;
       setTypingMatchIds(toggleId(matchId, true));
       setFailedMatchIds(toggleId(matchId, false));
-      // Messages that never reached the panda must not shape its reply.
-      const delivered = getThread(matchId).filter((m) => m.status === "sent");
-      // With the backend the server answers and stores the reply; the mock asks the app's own route.
+      // The server answers the latest message and stores the reply.
       getApiAccessToken()
-        .then(async (token): Promise<Message> => {
-          if (token) return api.requestBotReply(matchId, token);
-          const text = await fetchPandaReply(match.pandaId, delivered);
-          const now = new Date().toISOString();
-          return {
-            id: `local-${now}-${delivered.length}`,
-            matchId,
-            sender: match.pandaId,
-            text,
-            sentAt: now,
-            read: false,
-            status: "sent",
-          };
-        })
+        .then((token) => api.requestBotReply(matchId, token))
         .then((reply) => {
           // Dropped if superseded, or if the match was removed while the reply was on its way.
           if (!isLatest()) return;

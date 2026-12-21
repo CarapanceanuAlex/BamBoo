@@ -81,8 +81,6 @@ export function toSentGif(gif: Gif): SentGif {
   };
 }
 
-export const INVALID_GIF_MESSAGE = "That GIF cannot be used.";
-
 // The api accepts only a Klipy-hosted image with a real size.
 export const isSentGif = (gif: SentGif | undefined): gif is SentGif =>
   gif !== undefined &&

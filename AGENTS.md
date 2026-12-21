@@ -10,7 +10,7 @@ One app, built twice:
 - `flutter/` — Flutter port, started after the Expo frontend is done. Same screens, same look. Empty for now (only a placeholder `Flutter.txt`).
 - `assets/` — images shared by both apps. Add new images here, never inside an app folder.
 
-A colleague builds the backend (Neon Postgres). Until then all data goes through the mock in `expo/src/api/index.ts`; `docs/api-contract.md` is what the backend must provide. Keep the two in step when the api layer changes.
+The Go backend in `backend/` (Neon Postgres, schema in `database/`) holds all data; the app reaches it only through `expo/src/api/`. `docs/api-contract.md` is the contract between them: keep the three in step when an endpoint changes.
 
 **Before touching anything in `expo/`, read `expo/AGENTS.md`** — Expo version rules, `expo install`, routing, EAS.
 
@@ -22,8 +22,7 @@ A colleague builds the backend (Neon Postgres). Until then all data goes through
   - Dev: `bun start` (web works directly). Phones need a development build, not Expo Go (`react-native-auth0` is native): `bunx expo run:android` / `bunx expo run:ios`, or `bunx eas-cli build --profile development`.
   - Full check: `bun run check` (lint + `tsc --noEmit` + jest + expo-doctor)
   - Format: `bun run format` (Prettier)
-  - `expo/.env.local` (copy `.env.example`): Auth0 domain + client id (login), the Paralon key (AI chat replies), the Klipy key (`KLIPY_API_KEY`, reaction GIFs) and the Mollie keys (`MOLLIE_API_KEY`, `MOLLIE_PROFILE_ID`, `PAYMENT_RETURN_ORIGINS`; plans and coin packs). Full list in `expo/README.md`.
-  - Photos: `bun run photos` — fetches Unsplash photos into `src/data/photos.json` only for pandas that have none (key `UNSPLASH_ACCESS_KEY` in `expo/.env.local`); the app never calls the API.
+  - `expo/.env.local` (copy `.env.example`): Auth0 domain, client id and audience (login), `EXPO_PUBLIC_API_URL` (the backend) and the Klipy key (`KLIPY_API_KEY`, reaction GIFs). Full list in `expo/README.md`. The Paralon (bot replies) and Mollie (payments) keys live in `backend/.env.local`.
   - Tests: `bun run test` (jest-expo, also part of `check`). Unit tests sit next to the code as `*.test.ts`, never in `src/app/` (every file there is a route). One file: `bun run test -- src/leafGust.test.ts`; by name: `bun run test -- -t "<name>"`.
   - Single checks: `bun run lint`, `bunx tsc --noEmit`.
 
@@ -37,8 +36,8 @@ Feature-by-feature map: `docs/architecture.md`. Read the part for a feature befo
 
 Rules that span the app:
 
-- Data: `api/index.ts` (mock, per user) is the only backend access. It throws `ApiError`; show users only its message (`userMessage`). Screens read from the per-user stores in `state/` (`useSession`, `useMatches`, `useSettings`, `useSubscription`, `useWallet`, `useMood`), never from `data/`. Interim exception: Mollie payments (`api/payments.ts`).
-- Secrets stay server-side: the Paralon, Klipy and Mollie keys are read only in the server routes `src/app/api/*+api.ts`; the client reaches them through `api/chat.ts`, `api/gifs.ts`, `api/payments.ts`.
+- Data: `api/index.ts` (and `api/payments.ts` for checkout) is the only backend access; every call takes the Auth0 token from `useSession().getApiAccessToken()`. It throws `ApiError`; show users only its message (`userMessage`). Screens read from the per-user stores in `state/` (`useSession`, `useMatches`, `useSettings`, `useSubscription`, `useWallet`, `useMood`). `data/` only remembers the profiles the backend sent (`getPandaById`).
+- Secrets stay server-side: Paralon and Mollie in the Go backend; Klipy in the Expo server route `src/app/api/gifs+api.ts`, reached through `api/gifs.ts`.
 - Sent messages and comments carry a `clientId`, reused on retry, so nothing is stored or charged twice.
 - One source each: `tiers.ts` (plans, prices, perks, limits), `shop.ts` (packs, exchange, spend), `interests.ts`, `emojis.ts`, `gifts.ts`, `reports.ts`; colors in `theme.tsx`.
 - Scenes reserve their own top: the shell has no top inset. Tabs pad with `useSceneTop()` or `useScrollUnderTop()`; pushed pages use `PushedScene`. Tab bottoms pad with `useBottomNavHeight()` + a margin, never a fixed number.

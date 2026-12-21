@@ -1,8 +1,6 @@
 import {
-  addMonth,
   asPerk,
   boostPhase,
-  BOOST_COOLDOWN_MS,
   BOOST_DURATION_MS,
   currentUsage,
   emptyUsage,
@@ -90,20 +88,20 @@ describe("daily reset", () => {
   });
 });
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 describe("boost", () => {
   const start = noon.getTime();
   const boost = {
     activeUntil: new Date(start + BOOST_DURATION_MS).toISOString(),
-    availableAt: new Date(start + BOOST_COOLDOWN_MS).toISOString(),
+    availableAt: new Date(start + WEEK_MS).toISOString(),
   };
 
   it("is active, then cooling down for a week, then ready", () => {
     expect(boostPhase(boost, new Date(start + 60_000)).phase).toBe("active");
     const after = new Date(start + BOOST_DURATION_MS + 1);
     expect(boostPhase(boost, after).phase).toBe("cooldown");
-    expect(boostPhase(boost, new Date(start + BOOST_COOLDOWN_MS)).phase).toBe(
-      "ready",
-    );
+    expect(boostPhase(boost, new Date(start + WEEK_MS)).phase).toBe("ready");
   });
 
   it("is ready when never used", () => {
@@ -124,20 +122,5 @@ describe("formatting", () => {
     expect(formatPrice("free")).toBe("Free");
     expect(formatPrice("plus")).toBe("€4.99/month");
     expect(formatPrice("premium")).toBe("€14.99/month");
-  });
-
-  it("renews one month later", () => {
-    expect(addMonth(new Date(2026, 0, 15)).getMonth()).toBe(1);
-  });
-
-  it("clamps renewal to the last day of a shorter month", () => {
-    const feb = addMonth(new Date(2027, 0, 31));
-    expect([feb.getMonth(), feb.getDate()]).toEqual([1, 28]);
-    const leap = addMonth(new Date(2028, 0, 31));
-    expect([leap.getMonth(), leap.getDate()]).toEqual([1, 29]);
-    const jan = addMonth(new Date(2026, 11, 31));
-    expect([jan.getFullYear(), jan.getMonth(), jan.getDate()]).toEqual([
-      2027, 0, 31,
-    ]);
   });
 });

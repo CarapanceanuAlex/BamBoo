@@ -7,12 +7,9 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Platform } from "react-native";
 
 import { loginMethod, type LoginMethod } from "../account";
 import * as api from "../api";
-import photos from "../data/photos.json";
-import { DEMO_BAMBOO, DEMO_COINS } from "../shop";
 import type { Photo, User, UserProfile } from "../types";
 
 type SessionStatus = "loading" | "signedOut" | "signedIn" | "error";
@@ -28,13 +25,13 @@ type SessionValue = {
   logOut: () => Promise<void>;
   // Wipes the user's data through the API, then logs out.
   deleteAccount: () => Promise<void>;
-  // Returns a live API token, or undefined for the demo/mock account.
-  getApiAccessToken: () => Promise<string | undefined>;
+  // A live API token for the backend; throws when the backend or Auth0 audience is not configured.
+  getApiAccessToken: () => Promise<string>;
   saveProfile: (profile: UserProfile) => Promise<void>;
-  // How the user signs in: the demo account, or Auth0 (password or a social provider). Null while signed out.
-  login: ({ kind: "demo" } | LoginMethod) | null;
+  // How the user signs in: a password or a social provider. Null while signed out.
+  login: LoginMethod | null;
   updateEmail: (email: string) => Promise<void>;
-  // Asks Auth0 to email a password reset link (password logins only; the demo account sends nothing).
+  // Asks Auth0 to email a password reset link (password logins only).
   requestPasswordReset: () => Promise<void>;
 };
 
@@ -47,32 +44,6 @@ const authScope = "openid profile email offline_access";
 const dbConnection =
   process.env.EXPO_PUBLIC_AUTH0_DB_CONNECTION ||
   "Username-Password-Authentication";
-
-// Temporary: "Log in" skips Auth0 and opens this ready-made demo account (in memory; on phones a restart signs out).
-// Web keeps the demo signed in for the tab (sessionStorage): Mollie's test checkout leaves the page and comes back
-// with a reload, and the paywall or Shop must resume the payment instead of landing on the welcome screen.
-const demoKey = "bamboo.demo";
-const hasSessionStorage = () =>
-  Platform.OS === "web" && typeof sessionStorage !== "undefined";
-const readDemoFlag = () =>
-  hasSessionStorage() && sessionStorage.getItem(demoKey) === "1";
-const writeDemoFlag = (on: boolean) => {
-  if (!hasSessionStorage()) return;
-  if (on) sessionStorage.setItem(demoKey, "1");
-  else sessionStorage.removeItem(demoKey);
-};
-// "Create account" still uses Auth0.
-const demoSub = "demo|bamboo";
-const demoProfile: UserProfile = {
-  name: "Bao",
-  age: 24,
-  bio: "Demo account. Here for the bamboo.",
-  // A mock panda's Unsplash photo; its credit travels with it.
-  photos: [photos.p1[0] as Photo],
-  interests: ["tea", "hiking", "books"],
-  location: "Chengdu, China",
-  coords: { lat: 30.66, lng: 104.06 },
-};
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -91,13 +62,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     clearCredentials,
     resetPassword,
   } = useAuth0();
-  const [demo, setDemoState] = useState(readDemoFlag);
-  const setDemo = useCallback((on: boolean) => {
-    writeDemoFlag(on);
-    setDemoState(on);
-  }, []);
-  const sub = demo ? demoSub : auth0User?.sub;
-  const email = demo ? "demo@bamboo.app" : (auth0User?.email ?? "");
+  const sub = auth0User?.sub;
+  const email = auth0User?.email ?? "";
   const [reloadKey, setReloadKey] = useState(0);
   // The result of loading the profile for one sub (user is null when that failed).
   const [loaded, setLoaded] = useState<{
@@ -107,35 +73,25 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // Signed out: forget the old result, or the same account logging back in looks ready before the api user is set.
   if (!sub && loaded) setLoaded(null);
 
-  // Email may change without a new session; it must not clear the api user.
   useEffect(() => {
-    if (sub) api.setApiUser(sub, email);
-  }, [sub, email]);
+    if (sub) api.setApiUser(sub);
+  }, [sub]);
+
+  const getApiAccessToken = useCallback(async () => {
+    if (!api.backendApiConfigured()) {
+      throw new api.ApiError("The backend URL is not configured.", 503);
+    }
+    if (!audience) {
+      throw new api.ApiError("The Auth0 API audience is not configured.", 503);
+    }
+    return (await getApiCredentials(audience, authScope)).accessToken;
+  }, [getApiCredentials]);
 
   useEffect(() => {
     if (!sub) return;
     let cancelled = false;
-    const loadMe = async () => {
-      if (sub !== demoSub && api.backendApiConfigured()) {
-        if (!audience) {
-          throw new api.ApiError(
-            "The Auth0 API audience is not configured.",
-            503,
-          );
-        }
-        const credentials = await getApiCredentials(audience, authScope);
-        return api.verifyBackendSession(credentials.accessToken, sub);
-      }
-      return api.getMe();
-    };
-    loadMe()
-      // The demo account starts with a finished profile, so it lands on Discover.
-      .then((me) => {
-        if (sub === demoSub) api.seedBamboo(DEMO_BAMBOO, DEMO_COINS);
-        return sub === demoSub && !me.profile
-          ? api.updateMyProfile(demoProfile)
-          : me;
-      })
+    getApiAccessToken()
+      .then((token) => api.verifyBackendSession(token, sub))
       .then((me) => ({ sub, user: me }))
       .catch((error: unknown) => {
         console.warn("Could not load user data", error);
@@ -147,7 +103,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [getApiCredentials, sub, reloadKey]);
+  }, [getApiAccessToken, sub, reloadKey]);
 
   // Only a sub change (log out, other account) clears the api user.
   useEffect(() => () => api.setApiUser(null), [sub]);
@@ -157,20 +113,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setReloadKey((key) => key + 1);
   }, []);
 
-  const getApiAccessToken = useCallback(async () => {
-    if (demo || !sub || !api.backendApiConfigured()) return undefined;
-    if (!audience) {
-      throw new api.ApiError("The Auth0 API audience is not configured.", 503);
-    }
-    return (await getApiCredentials(audience, authScope)).accessToken;
-  }, [demo, sub, getApiCredentials]);
-
   const logIn = useCallback(
     async ({ signUp = false } = {}) => {
-      if (!signUp) {
-        setDemo(true);
-        return true;
-      }
       try {
         await authorize(
           {
@@ -191,14 +135,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       }
       return true;
     },
-    [authorize, setDemo],
+    [authorize],
   );
 
   const logOut = useCallback(async () => {
-    if (demo) {
-      setDemo(false);
-      return;
-    }
     try {
       await clearSession({}, { customScheme });
     } catch (error) {
@@ -206,14 +146,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       console.warn("Auth0 logout failed", error);
       throw new api.ApiError("Could not log out. Try again.");
     }
-  }, [clearSession, demo, setDemo]);
+  }, [clearSession]);
 
   const deleteAccount = useCallback(async () => {
     await api.deleteAccount(await getApiAccessToken());
-    if (demo) {
-      setDemo(false);
-      return;
-    }
     // The account is gone, so the local session must end even if the Auth0 browser logout fails or is cancelled.
     try {
       await clearSession({}, { customScheme });
@@ -226,7 +162,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         );
       }
     }
-  }, [clearSession, clearCredentials, demo, setDemo, getApiAccessToken]);
+  }, [clearSession, clearCredentials, getApiAccessToken]);
 
   const saveProfile = useCallback(
     async (profile: UserProfile) => {
@@ -236,7 +172,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const uploaded: Photo[] = [];
       const photos: Photo[] = [];
       const cleanUploadedPhotos = async () => {
-        if (!accessToken) return;
         await Promise.all(
           uploaded.map((photo) =>
             api.deletePhoto(photo.id, accessToken).catch((cleanupError) => {
@@ -289,29 +224,28 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // Auth0's own address, not the profile email: an email change in the app only reaches Auth0 once the backend does it.
   const requestPasswordReset = useCallback(async () => {
     const to = email;
-    if (!to || demo) return;
+    if (!to) return;
     try {
       await resetPassword({ email: to, connection: dbConnection });
     } catch (error) {
       console.warn("Password reset failed", error);
       throw new api.ApiError("Could not send the email. Try again.");
     }
-  }, [email, demo, resetPassword]);
+  }, [email, resetPassword]);
 
   const value = useMemo<SessionValue>(() => {
     const ready = sub !== undefined && loaded?.sub === sub;
     const user = ready ? loaded.user : null;
     return {
-      status:
-        isLoading && !demo
-          ? "loading"
-          : !sub
-            ? "signedOut"
-            : !ready
-              ? "loading"
-              : user
-                ? "signedIn"
-                : "error",
+      status: isLoading
+        ? "loading"
+        : !sub
+          ? "signedOut"
+          : !ready
+            ? "loading"
+            : user
+              ? "signedIn"
+              : "error",
       retry,
       user,
       logIn,
@@ -319,13 +253,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       deleteAccount,
       getApiAccessToken,
       saveProfile,
-      login: !sub ? null : demo ? { kind: "demo" as const } : loginMethod(sub),
+      login: sub ? loginMethod(sub) : null,
       updateEmail,
       requestPasswordReset,
     };
   }, [
     isLoading,
-    demo,
     sub,
     loaded,
     retry,

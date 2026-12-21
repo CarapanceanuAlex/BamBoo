@@ -213,7 +213,7 @@ export default function PaywallScreen() {
         if (mounted.current) setBusy(false);
       }
     });
-    // settleSafe only reads refs, state setters and changeTier; running once per ready plan is intended.
+    // settleSafe only reads refs, state setters and reload; running once per ready plan is intended.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 

@@ -1,11 +1,11 @@
 import * as Linking from "expo-linking";
 import { Platform } from "react-native";
 
-import { ApiError, backendBaseUrl } from "./index";
+import { backendJSON } from "./index";
 import { isPendingFresh, type PaymentStatus } from "../payments";
 import type { PackId, TierId } from "../types";
 
-// Calls the server routes src/app/api/payments*; the Mollie key never reaches the client.
+// Calls the backend's /api/v1/payments; the Mollie key stays on the server.
 const PENDING_KEY = "bamboo.pendingPayment";
 
 export type Checkout = {
@@ -15,18 +15,10 @@ export type Checkout = {
   returnUrl: string;
 };
 
-async function readJson(res: Response): Promise<Record<string, unknown>> {
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) {
-    throw new ApiError(
-      typeof data.error === "string"
-        ? data.error
-        : `Payment request failed (${res.status})`,
-      res.status,
-    );
-  }
-  return data;
-}
+const asRecord = (body: unknown): Record<string, unknown> =>
+  typeof body === "object" && body !== null
+    ? (body as Record<string, unknown>)
+    : {};
 
 // A plan goes back to the paywall, a coin pack back to the Shop.
 export type CheckoutTarget = { tier: TierId } | { pack: PackId };
@@ -41,17 +33,10 @@ export async function startCheckout(
     Platform.OS === "web"
       ? `${window.location.origin}/${screen}?payment=pending`
       : Linking.createURL(screen);
-  const baseUrl = accessToken ? backendBaseUrl() : "";
-  if (accessToken && !baseUrl) {
-    throw new ApiError("The backend URL is not configured.", 503);
-  }
-  const data = await readJson(
-    await fetch(`${baseUrl}/api/${accessToken ? "v1/" : ""}payments`, {
+  const data = asRecord(
+    await backendJSON("/api/v1/payments", accessToken, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...target, redirectUrl: returnUrl }),
     }),
   );
@@ -76,16 +61,10 @@ export async function getPaymentStatus(
   tier: TierId | null;
   pack: PackId | null;
 }> {
-  const baseUrl = accessToken ? backendBaseUrl() : "";
-  if (accessToken && !baseUrl) {
-    throw new ApiError("The backend URL is not configured.", 503);
-  }
-  const data = await readJson(
-    await fetch(
-      `${baseUrl}/api/${accessToken ? "v1/" : ""}payments/${encodeURIComponent(id)}`,
-      accessToken
-        ? { headers: { Authorization: `Bearer ${accessToken}` } }
-        : undefined,
+  const data = asRecord(
+    await backendJSON(
+      `/api/v1/payments/${encodeURIComponent(id)}`,
+      accessToken,
     ),
   );
   return {

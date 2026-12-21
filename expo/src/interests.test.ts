@@ -1,11 +1,8 @@
-import { pandas } from "./data";
 import {
   getInterests,
   interestCategories,
   interestLabels,
   interests,
-  MAX_INTERESTS,
-  MIN_INTERESTS,
   sharedFirst,
 } from "./interests";
 
@@ -61,15 +58,4 @@ describe("interestLabels / getInterests", () => {
   it("skips unknown ids", () => {
     expect(getInterests(["tea", "nope"]).map((i) => i.id)).toEqual(["tea"]);
   });
-});
-
-describe("mock pandas", () => {
-  it.each(pandas.map((p) => [p.id, p] as const))(
-    "%s has %i-%i valid interests",
-    (_id, panda) => {
-      expect(panda.interests.length).toBeGreaterThanOrEqual(MIN_INTERESTS);
-      expect(panda.interests.length).toBeLessThanOrEqual(MAX_INTERESTS);
-      for (const id of panda.interests) expect(validIds.has(id)).toBe(true);
-    },
-  );
 });

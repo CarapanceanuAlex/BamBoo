@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import * as api from "../api";
-import type { ExchangeItemId, PackId, ShopItemId, Wallet } from "../types";
+import type { ExchangeItemId, ShopItemId, Wallet } from "../types";
 import { useSession } from "./session";
 
 type WalletValue = {
@@ -33,8 +33,6 @@ type WalletValue = {
   exchange: (itemId: ExchangeItemId) => Promise<void>;
   // Uses a flute: who liked you is visible for 24 hours.
   playFlute: () => Promise<void>;
-  // After a paid test payment (the mock stands in for the backend's webhook).
-  creditPack: (packId: PackId, paymentId: string) => Promise<void>;
 };
 
 const WalletContext = createContext<WalletValue | null>(null);
@@ -127,11 +125,6 @@ function WalletStore({
     () => getApiAccessToken().then((token) => apply(api.playFlute(token))),
     [apply, getApiAccessToken],
   );
-  const creditPack = useCallback(
-    (packId: PackId, paymentId: string) =>
-      apply(api.creditCoinPack(packId, paymentId)),
-    [apply],
-  );
 
   const value = useMemo<WalletValue>(
     () => ({
@@ -152,7 +145,6 @@ function WalletStore({
       buy,
       exchange,
       playFlute,
-      creditPack,
     }),
     [
       wallet,
@@ -164,7 +156,6 @@ function WalletStore({
       buy,
       exchange,
       playFlute,
-      creditPack,
     ],
   );
 

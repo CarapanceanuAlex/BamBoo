@@ -25,12 +25,10 @@ import {
   saveNotificationsAsked,
 } from "../storage/preferences";
 import {
-  cancelSystemNotifications,
   getPushToken,
   getSystemPermission,
   listenForNotificationTaps,
   requestSystemPermission,
-  scheduleSystemNotifications,
   setupSystemNotifications,
   showWebNotification,
   type SystemPermission,
@@ -65,10 +63,7 @@ type NotificationsValue = {
 const NotificationsContext = createContext<NotificationsValue | null>(null);
 
 const POLL_MS = 15_000;
-const SCHEDULE_AHEAD_MS = 2 * 60 * 60 * 1000;
 const MAX_QUEUE = 5;
-// A function, so TypeScript re-reads it after an await instead of keeping an earlier narrowing.
-const appActive = () => AppState.currentState === "active";
 const allOn: NotificationSettings = {
   newMatches: true,
   messages: true,
@@ -210,52 +205,14 @@ function NotificationsStore({ children }: { children: React.ReactNode }) {
     }
   }, [handleEvents, getApiAccessToken]);
 
-  // Phones, going to the background: the mock's predictable events become local notifications.
-  const scheduleAhead = useCallback(async () => {
+  // Phones, going to the background: the backend pushes what happens while away, so the poll on return skips those banners.
+  const markAway = useCallback(async () => {
     if (Platform.OS === "web") return;
     const leftAt = Date.now();
-    try {
-      if ((await getSystemPermission()) !== "granted") return;
-      const l = latest.current;
-      const see = canSeeWhoLiked(
-        l.tier,
-        l.wallet?.likesUnlockedUntil,
-        new Date(),
-      );
-      const accessToken = await getApiAccessToken();
-      // The backend pushes what happens while away: the poll on return skips those banners.
-      if (accessToken) {
-        coveredSince.current = leftAt;
-        return;
-      }
-      const upcoming = await api.upcomingNotifications(
-        Date.now() + SCHEDULE_AHEAD_MS,
-      );
-      const items = upcoming
-        .filter((e) =>
-          shouldNotify(e, l.settings, null, l.matchesStore.blockedPandaIds),
-        )
-        .map((e) => ({
-          ...notificationText(
-            e,
-            e.pandaId ? getPandaById(e.pandaId) : undefined,
-            see,
-          ),
-          url: notificationUrl(e, see),
-          at: new Date(e.createdAt).getTime(),
-        }));
-      // Back already: scheduling now would hide these behind the foreground handler, so leave them to the banners.
-      if (appActive()) return;
-      await scheduleSystemNotifications(items);
-      if (appActive()) {
-        void cancelSystemNotifications();
-        return;
-      }
-      coveredSince.current = items.length > 0 ? leftAt : null;
-    } catch {
-      // Without them the app still shows a banner for these when it returns.
+    if ((await getSystemPermission().catch(() => null)) === "granted") {
+      coveredSince.current = leftAt;
     }
-  }, [getApiAccessToken]);
+  }, []);
 
   const refreshPermission = useCallback(
     () => getSystemPermission().then(setPermission, () => {}),
@@ -274,18 +231,17 @@ function NotificationsStore({ children }: { children: React.ReactNode }) {
     }, POLL_MS);
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
-        void cancelSystemNotifications();
         void refreshPermission();
         void poll();
       } else if (state === "background") {
-        void scheduleAhead();
+        void markAway();
       }
     });
     return () => {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [ready, poll, scheduleAhead, refreshPermission]);
+  }, [ready, poll, markAway, refreshPermission]);
 
   // Phones ask once, on the first signed-in launch. The web asks only from a button (browsers want a click).
   useEffect(() => {
