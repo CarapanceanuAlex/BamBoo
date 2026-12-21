@@ -131,6 +131,21 @@ func (s *Server) listMatches(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Could not load your matches.")
 		return
 	}
+	ids := make([]string, len(matches))
+	for i, match := range matches {
+		ids[i] = match.PandaID
+	}
+	pandas, err := s.loadPandasByID(ctx, userID, ids)
+	if err != nil {
+		slog.Error("load matched profiles failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Could not load your matches.")
+		return
+	}
+	for i := range matches {
+		if panda, ok := pandas[matches[i].PandaID]; ok {
+			matches[i].Panda = &panda
+		}
+	}
 	writeJSON(w, http.StatusOK, matches)
 }
 
@@ -620,6 +635,8 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	message.Photos = input.Photos
 	message.Gift = input.Gift
 	message.GIF = input.GIF
+	go s.pushNotification(access.TargetID, "message", userID, &matchID,
+		messagePreview(message.Text, message.Photos, message.Gift, message.GIF))
 	writeJSON(w, http.StatusCreated, message)
 }
 

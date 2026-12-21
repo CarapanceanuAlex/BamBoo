@@ -23,7 +23,7 @@ type pandaResult struct {
 	Interests   []string     `json:"interests"`
 	Location    string       `json:"location"`
 	Coords      *coordinates `json:"coords,omitempty"`
-	DistanceKm  float64      `json:"distanceKm"`
+	DistanceKm  *float64     `json:"distanceKm,omitempty"`
 	Trait       *string      `json:"trait,omitempty"`
 	Status      *pandaStatus `json:"status,omitempty"`
 	Personality *string      `json:"personality,omitempty"`
@@ -48,6 +48,8 @@ type matchResult struct {
 	SuperLike     bool       `json:"superLike,omitempty"`
 	LastMessage   *string    `json:"lastMessage,omitempty"`
 	LastMessageAt *time.Time `json:"lastMessageAt,omitempty"`
+	// The other panda, so the app can show a person it has no local data for.
+	Panda *pandaResult `json:"panda,omitempty"`
 }
 
 type limitError struct {
@@ -97,32 +99,10 @@ func (s *Server) getDiscover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := s.db.Query(ctx, `
-		SELECT u.id, u.is_bot, u.name, u.species, u.age, u.bio, u.interests,
-			u.location, u.trait, u.status_text, u.status_updated_at, u.personality,
-			ST_Y(u.coordinates::geometry), ST_X(u.coordinates::geometry),
-			CASE
-				WHEN mine.coordinates IS NULL OR u.coordinates IS NULL THEN 0
-				ELSE ST_Distance(mine.coordinates, u.coordinates) / 1000
-			END,
-			COALESCE(s.tier, 'free'),
-			COALESCE(s.boost_active_until > now(), false)
-		FROM users u
-		CROSS JOIN users mine
-		LEFT JOIN subscriptions s ON s.user_id = u.id
-		WHERE mine.id = $1
+	rows, err := s.db.Query(ctx, pandaSelect+`
 			AND u.id <> $1
-			AND (
-				u.is_bot
-				OR (
-					u.name IS NOT NULL
-					AND u.species IS NOT NULL
-					AND u.age IS NOT NULL
-					AND u.bio IS NOT NULL
-					AND cardinality(u.interests) BETWEEN 3 AND 5
-					AND u.location IS NOT NULL
-				)
-			)
+			AND NOT u.paused
+			AND `+pandaComplete+`
 			AND NOT EXISTS (
 				SELECT 1 FROM swipes
 				WHERE from_user_id = $1 AND to_user_id = u.id AND undone_at IS NULL
@@ -145,74 +125,8 @@ func (s *Server) getDiscover(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Could not load profiles.")
 		return
 	}
-	defer rows.Close()
-
-	profiles := make([]pandaResult, 0)
-	for rows.Next() {
-		var result pandaResult
-		var isBot bool
-		var name, species, bio, location, tier string
-		var age int16
-		var lat, lng *float64
-		var trait, personality, statusText *string
-		var statusUpdatedAt *time.Time
-		var boosted bool
-		if err := rows.Scan(
-			&result.ID,
-			&isBot,
-			&name,
-			&species,
-			&age,
-			&bio,
-			&result.Interests,
-			&location,
-			&trait,
-			&statusText,
-			&statusUpdatedAt,
-			&personality,
-			&lat,
-			&lng,
-			&result.DistanceKm,
-			&tier,
-			&boosted,
-		); err != nil {
-			slog.Error("scan discover profile failed", "error", err)
-			writeError(w, http.StatusInternalServerError, "Could not load profiles.")
-			return
-		}
-		result.Kind = "user"
-		if isBot {
-			result.Kind = "ai"
-		}
-		result.Name = name
-		result.Species = species
-		result.Age = age
-		result.Bio = bio
-		result.Location = location
-		result.Trait = trait
-		result.Personality = personality
-		result.Boosted = boosted
-		if tier != "free" {
-			result.Tier = &tier
-		}
-		if lat != nil && lng != nil {
-			result.Coords = &coordinates{Lat: *lat, Lng: *lng}
-		}
-		if statusText != nil && statusUpdatedAt != nil {
-			result.Status = &pandaStatus{
-				Text:      *statusText,
-				UpdatedAt: *statusUpdatedAt,
-			}
-		}
-		result.Photos = []photo{}
-		if err := s.loadPandaPhotos(ctx, result.ID, &result.Photos); err != nil {
-			slog.Error("load discover photos failed", "error", err)
-			writeError(w, http.StatusInternalServerError, "Could not load profiles.")
-			return
-		}
-		profiles = append(profiles, result)
-	}
-	if err := rows.Err(); err != nil {
+	profiles, err := s.scanPandas(ctx, rows)
+	if err != nil {
 		slog.Error("read discover profiles failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not load profiles.")
 		return
@@ -320,7 +234,12 @@ func (s *Server) likePanda(w http.ResponseWriter, r *http.Request) {
 					AND location IS NOT NULL
 				)
 			)
-	`, targetID).Scan(&targetIsBot)
+			AND NOT EXISTS (
+				SELECT 1 FROM blocks
+				WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
+					OR (blocker_user_id = $2 AND blocked_user_id = $1)
+			)
+	`, targetID, userID).Scan(&targetIsBot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "Profile not found.")
 		return
@@ -443,10 +362,30 @@ func (s *Server) likePanda(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Could not save your swipe.")
 		return
 	}
+	// The other panda hears about a match, or a super-like that did not match yet.
+	notifyKind := ""
+	var notifyMatchID *string
+	if match != nil {
+		notifyKind, notifyMatchID = "match", &match.ID
+	} else if input.SuperLike {
+		notifyKind = "superLike"
+	}
+	notified := false
+	if notifyKind != "" {
+		notified, err = addNotification(ctx, tx, targetID, notifyKind, userID, notifyMatchID)
+		if err != nil {
+			slog.Error("save like notification failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "Could not save your swipe.")
+			return
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		slog.Error("commit like failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not save your swipe.")
 		return
+	}
+	if notified {
+		go s.pushNotification(targetID, notifyKind, userID, notifyMatchID, "")
 	}
 	writeJSON(w, http.StatusOK, map[string]*matchResult{"match": match})
 }
@@ -726,6 +665,16 @@ func (s *Server) undoPanda(w http.ResponseWriter, r *http.Request) {
 	if _, err := tx.Exec(ctx, `
 		UPDATE swipes SET undone_at = now() WHERE id = $1
 	`, swipeID); err != nil {
+		slog.Error("undo swipe failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Could not undo your swipe.")
+		return
+	}
+	// The like is taken back, so is what it told the other panda.
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM app_notifications
+		WHERE user_id = $1 AND panda_user_id = $2 AND kind IN ('match', 'superLike')
+			AND created_at >= (SELECT created_at FROM swipes WHERE id = $3)
+	`, targetID, userID, swipeID); err != nil {
 		slog.Error("undo swipe failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not undo your swipe.")
 		return

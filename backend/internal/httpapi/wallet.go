@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -23,7 +25,27 @@ type walletResult struct {
 }
 
 type walletItemInput struct {
-	ItemID string `json:"itemId"`
+	ItemID   string `json:"itemId"`
+	ClientID string `json:"clientId"`
+}
+
+type walletOperationInput struct {
+	ClientID string `json:"clientId"`
+}
+
+func validClientID(id string) bool {
+	return len(id) >= 1 && len(id) <= 100
+}
+
+// Records the spend's clientId in tx (after the user row is locked). False: this spend already ran and the
+// request is a retry, so the caller charges nothing and returns the current state.
+func claimWalletOperation(ctx context.Context, tx pgx.Tx, userID, clientID string) (bool, error) {
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO wallet_operations (user_id, client_id)
+		VALUES ($1, $2)
+		ON CONFLICT DO NOTHING
+	`, userID, clientID)
+	return tag.RowsAffected() == 1, err
 }
 
 type shopPurchase struct {
@@ -192,6 +214,10 @@ func (s *Server) buyShopItem(w http.ResponseWriter, r *http.Request) {
 	if !decodeSettingsJSON(w, r, &input) {
 		return
 	}
+	if !validClientID(input.ClientID) {
+		writeError(w, http.StatusBadRequest, "Invalid request data.")
+		return
+	}
 	item, ok := shopPurchases[input.ItemID]
 	if !ok {
 		writeError(w, http.StatusBadRequest, "Unknown item.")
@@ -216,6 +242,17 @@ func (s *Server) buyShopItem(w http.ResponseWriter, r *http.Request) {
 	`, userID).Scan(&bamboo); err != nil {
 		slog.Error("load bamboo before purchase failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not complete your purchase.")
+		return
+	}
+	fresh, err := claimWalletOperation(ctx, tx, userID, input.ClientID)
+	if err != nil {
+		slog.Error("record wallet purchase failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Could not complete your purchase.")
+		return
+	}
+	if !fresh {
+		tx.Rollback(ctx)
+		s.writeWallet(w, ctx, userID, r)
 		return
 	}
 	if bamboo < item.Cost {
@@ -250,6 +287,10 @@ func (s *Server) exchangeCoins(w http.ResponseWriter, r *http.Request) {
 	if !decodeSettingsJSON(w, r, &input) {
 		return
 	}
+	if !validClientID(input.ClientID) {
+		writeError(w, http.StatusBadRequest, "Invalid request data.")
+		return
+	}
 	item, ok := exchangePurchases[input.ItemID]
 	if !ok {
 		writeError(w, http.StatusBadRequest, "Unknown item.")
@@ -274,6 +315,17 @@ func (s *Server) exchangeCoins(w http.ResponseWriter, r *http.Request) {
 	`, userID).Scan(&coins); err != nil {
 		slog.Error("load coins before exchange failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not complete your exchange.")
+		return
+	}
+	fresh, err := claimWalletOperation(ctx, tx, userID, input.ClientID)
+	if err != nil {
+		slog.Error("record wallet exchange failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Could not complete your exchange.")
+		return
+	}
+	if !fresh {
+		tx.Rollback(ctx)
+		s.writeWallet(w, ctx, userID, r)
 		return
 	}
 	if coins < item.Cost {
@@ -304,6 +356,14 @@ func (s *Server) lightLantern(w http.ResponseWriter, r *http.Request) {
 		writeIdentityError(w, err)
 		return
 	}
+	var input walletOperationInput
+	if !decodeSettingsJSON(w, r, &input) {
+		return
+	}
+	if !validClientID(input.ClientID) {
+		writeError(w, http.StatusBadRequest, "Invalid request data.")
+		return
+	}
 	ctx := r.Context()
 	if err := s.ensureUser(ctx, userID, email); err != nil {
 		slog.Error("ensure account before lantern failed", "error", err)
@@ -323,6 +383,17 @@ func (s *Server) lightLantern(w http.ResponseWriter, r *http.Request) {
 	`, userID).Scan(&lanterns); err != nil {
 		slog.Error("load lantern count failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not use your lantern.")
+		return
+	}
+	fresh, err := claimWalletOperation(ctx, tx, userID, input.ClientID)
+	if err != nil {
+		slog.Error("record lantern use failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Could not use your lantern.")
+		return
+	}
+	if !fresh {
+		tx.Rollback(ctx)
+		s.writeSubscription(w, ctx, userID, r)
 		return
 	}
 	if lanterns < 1 {
@@ -375,6 +446,10 @@ func (s *Server) lightLantern(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Could not use your lantern.")
 		return
 	}
+	s.writeSubscription(w, ctx, userID, r)
+}
+
+func (s *Server) writeSubscription(w http.ResponseWriter, ctx context.Context, userID string, r *http.Request) {
 	_, timezone := localUsageDate(r)
 	subscription, err := s.loadSubscription(ctx, userID, timezone)
 	if err != nil {

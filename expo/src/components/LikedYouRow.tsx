@@ -5,6 +5,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { getLikesReceived } from "../api";
 import { useMatches } from "../state/matches";
+import { useSession } from "../state/session";
 import { useSubscription } from "../state/subscription";
 import { useWallet } from "../state/wallet";
 import { isFluteActive } from "../shop";
@@ -23,6 +24,7 @@ export function LikedYouRow() {
   const { tier } = useSubscription();
   // A new match changes who is left, so the count is read again.
   const { matches, blockedPandaIds } = useMatches();
+  const { getApiAccessToken } = useSession();
   const [likes, setLikes] = useState<LikesReceived | null>(null);
   const { wallet, flutes } = useWallet();
   const until = wallet?.likesUnlockedUntil ?? null;
@@ -39,13 +41,21 @@ export function LikedYouRow() {
 
   useEffect(() => {
     let cancelled = false;
-    getLikesReceived()
+    getApiAccessToken()
+      .then(getLikesReceived)
       .then((result) => !cancelled && setLikes(result))
       .catch(() => !cancelled && setLikes(null));
     return () => {
       cancelled = true;
     };
-  }, [tier, matches.length, blockedPandaIds.size, until, now]);
+  }, [
+    tier,
+    matches.length,
+    blockedPandaIds.size,
+    until,
+    now,
+    getApiAccessToken,
+  ]);
 
   if (!likes || likes.count === 0) return null;
   const label = `${likes.count} ${likes.count === 1 ? "panda" : "pandas"} liked you`;

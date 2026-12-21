@@ -42,8 +42,8 @@ export type Panda = {
   interests: string[];
   location: string;
   coords?: Coords;
-  // Server-computed from the logged-in user's coords; the mock value is the fallback.
-  distanceKm: number;
+  // Server-computed from the logged-in user's coords; the mock value is the fallback. Absent when the panda hides it.
+  distanceKm?: number;
   // Short trait line shown on profile cards, e.g. "Bamboo sommelier".
   trait?: string;
   // Short Notes-style status, at most 60 characters; may hold :emoji: tokens.

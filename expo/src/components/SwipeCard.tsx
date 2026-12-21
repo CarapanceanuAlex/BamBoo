@@ -336,7 +336,7 @@ export function SwipeCard({
   const panda = item.kind === "panda" ? item.panda : null;
   const label = !panda
     ? ""
-    : `${panda.name}, ${panda.age}, ${panda.distanceKm} km away in ${panda.location}. ${panda.trait ?? ""} ${panda.bio} Interests: ${interestLabels(panda.interests).join(", ")}.`;
+    : `${panda.name}, ${panda.age}, ${panda.distanceKm === undefined ? "" : `${panda.distanceKm} km away `}in ${panda.location}. ${panda.trait ?? ""} ${panda.bio} Interests: ${interestLabels(panda.interests).join(", ")}.`;
 
   // An active ad is not one grouped element, so screen readers can reach its own button; the deck's buttons dismiss it.
   const a11y = !active

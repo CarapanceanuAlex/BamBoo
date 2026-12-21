@@ -397,8 +397,20 @@ const messages = [
 export const isImpostor = (panda: Pick<Panda, "species">) =>
   panda.species === "red";
 
+// Profiles the backend sent (discover, matches, blocks, likes), so screens that only know an id can show real people.
+const remembered = new Map<string, Panda>();
+
+export function rememberPandas(list: Panda[]) {
+  for (const panda of list) remembered.set(panda.id, panda);
+}
+
+// On sign-out or a user switch: distances and visibility were the last viewer's.
+export function forgetPandas() {
+  remembered.clear();
+}
+
 export function getPandaById(id: string): Panda | undefined {
-  return pandas.find((p) => p.id === id);
+  return remembered.get(id) ?? pandas.find((p) => p.id === id);
 }
 
 export function getMessagesForMatch(matchId: string): Message[] {

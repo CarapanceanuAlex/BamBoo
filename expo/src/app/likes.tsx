@@ -10,6 +10,7 @@ import { MatchModal } from "../components/MatchModal";
 import { PandaRow } from "../components/PandaRow";
 import { SettingsScreen } from "../components/SettingsScreen";
 import { useMatches } from "../state/matches";
+import { useSession } from "../state/session";
 import { useSubscription } from "../state/subscription";
 import { useWallet } from "../state/wallet";
 import type { LikesReceived, Match, Panda } from "../types";
@@ -18,6 +19,7 @@ import type { LikesReceived, Match, Panda } from "../types";
 export default function LikesScreen() {
   const router = useRouter();
   const { addMatch, matches, blockedPandaIds } = useMatches();
+  const { getApiAccessToken } = useSession();
   const { refresh } = useSubscription();
   const [likes, setLikes] = useState<LikesReceived | null>(null);
   const [failed, setFailed] = useState(false);
@@ -42,13 +44,21 @@ export default function LikesScreen() {
   // A new match or a block changes who is left.
   useEffect(() => {
     let cancelled = false;
-    getLikesReceived()
+    getApiAccessToken()
+      .then(getLikesReceived)
       .then((result) => !cancelled && setLikes(result))
       .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [matches.length, blockedPandaIds.size, reloadKey, until, expired]);
+  }, [
+    matches.length,
+    blockedPandaIds.size,
+    reloadKey,
+    until,
+    expired,
+    getApiAccessToken,
+  ]);
 
   const likeBack = async (panda: Panda) => {
     setError("");

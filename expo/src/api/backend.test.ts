@@ -12,6 +12,8 @@ import {
   listDiscoverProfiles,
   listMatches,
   listMessages,
+  listNotifications,
+  registerPushToken,
   markMatchRead,
   passProfile,
   reportPanda,
@@ -30,6 +32,7 @@ import {
   verifyBackendSession,
 } from "./index";
 import { getPaymentStatus, startCheckout } from "./payments";
+import { getPandaById } from "../data";
 
 jest.mock("expo-linking", () => ({
   createURL: () => "bamboo://paywall",
@@ -639,5 +642,112 @@ describe("verifyBackendSession", () => {
     expect(fetchMock.mock.calls[4][0]).toBe(
       "http://localhost:8080/api/v1/me/wallet/flute",
     );
+  });
+
+  it("loads live notifications and saves a push token", async () => {
+    process.env.EXPO_PUBLIC_API_URL = "http://localhost:8080";
+    const events = [
+      {
+        id: "12",
+        kind: "match",
+        createdAt: "2026-12-21T10:00:00Z",
+        pandaId: "auth0|other",
+        matchId: "m1",
+      },
+    ];
+    const fetchMock = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => events,
+      } as Response)
+      .mockResolvedValueOnce({ ok: false, status: 200 } as Response)
+      .mockResolvedValueOnce({ ok: true, status: 204 } as Response);
+
+    await expect(listNotifications("11", "test-access-token")).resolves.toEqual(
+      events,
+    );
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://localhost:8080/api/v1/me/notifications?after=11",
+    );
+    await expect(
+      listNotifications(undefined, "test-access-token"),
+    ).rejects.toThrow();
+    await registerPushToken(
+      "ExponentPushToken[abc]",
+      "android",
+      "test-access-token",
+    );
+    expect(fetchMock.mock.calls[2][0]).toBe(
+      "http://localhost:8080/api/v1/me/push-tokens",
+    );
+    expect(fetchMock.mock.calls[2][1]?.body).toBe(
+      JSON.stringify({ token: "ExponentPushToken[abc]", platform: "android" }),
+    );
+  });
+
+  it("retries a dropped wallet spend once with the same clientId", async () => {
+    process.env.EXPO_PUBLIC_API_URL = "http://localhost:8080";
+    const wallet = {
+      coins: 0,
+      bamboo: 5,
+      lanterns: 0,
+      flutes: 0,
+      likesUnlockedUntil: null,
+      extraSuperLikes: 1,
+      extraUndos: 0,
+      nextDailyClaimAt: null,
+    };
+    const fetchMock = jest
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => wallet,
+      } as Response);
+
+    await expect(buyItem("superLike1", "test-access-token")).resolves.toEqual(
+      wallet,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const first = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const second = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(first.itemId).toBe("superLike1");
+    expect(first.clientId).toEqual(expect.any(String));
+    expect(second.clientId).toBe(first.clientId);
+  });
+
+  it("remembers the profile a live match carries", async () => {
+    process.env.EXPO_PUBLIC_API_URL = "http://localhost:8080";
+    const panda = {
+      id: "auth0|real-person",
+      kind: "user",
+      name: "Lin",
+      species: "giant",
+      age: 27,
+      bio: "Hi",
+      photos: [],
+      interests: ["tea", "hiking", "music"],
+      location: "Chengdu",
+    };
+    jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          id: "m-real",
+          pandaId: panda.id,
+          matchedAt: "2026-12-21T10:00:00Z",
+          unreadCount: 0,
+          panda,
+        },
+      ],
+    } as Response);
+
+    const [match] = await listMatches("test-access-token");
+    expect(match).not.toHaveProperty("panda");
+    expect(getPandaById(panda.id)?.name).toBe("Lin");
   });
 });

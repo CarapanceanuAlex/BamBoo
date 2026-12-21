@@ -69,5 +69,4 @@ export const exchangeById = (id: unknown): ExchangeItem | undefined =>
 export const isExchangeItemId = (value: unknown): value is ExchangeItemId =>
   exchangeById(value) !== undefined;
 
-export const formatPackPrice = (pack: CoinPack) =>
-  `€${pack.price.toFixed(2)}`;
+export const formatPackPrice = (pack: CoinPack) => `€${pack.price.toFixed(2)}`;

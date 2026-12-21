@@ -177,7 +177,7 @@ export function PandaCard({
           <TierBadge tier={panda.tier} />
         </View>
         <Text className="text-label text-muted">
-          {preview
+          {preview || panda.distanceKm === undefined
             ? panda.location
             : `${panda.distanceKm} km away · ${panda.location}`}
         </Text>

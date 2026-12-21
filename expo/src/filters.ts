@@ -30,7 +30,10 @@ export function matchesFilters(p: Panda, f: DiscoveryPreferences): boolean {
   return (
     p.age >= f.minAge &&
     p.age <= f.maxAge &&
-    (f.maxDistanceKm === null || p.distanceKm <= f.maxDistanceKm) &&
+    // A hidden distance never filters a panda out.
+    (f.maxDistanceKm === null ||
+      p.distanceKm === undefined ||
+      p.distanceKm <= f.maxDistanceKm) &&
     (f.interests.length === 0 ||
       p.interests.some((i) => f.interests.includes(i)))
   );

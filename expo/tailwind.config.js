@@ -22,7 +22,10 @@ module.exports = {
           // One-offs: ink-seal glyph and the photo placeholder glyph.
           "seal-glyph": 19,
           "hero-glyph": 96,
-        }).map(([name, px]) => [name, `calc(${px}px * var(--text-scale, 0.875))`]),
+        }).map(([name, px]) => [
+          name,
+          `calc(${px}px * var(--text-scale, 0.875))`,
+        ]),
       ),
       // Line heights that pair with the sizes above; they scale with the text too.
       lineHeight: Object.fromEntries(

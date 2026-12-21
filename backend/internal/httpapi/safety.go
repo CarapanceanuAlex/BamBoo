@@ -35,6 +35,8 @@ type reportInput struct {
 type blockResult struct {
 	PandaID   string    `json:"pandaId"`
 	BlockedAt time.Time `json:"blockedAt"`
+	// So the blocked list can show them (unblock needs a name and a face).
+	Panda *pandaResult `json:"panda,omitempty"`
 }
 
 func (s *Server) listBlocks(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +77,21 @@ func (s *Server) listBlocks(w http.ResponseWriter, r *http.Request) {
 		slog.Error("read blocks failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not load blocked profiles.")
 		return
+	}
+	ids := make([]string, len(blocks))
+	for i, block := range blocks {
+		ids[i] = block.PandaID
+	}
+	pandas, err := s.loadPandasByID(ctx, userID, ids)
+	if err != nil {
+		slog.Error("load blocked profiles failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Could not load blocked profiles.")
+		return
+	}
+	for i := range blocks {
+		if panda, ok := pandas[blocks[i].PandaID]; ok {
+			blocks[i].Panda = &panda
+		}
 	}
 	writeJSON(w, http.StatusOK, blocks)
 }

@@ -1,5 +1,6 @@
-// OS-level notifications: the browser's Notification on the web, expo-notifications (local only, there is no backend or
-// push token yet) on phones. Everything here is a no-op where it does not apply, so callers need no platform checks.
+// OS-level notifications: the browser's Notification on the web, expo-notifications on phones (local ones for the mock,
+// an Expo push token for the backend). Everything here is a no-op where it does not apply, so callers need no platform checks.
+import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
@@ -100,6 +101,17 @@ export async function scheduleSystemNotifications(items: ScheduledItem[]) {
       },
     });
   }
+}
+
+// Phones with permission: this device's Expo push token. Undefined on the web, without permission, or without an EAS
+// project id (`extra.eas.projectId` in app.json, set by `eas init`), which Expo push needs.
+export async function getPushToken(): Promise<string | undefined> {
+  if (isWeb || (await getSystemPermission()) !== "granted") return undefined;
+  const projectId =
+    Constants.expoConfig?.extra?.eas?.projectId ??
+    Constants.easConfig?.projectId;
+  if (!projectId) return undefined;
+  return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
 }
 
 export async function cancelSystemNotifications() {

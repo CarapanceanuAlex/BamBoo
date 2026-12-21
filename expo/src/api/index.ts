@@ -1,6 +1,12 @@
 // Mock stand-in for the colleague's Neon backend: same async shape as the future REST calls, so only this folder changes then.
 import { Platform } from "react-native";
-import { getMessagesForMatch, initialMatches, pandas } from "../data";
+import {
+  forgetPandas,
+  getMessagesForMatch,
+  initialMatches,
+  pandas,
+  rememberPandas,
+} from "../data";
 import { threadParentId } from "../moodThreads";
 import {
   moodCommentSeeds,
@@ -168,6 +174,7 @@ let apiUser: ApiUser | null = null;
 
 // The real backend reads the user from the Bearer token; the mock is told who it is instead.
 export function setApiUser(id: string | null, email = "") {
+  if (id !== apiUser?.id) forgetPandas();
   apiUser = id ? { id, email } : null;
 }
 
@@ -314,7 +321,7 @@ function isPanda(value: unknown): value is Panda {
     !Array.isArray(value.interests) ||
     !value.interests.every((interest) => typeof interest === "string") ||
     typeof value.location !== "string" ||
-    typeof value.distanceKm !== "number"
+    (value.distanceKm !== undefined && typeof value.distanceKm !== "number")
   ) {
     return false;
   }
@@ -353,7 +360,8 @@ function isMatch(value: unknown): value is Match {
     typeof value.pandaId === "string" &&
     typeof value.matchedAt === "string" &&
     typeof value.unreadCount === "number" &&
-    (value.superLike === undefined || typeof value.superLike === "boolean")
+    (value.superLike === undefined || typeof value.superLike === "boolean") &&
+    (value.panda === undefined || isPanda(value.panda))
   );
 }
 
@@ -495,8 +503,16 @@ function isBlock(value: unknown): value is Block {
   return (
     isRecord(value) &&
     typeof value.pandaId === "string" &&
-    typeof value.blockedAt === "string"
+    typeof value.blockedAt === "string" &&
+    (value.panda === undefined || isPanda(value.panda))
   );
+}
+
+// Matches and blocks carry the other panda's profile: it goes to the lookup (getPandaById), the item keeps its id.
+function withoutPanda<T extends object>(item: T): T {
+  const { panda, ...rest } = item as T & { panda?: Panda };
+  if (panda) rememberPandas([panda]);
+  return rest as T;
 }
 
 function isPreferences(value: unknown): value is DiscoveryPreferences {
@@ -559,6 +575,33 @@ function isUser(value: unknown): value is User {
   );
 }
 
+const UNREACHABLE = "Could not reach the backend. Check your connection.";
+
+// A wallet spend carries a clientId. If the connection drops (the server may still have charged), it is sent once
+// more with the same id; the server answers a repeat with the current state instead of charging again.
+async function walletSpend(
+  path: string,
+  accessToken: string,
+  body: Record<string, unknown> = {},
+): Promise<unknown> {
+  const init = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...body,
+      clientId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    }),
+  };
+  try {
+    return await backendJSON(path, accessToken, init);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.message !== UNREACHABLE) {
+      throw error;
+    }
+    return backendJSON(path, accessToken, init);
+  }
+}
+
 async function backendJSON(
   path: string,
   accessToken: string,
@@ -581,10 +624,7 @@ async function backendJSON(
       headers,
     });
   } catch {
-    throw new ApiError(
-      "Could not reach the backend. Check your connection.",
-      503,
-    );
+    throw new ApiError(UNREACHABLE, 503);
   }
 
   if (response.status === 204 && response.ok) return null;
@@ -901,6 +941,7 @@ export async function listDiscoverProfiles(
     if (!Array.isArray(body) || !body.every(isPanda)) {
       throw new ApiError("The backend returned invalid profiles.", 502);
     }
+    rememberPandas(body);
     return body;
   }
   const { data } = await begin();
@@ -1051,7 +1092,7 @@ export async function listMatches(accessToken?: string): Promise<Match[]> {
     if (!Array.isArray(body) || !body.every(isMatch)) {
       throw new ApiError("The backend returned invalid matches.", 502);
     }
-    return body;
+    return body.map(withoutPanda);
   }
   return (await begin()).data.matches;
 }
@@ -1082,7 +1123,7 @@ export async function listBlocks(accessToken?: string): Promise<Block[]> {
     if (!Array.isArray(body) || !body.every(isBlock)) {
       throw new ApiError("The backend returned invalid blocked profiles.", 502);
     }
-    return body;
+    return body.map(withoutPanda);
   }
   return (await begin()).data.blocks;
 }
@@ -1414,7 +1455,22 @@ export async function startBoost(accessToken?: string): Promise<Subscription> {
 const likedMeIds = ["p2", "p4", "p6", "p8"];
 
 // Without "See who liked you" only the count comes back.
-export async function getLikesReceived(): Promise<LikesReceived> {
+export async function getLikesReceived(
+  accessToken?: string,
+): Promise<LikesReceived> {
+  if (accessToken) {
+    const body = await backendJSON("/api/v1/me/likes-received", accessToken);
+    if (
+      !isRecord(body) ||
+      typeof body.count !== "number" ||
+      !Array.isArray(body.pandas) ||
+      !body.pandas.every(isPanda)
+    ) {
+      throw new ApiError("The backend returned invalid likes.", 502);
+    }
+    rememberPandas(body.pandas);
+    return { count: body.count, pandas: body.pandas };
+  }
   const { data } = await begin();
   const hidden = new Set([
     ...data.matches.map((m) => m.pandaId),
@@ -1562,10 +1618,47 @@ function settleActivity(data: UserData, now: Date) {
   data.activityDone += plan.length;
 }
 
+const notificationKinds = new Set([
+  "match",
+  "message",
+  "earnings",
+  "superLike",
+]);
+const optional = (value: unknown, type: "string" | "number") =>
+  value === undefined || typeof value === type;
+
+function isAppNotification(value: unknown): value is AppNotification {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.kind === "string" &&
+    notificationKinds.has(value.kind) &&
+    typeof value.createdAt === "string" &&
+    optional(value.pandaId, "string") &&
+    optional(value.matchId, "string") &&
+    optional(value.postId, "string") &&
+    optional(value.coins, "number") &&
+    optional(value.count, "number") &&
+    optional(value.preview, "string")
+  );
+}
+
 // GET /me/notifications?after=<id>: events newer than `after`, oldest first.
 export async function listNotifications(
   after?: string,
+  accessToken?: string,
 ): Promise<AppNotification[]> {
+  if (accessToken) {
+    const query = after ? `?after=${encodeURIComponent(after)}` : "";
+    const body = await backendJSON(
+      `/api/v1/me/notifications${query}`,
+      accessToken,
+    );
+    if (!Array.isArray(body) || !body.every(isAppNotification)) {
+      throw new ApiError("The backend returned invalid notifications.", 502);
+    }
+    return body;
+  }
   const { data } = await begin();
   const now = new Date();
   settleFanUnlocks(data, now);
@@ -1577,7 +1670,10 @@ export async function listNotifications(
 // (epoch ms), without creating them. Message events are not predictable and are left out.
 export async function upcomingNotifications(
   untilMs: number,
+  accessToken?: string,
 ): Promise<AppNotification[]> {
+  // The backend pushes real events instead.
+  if (accessToken) return [];
   const { data } = await begin();
   const now = Date.now();
   const upcoming: AppNotification[] = [];
@@ -1616,6 +1712,19 @@ export async function upcomingNotifications(
     });
   }
   return upcoming.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+// POST /me/push-tokens: this phone's Expo push token, so the backend can push the feed's events and messages.
+export async function registerPushToken(
+  token: string,
+  platform: "ios" | "android",
+  accessToken: string,
+): Promise<void> {
+  await backendJSON("/api/v1/me/push-tokens", accessToken, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, platform }),
+  });
 }
 
 export async function getWallet(accessToken?: string): Promise<Wallet> {
@@ -1695,10 +1804,8 @@ export async function buyItem(
   accessToken?: string,
 ): Promise<Wallet> {
   if (accessToken) {
-    const body = await backendJSON("/api/v1/me/wallet/purchases", accessToken, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ itemId }),
+    const body = await walletSpend("/api/v1/me/wallet/purchases", accessToken, {
+      itemId,
     });
     if (!isWallet(body)) {
       throw new ApiError("The backend returned an invalid wallet.", 502);
@@ -1721,10 +1828,8 @@ export async function exchange(
   accessToken?: string,
 ): Promise<Wallet> {
   if (accessToken) {
-    const body = await backendJSON("/api/v1/me/wallet/exchange", accessToken, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ itemId }),
+    const body = await walletSpend("/api/v1/me/wallet/exchange", accessToken, {
+      itemId,
     });
     if (!isWallet(body)) {
       throw new ApiError("The backend returned an invalid wallet.", 502);
@@ -1747,9 +1852,7 @@ export async function lightLantern(
   accessToken?: string,
 ): Promise<Subscription> {
   if (accessToken) {
-    const body = await backendJSON("/api/v1/me/wallet/lantern", accessToken, {
-      method: "POST",
-    });
+    const body = await walletSpend("/api/v1/me/wallet/lantern", accessToken);
     if (!isSubscription(body)) {
       throw new ApiError("The backend returned an invalid subscription.", 502);
     }

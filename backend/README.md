@@ -80,3 +80,16 @@ Wallet endpoints are `GET /api/v1/me/wallet`,
 `POST /api/v1/me/wallet/daily`, `POST /api/v1/me/wallet/purchases`,
 `POST /api/v1/me/wallet/exchange`, `POST /api/v1/me/wallet/lantern`, and
 `POST /api/v1/me/wallet/flute`.
+
+`GET /api/v1/me/likes-received` lists who liked the user; profiles are sent
+only with Bamboo+, Premium or a playing flute. Matches and blocks include the
+other user's profile. Discover, matches, blocks and likes apply the other
+user's privacy settings (paused users leave Discover; hidden status and
+distance are left out). Wallet spends need `database/migrations/0009_wallet_operations.sql`.
+
+Notification endpoints are `GET /api/v1/me/notifications?after=<id>` and
+`POST /api/v1/me/push-tokens`. A like that makes a match, or a super-like,
+adds an event to the other user's feed and sends an Expo push to their phones;
+chat messages are pushed too. Pushes follow the user's notification settings.
+Phones only get a token when the Expo app has an EAS project id
+(`bunx eas-cli init` in `expo/`).

@@ -1,6 +1,9 @@
 package httpapi
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestShopPurchases(t *testing.T) {
 	if shopPurchases["superLike1"].Cost != 15 ||
@@ -24,5 +27,11 @@ func TestExchangePurchases(t *testing.T) {
 	if exchangePurchases["lantern"].Cost != 30 ||
 		exchangePurchases["lantern"].ColumnName != "lanterns" {
 		t.Fatal("lantern catalogue is incorrect")
+	}
+}
+
+func TestValidClientID(t *testing.T) {
+	if validClientID("") || validClientID(strings.Repeat("a", 101)) || !validClientID("1734-abc") {
+		t.Fatal("clientId must be 1 to 100 characters")
 	}
 }

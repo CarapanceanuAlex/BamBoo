@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"bamboo/backend/internal/auth"
 	"bamboo/backend/internal/objectstore"
@@ -21,6 +22,7 @@ type Server struct {
 	management     auth.ManagementAPI
 	payments       PaymentProvider
 	paymentOrigins []string
+	push           func(context.Context, pushMessage) ([]string, error)
 }
 
 func New(
@@ -74,6 +76,7 @@ func NewWithServices(
 		management:     management,
 		payments:       payments,
 		paymentOrigins: paymentOrigins,
+		push:           expoPush(&http.Client{Timeout: 10 * time.Second}),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
@@ -106,6 +109,9 @@ func NewWithServices(
 	mux.Handle("POST /api/v1/me/wallet/exchange", jwt.CheckJWT(http.HandlerFunc(s.exchangeCoins)))
 	mux.Handle("POST /api/v1/me/wallet/lantern", jwt.CheckJWT(http.HandlerFunc(s.lightLantern)))
 	mux.Handle("POST /api/v1/me/wallet/flute", jwt.CheckJWT(http.HandlerFunc(s.playFlute)))
+	mux.Handle("GET /api/v1/me/likes-received", jwt.CheckJWT(http.HandlerFunc(s.getLikesReceived)))
+	mux.Handle("GET /api/v1/me/notifications", jwt.CheckJWT(http.HandlerFunc(s.listNotifications)))
+	mux.Handle("POST /api/v1/me/push-tokens", jwt.CheckJWT(http.HandlerFunc(s.registerPushToken)))
 	mux.Handle("PUT /api/v1/me/email", jwt.CheckJWT(http.HandlerFunc(s.updateEmail)))
 	mux.Handle("GET /api/v1/me/preferences", jwt.CheckJWT(http.HandlerFunc(s.getPreferences)))
 	mux.Handle("PUT /api/v1/me/preferences", jwt.CheckJWT(http.HandlerFunc(s.updatePreferences)))
@@ -132,7 +138,7 @@ func withCORS(next http.Handler, origins []string) http.Handler {
 			}
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Timezone")
 			w.Header().Set("Vary", "Origin")
 			w.WriteHeader(http.StatusNoContent)
 			return

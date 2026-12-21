@@ -4,3 +4,5 @@ node_modules/
 .env.*
 !.env.example
 .neon
+.expo/
+/expo-env.d.ts

@@ -26,6 +26,7 @@ import {
 } from "../storage/preferences";
 import {
   cancelSystemNotifications,
+  getPushToken,
   getSystemPermission,
   listenForNotificationTaps,
   requestSystemPermission,
@@ -93,6 +94,7 @@ export function NotificationsProvider({
 function NotificationsStore({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { ready } = useEntry();
+  const { getApiAccessToken } = useSession();
   const matchesStore = useMatches();
   const { wallet, refresh: refreshWallet } = useWallet();
   const settings = useSettings();
@@ -181,7 +183,10 @@ function NotificationsStore({ children }: { children: React.ReactNode }) {
     if (polling.current) return;
     polling.current = true;
     try {
-      const events = await api.listNotifications(cursor.current);
+      const events = await api.listNotifications(
+        cursor.current,
+        await getApiAccessToken(),
+      );
       if (events.length) cursor.current = events[events.length - 1].id;
       const first = !baselined.current;
       baselined.current = true;
@@ -203,7 +208,7 @@ function NotificationsStore({ children }: { children: React.ReactNode }) {
     } finally {
       polling.current = false;
     }
-  }, [handleEvents]);
+  }, [handleEvents, getApiAccessToken]);
 
   // Phones, going to the background: the mock's predictable events become local notifications.
   const scheduleAhead = useCallback(async () => {
@@ -217,6 +222,12 @@ function NotificationsStore({ children }: { children: React.ReactNode }) {
         l.wallet?.likesUnlockedUntil,
         new Date(),
       );
+      const accessToken = await getApiAccessToken();
+      // The backend pushes what happens while away: the poll on return skips those banners.
+      if (accessToken) {
+        coveredSince.current = leftAt;
+        return;
+      }
       const upcoming = await api.upcomingNotifications(
         Date.now() + SCHEDULE_AHEAD_MS,
       );
@@ -244,7 +255,7 @@ function NotificationsStore({ children }: { children: React.ReactNode }) {
     } catch {
       // Without them the app still shows a banner for these when it returns.
     }
-  }, []);
+  }, [getApiAccessToken]);
 
   const refreshPermission = useCallback(
     () => getSystemPermission().then(setPermission, () => {}),
@@ -290,6 +301,26 @@ function NotificationsStore({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, [ready, refreshPermission]);
+
+  // Backend accounts on phones: once permission is granted, hand the device's push token to the backend.
+  useEffect(() => {
+    if (!ready || permission !== "granted") return;
+    void (async () => {
+      try {
+        const accessToken = await getApiAccessToken();
+        if (!accessToken || Platform.OS === "web") return;
+        const token = await getPushToken();
+        if (token)
+          await api.registerPushToken(
+            token,
+            Platform.OS === "ios" ? "ios" : "android",
+            accessToken,
+          );
+      } catch {
+        // Without it the app still shows banners while open; the next launch tries again.
+      }
+    })();
+  }, [ready, permission, getApiAccessToken]);
 
   // A tap on a system notification (also the one that launched the app) opens its page.
   useEffect(() => {

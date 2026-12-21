@@ -14,7 +14,7 @@ export function PandaRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${panda.name}, ${panda.age}, ${panda.distanceKm} km away. Open profile`}
+      accessibilityLabel={`${panda.name}, ${panda.age}${panda.distanceKm === undefined ? "" : `, ${panda.distanceKm} km away`}. Open profile`}
       className="active:opacity-80"
       onPress={onPress}
     >
@@ -28,7 +28,9 @@ export function PandaRow({
             {panda.trait ?? panda.bio}
           </Text>
         </View>
-        <Text className="text-meta text-muted">{panda.distanceKm} km</Text>
+        {panda.distanceKm === undefined ? null : (
+          <Text className="text-meta text-muted">{panda.distanceKm} km</Text>
+        )}
       </Card>
     </Pressable>
   );
