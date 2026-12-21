@@ -21,6 +21,7 @@ import {
   markMatchRead,
   passProfile,
   reportPanda,
+  requestBotReply,
   sendMessage,
   buyItem,
   claimDailyBamboo,
@@ -516,6 +517,32 @@ describe("verifyBackendSession", () => {
     expect(init?.body).toBe(
       JSON.stringify({ text: "Hello", clientId: "client-id" }),
     );
+    setApiUser(null);
+  });
+
+  it("asks the live backend for a stored bot reply", async () => {
+    process.env.EXPO_PUBLIC_API_URL = "http://localhost:8080";
+    setApiUser("auth0|test-user");
+    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        id: "reply-id",
+        matchId: "match-id",
+        sender: "p1",
+        text: "tea time :happy:",
+        sentAt: "2026-12-18T10:02:00Z",
+        read: false,
+      }),
+    } as Response);
+
+    await expect(
+      requestBotReply("match-id", "test-access-token"),
+    ).resolves.toMatchObject({ id: "reply-id", sender: "p1", status: "sent" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://localhost:8080/api/v1/matches/match-id/reply");
+    expect(init?.method).toBe("POST");
     setApiUser(null);
   });
 

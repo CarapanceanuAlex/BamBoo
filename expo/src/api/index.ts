@@ -1508,6 +1508,23 @@ export async function uploadChatPhoto(
   return body;
 }
 
+// Backend only: the bot in this chat answers the latest message and the server stores the reply.
+// Without a backend the store asks the app's own route instead (api/chat.ts).
+export async function requestBotReply(
+  matchId: string,
+  accessToken: string,
+): Promise<Message> {
+  const body = await backendJSON(
+    `/api/v1/matches/${encodeURIComponent(matchId)}/reply`,
+    accessToken,
+    { method: "POST" },
+  );
+  if (!isServerMessage(body)) {
+    throw new ApiError("The backend returned an invalid reply.", 502);
+  }
+  return toMessage(body);
+}
+
 export async function markMatchRead(
   matchId: string,
   accessToken?: string,

@@ -66,6 +66,11 @@ func main() {
 		slog.Warn("Mollie is not configured; payment endpoints are unavailable")
 	}
 
+	chatModel := httpapi.NewChatModel(cfg.ParalonAPIKey, cfg.ParalonAPIURL, cfg.ParalonModel)
+	if chatModel == nil {
+		slog.Warn("Paralon is not configured; bots don't reply in chat")
+	}
+
 	photoStorage, err := objectstore.New(context.Background(), objectstore.Config{
 		AccessKeyID:     cfg.StorageAccessKeyID,
 		SecretAccessKey: cfg.StorageSecretKey,
@@ -90,6 +95,7 @@ func main() {
 			managementClient,
 			paymentProvider,
 			cfg.PaymentReturnOrigins,
+			chatModel,
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

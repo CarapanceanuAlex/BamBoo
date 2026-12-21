@@ -18,7 +18,7 @@ Discover, Matches and chat show real users and AI pandas the same way, as a `Pan
 ```ts
 type Panda = {
   id: string;
-  kind: "ai" | "user"; // "ai" = bot panda, replies come from /api/chat
+  kind: "ai" | "user"; // "ai" = bot panda, replies come from POST /matches/{id}/reply (mock: /api/chat)
   name: string;
   species: "giant" | "red"; // never shown in the app; "red" = impostor (see below)
   age: number;
@@ -293,9 +293,9 @@ Polling for now; no websocket needed for the first version.
 
 ### AI pandas
 
-- The app keeps asking `POST /api/chat` (Expo API route in `expo/src/app/api/chat+api.ts`, key on the server) for an AI panda's reply.
-- **Needed from the backend:** store AI replies like any other message (sender = the AI panda's id), so they survive reloads and devices. Cleanest: the backend calls the AI itself after saving the user's message in an AI match, then saves the reply; the app just polls. Until then, the app saves nothing for AI replies.
-- Photos: the app sends the newest photo message's images (base64 data URLs, jpeg/png/webp, max 1.5 MB each, 4 MB total, at most 4) to `POST /api/chat`, which rejects anything else with `400`. If the backend calls the AI itself, it must give the model the stored image URLs. Older photo messages reach the model only as "[they sent you N photos]". Image input to Paralon is behind `PARALON_VISION=1` until confirmed; off, the model sees that note for every photo message.
+- After the user's message is stored, the app calls `POST /matches/{matchId}/reply` (no body). The backend builds the bot's prompt from its `users` row (name, bio, trait, interests, `personality`; red pandas get the impostor secret), sends the last 20 messages to Paralon (`PARALON_*` in `backend/.env.local`), and stores the reply as a message from the bot. It returns `201` with the `Message`, and also marks the user's earlier messages read. If the latest message is already the bot's, it returns that one with `200`. The reply's `clientId` is `reply:<answered message id>`, so a retry never stores two. Errors: `400` when the other side is a real user or the chat is empty; `404` when the match is gone; `502` when the model fails; `503` without a key.
+- The mock (no backend) asks `POST /api/chat` instead (Expo API route in `expo/src/app/api/chat+api.ts`, key on the server) and keeps the reply on the device. Both use the same prompt: keep `chat+api.ts` and `backend/internal/httpapi/reply.go` in step.
+- Photos: the mock route sends the newest photo message's images to the model when `PARALON_VISION=1` (base64 data URLs, jpeg/png/webp, max 1.5 MB each, 4 MB total, at most 4; anything else gets `400`). The backend sends a note like "[they sent you 2 photos]" for every photo message, never the images.
 - Typing indicator: only shown for AI pandas while the reply is pending; no endpoint needed.
 
 ## Safety

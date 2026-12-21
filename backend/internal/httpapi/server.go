@@ -23,6 +23,7 @@ type Server struct {
 	payments       PaymentProvider
 	paymentOrigins []string
 	push           func(context.Context, pushMessage) ([]string, error)
+	chat           *ChatModel
 }
 
 func New(
@@ -30,7 +31,7 @@ func New(
 	jwt *jwtmiddleware.JWTMiddleware,
 	allowedOrigins []string,
 ) http.Handler {
-	return NewWithServices(db, jwt, allowedOrigins, nil, nil, nil, nil)
+	return NewWithServices(db, jwt, allowedOrigins, nil, nil, nil, nil, nil)
 }
 
 func NewWithStorage(
@@ -39,7 +40,7 @@ func NewWithStorage(
 	allowedOrigins []string,
 	storage objectstore.Store,
 ) http.Handler {
-	return NewWithServices(db, jwt, allowedOrigins, storage, nil, nil, nil)
+	return NewWithServices(db, jwt, allowedOrigins, storage, nil, nil, nil, nil)
 }
 
 func NewWithAccount(
@@ -57,6 +58,7 @@ func NewWithAccount(
 		management,
 		nil,
 		nil,
+		nil,
 	)
 }
 
@@ -68,6 +70,7 @@ func NewWithServices(
 	management auth.ManagementAPI,
 	payments PaymentProvider,
 	paymentOrigins []string,
+	chat *ChatModel,
 ) http.Handler {
 	s := &Server{
 		db:             db,
@@ -77,6 +80,7 @@ func NewWithServices(
 		payments:       payments,
 		paymentOrigins: paymentOrigins,
 		push:           expoPush(&http.Client{Timeout: 10 * time.Second}),
+		chat:           chat,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
@@ -98,6 +102,7 @@ func NewWithServices(
 	mux.Handle("GET /api/v1/matches/{matchID}/messages", jwt.CheckJWT(http.HandlerFunc(s.listMessages)))
 	mux.Handle("POST /api/v1/matches/{matchID}/messages", jwt.CheckJWT(http.HandlerFunc(s.sendMessage)))
 	mux.Handle("POST /api/v1/matches/{matchID}/messages/photos", jwt.CheckJWT(http.HandlerFunc(s.uploadChatPhoto)))
+	mux.Handle("POST /api/v1/matches/{matchID}/reply", jwt.CheckJWT(http.HandlerFunc(s.replyToMatch)))
 	mux.Handle("POST /api/v1/matches/{matchID}/read", jwt.CheckJWT(http.HandlerFunc(s.markRead)))
 	mux.Handle("GET /api/v1/me/subscription", jwt.CheckJWT(http.HandlerFunc(s.getSubscription)))
 	mux.Handle("POST /api/v1/me/boost", jwt.CheckJWT(http.HandlerFunc(s.startBoost)))

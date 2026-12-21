@@ -216,35 +216,40 @@ function MatchesStore({
       setFailedMatchIds(toggleId(matchId, false));
       // Messages that never reached the panda must not shape its reply.
       const delivered = getThread(matchId).filter((m) => m.status === "sent");
-      fetchPandaReply(match.pandaId, delivered)
-        .then((text) => {
+      // With the backend the server answers and stores the reply; the mock asks the app's own route.
+      getApiAccessToken()
+        .then(async (token): Promise<Message> => {
+          if (token) return api.requestBotReply(matchId, token);
+          const text = await fetchPandaReply(match.pandaId, delivered);
+          const now = new Date().toISOString();
+          return {
+            id: `local-${now}-${delivered.length}`,
+            matchId,
+            sender: match.pandaId,
+            text,
+            sentAt: now,
+            read: false,
+            status: "sent",
+          };
+        })
+        .then((reply) => {
           // Dropped if superseded, or if the match was removed while the reply was on its way.
           if (!isLatest()) return;
           if (!matchesRef.current.some((m) => m.id === matchId)) return;
-          const now = new Date().toISOString();
           // A reply means the panda read everything sent before it.
           const thread = getThread(matchId).map((m) =>
             m.sender === "me" && !m.read ? { ...m, read: true } : m,
           );
-          commitThread(matchId, [
-            ...thread,
-            {
-              id: `local-${now}-${thread.length}`,
-              matchId,
-              sender: match.pandaId,
-              text,
-              sentAt: now,
-              read: false,
-              status: "sent",
-            },
-          ]);
+          // A retried request can hand back a reply the thread already has.
+          if (thread.some((m) => m.id === reply.id)) return;
+          commitThread(matchId, [...thread, reply]);
           commitMatches(
             matchesRef.current.map((m) =>
               m.id === matchId
                 ? {
                     ...m,
-                    lastMessage: text,
-                    lastMessageAt: now,
+                    lastMessage: reply.text,
+                    lastMessageAt: reply.sentAt,
                     // Unread unless the user is looking at this chat right now.
                     unreadCount:
                       openChatRef.current === matchId ? 0 : m.unreadCount + 1,
@@ -260,7 +265,7 @@ function MatchesStore({
           if (isLatest()) setTypingMatchIds(toggleId(matchId, false));
         });
     },
-    [commitMatches, commitThread, getThread],
+    [commitMatches, commitThread, getThread, getApiAccessToken],
   );
 
   // Likes still with the API; blocking the panda meanwhile cancels the like.

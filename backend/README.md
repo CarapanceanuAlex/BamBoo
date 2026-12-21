@@ -68,8 +68,11 @@ Match and chat endpoints are `GET /api/v1/matches`,
 `DELETE /api/v1/matches/{matchID}`,
 `GET /api/v1/matches/{matchID}/messages`,
 `POST /api/v1/matches/{matchID}/messages`,
-`POST /api/v1/matches/{matchID}/messages/photos`, and
-`POST /api/v1/matches/{matchID}/read`.
+`POST /api/v1/matches/{matchID}/messages/photos`,
+`POST /api/v1/matches/{matchID}/read`, and
+`POST /api/v1/matches/{matchID}/reply`. Reply asks the bot in the chat to
+answer through Paralon and stores the reply; it needs `PARALON_API_KEY` (see
+`.env.example`), and without it bots don't reply.
 
 Subscription and payment endpoints are `GET /api/v1/me/subscription`,
 `POST /api/v1/me/boost`, `POST /api/v1/payments`, and

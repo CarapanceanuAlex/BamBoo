@@ -24,6 +24,9 @@ type Config struct {
 	MollieAPIKey                string
 	MollieProfileID             string
 	PaymentReturnOrigins        []string
+	ParalonAPIKey               string
+	ParalonAPIURL               string
+	ParalonModel                string
 }
 
 func LoadDotEnv() error {
@@ -65,6 +68,9 @@ func Load() (Config, error) {
 		),
 		MollieAPIKey:    strings.TrimSpace(os.Getenv("MOLLIE_API_KEY")),
 		MollieProfileID: strings.TrimSpace(os.Getenv("MOLLIE_PROFILE_ID")),
+		ParalonAPIKey:   strings.TrimSpace(os.Getenv("PARALON_API_KEY")),
+		ParalonAPIURL:   strings.TrimSpace(os.Getenv("PARALON_API_URL")),
+		ParalonModel:    strings.TrimSpace(os.Getenv("PARALON_MODEL")),
 		PaymentReturnOrigins: func() []string {
 			raw := strings.TrimSpace(os.Getenv("PAYMENT_RETURN_ORIGINS"))
 			var origins []string
