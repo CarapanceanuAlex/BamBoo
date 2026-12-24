@@ -100,3 +100,25 @@ func TestMapMollieStatus(t *testing.T) {
 		t.Fatalf("mapMollieStatus(pending) = %q", got)
 	}
 }
+
+func TestPlanAfterPayment(t *testing.T) {
+	cases := []struct {
+		current, paid string
+		boughtNewer   bool
+		tier          string
+		adds          bool
+	}{
+		{"free", "plus", false, "plus", false},
+		{"plus", "premium", false, "premium", false},
+		{"premium", "plus", false, "plus", false},
+		{"plus", "plus", false, "plus", true},
+		{"premium", "plus", true, "premium", true},
+		{"free", "plus", true, "plus", false},
+	}
+	for _, c := range cases {
+		tier, adds := planAfterPayment(c.current, c.paid, c.boughtNewer)
+		if tier != c.tier || adds != c.adds {
+			t.Errorf("planAfterPayment(%q, %q, %v) = %q, %v", c.current, c.paid, c.boughtNewer, tier, adds)
+		}
+	}
+}

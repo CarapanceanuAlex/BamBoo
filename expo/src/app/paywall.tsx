@@ -1,11 +1,8 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 
-import { userMessage } from "../api";
-import { pendingPayment, startCheckout, waitForPayment } from "../api/payments";
 import { AppModal } from "../components/AppModal";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
@@ -13,16 +10,10 @@ import { CurrencyIcon, decorativeA11y, TierBadge } from "../components/Decor";
 import { FieldError } from "../components/FieldError";
 import { SettingsScreen } from "../components/SettingsScreen";
 import { useSubscription } from "../state/subscription";
-import { useSession } from "../state/session";
+import { usePayments } from "../state/payments";
 import { asPerk, formatPrice, perkIds, perks, tierIds, tiers } from "../tiers";
 import { shadowStyle, useAppTheme } from "../theme";
 import type { TierId } from "../types";
-
-const failureNotice: Record<"failed" | "canceled" | "expired", string> = {
-  failed: "The payment failed. Please try again.",
-  canceled: "Payment canceled. You were not charged.",
-  expired: "The payment expired. Please try again.",
-};
 
 const planShadow = { y: 5, blur: 9, opacity: 0.1 };
 // Plan cards take most of the width so the next one peeks in from the side.
@@ -45,14 +36,9 @@ export default function PaywallScreen() {
   const planParam = tierIds.find((id) => id === params.plan);
   const welcome = params.welcome === "1";
   const { tier, status, reload } = useSubscription();
-  const { getApiAccessToken } = useSession();
+  const { plan, start, check, clearError } = usePayments();
   const [picked, setPicked] = useState<TierId | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  // A payment Mollie has not finished yet; "Check again" polls it.
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
 
   // Without a perk, suggest the next plan up.
   const suggested: TierId = perk
@@ -77,145 +63,24 @@ export default function PaywallScreen() {
   }, [cardInterval, selected]);
   const isCurrent = selected === tier;
 
-  // Stops state updates after leaving the screen (polling takes a few seconds).
-  const mounted = useRef(true);
+  // A plan paid while this page is open (or the checkout it came back from) moves on to the success page.
+  const returning = params.payment === "pending";
+  const seenCredits = useRef(returning ? 0 : plan.credits);
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  // A ref, because two taps can land before the busy state renders.
-  const starting = useRef(false);
-
-  const clearStored = () => {
-    if (Platform.OS === "web") pendingPayment.clear("plan");
-  };
-
-  const upgrade = async (paidTier: TierId) => {
-    reload();
-    clearStored();
-    if (!mounted.current) return;
-    setPendingId(null);
-    setNotice("");
+    // The store reloads the plan before it counts the credit.
+    if (plan.credits === seenCredits.current || tier === "free") return;
+    seenCredits.current = plan.credits;
     // Replace, so Back from the success screen skips the paywall.
     router.replace({
       pathname: "/payment-success",
-      params: { tier: paidTier },
+      params: { tier },
     });
+  }, [plan.credits, tier, router]);
+
+  const openConfirm = () => {
+    clearError("plan");
+    setConfirmOpen(true);
   };
-
-  // Looks the payment up on the server and acts on its status.
-  const settle = async (paymentId: string) => {
-    const result = await waitForPayment(
-      paymentId,
-      4,
-      await getApiAccessToken(),
-    );
-    if (!mounted.current) return;
-    if (result.status === "open") {
-      setPendingId(paymentId);
-      setNotice("Payment pending — we'll check again.");
-      return;
-    }
-    if (result.status === "paid" && result.tier) {
-      await upgrade(result.tier);
-      return;
-    }
-    clearStored();
-    setPendingId(null);
-    setNotice(
-      result.status === "paid"
-        ? "Payment received but the plan is unknown. Contact support."
-        : failureNotice[result.status],
-    );
-  };
-
-  // A failed lookup leaves the payment unknown, so keep it pending and offer Check again.
-  const settleSafe = (paymentId: string) =>
-    settle(paymentId).catch((e) => {
-      if (!mounted.current) return;
-      setPendingId(paymentId);
-      setNotice(userMessage(e, "Could not check the payment. Try again."));
-    });
-
-  const confirm = async () => {
-    if (starting.current) return;
-    starting.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      let checkout;
-      try {
-        checkout = await startCheckout(
-          { tier: selected },
-          await getApiAccessToken(),
-        );
-      } catch (e) {
-        if (mounted.current) {
-          setError(userMessage(e, "Could not start the payment. Try again."));
-        }
-        return;
-      }
-      setConfirmOpen(false);
-      if (Platform.OS === "web") {
-        // The page leaves for Mollie; the id waits in sessionStorage for the way back (a new Subscribe replaces an old id).
-        pendingPayment.save("plan", checkout.paymentId);
-        window.location.assign(checkout.checkoutUrl);
-        return;
-      }
-      await WebBrowser.openAuthSessionAsync(
-        checkout.checkoutUrl,
-        checkout.returnUrl,
-      ).catch(() => undefined);
-      // Success or dismiss, Mollie decides what happened.
-      await settleSafe(checkout.paymentId);
-    } finally {
-      starting.current = false;
-      if (mounted.current) setBusy(false);
-    }
-  };
-
-  const retry = async () => {
-    if (starting.current) return;
-    starting.current = true;
-    setBusy(true);
-    try {
-      if (pendingId) await settleSafe(pendingId);
-    } finally {
-      starting.current = false;
-      if (mounted.current) setBusy(false);
-    }
-  };
-
-  // Back from Mollie on web (?payment=pending): the page reloaded, so check the stored payment once the plan has loaded.
-  // A plain visit drops any abandoned id instead.
-  const returning = params.payment === "pending";
-  const resumed = useRef(false);
-  useEffect(() => {
-    if (Platform.OS !== "web" || status !== "ready" || resumed.current) return;
-    resumed.current = true;
-    if (!returning) {
-      pendingPayment.clear("plan");
-      return;
-    }
-    const id = pendingPayment.read("plan");
-    if (!id) return;
-    // Hold new purchases while it settles, or a second checkout would overwrite the stored id.
-    starting.current = true;
-    // Deferred a tick so no state is set during the effect itself.
-    void Promise.resolve().then(async () => {
-      setBusy(true);
-      try {
-        await settleSafe(id);
-      } finally {
-        starting.current = false;
-        if (mounted.current) setBusy(false);
-      }
-    });
-    // settleSafe only reads refs, state setters and reload; running once per ready plan is intended.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
 
   const leaveWelcome = () =>
     router.canGoBack() ? router.back() : router.replace("/discover");
@@ -235,14 +100,14 @@ export default function PaywallScreen() {
         Test mode: payments go through Mollie test checkout, no real money.
       </Text>
       <>
-        {notice ? (
+        {plan.notice ? (
           <Card className="gap-2 rounded-[7px] p-4">
-            <Text className="text-label font-bold text-ink">{notice}</Text>
-            {pendingId ? (
+            <Text className="text-label font-bold text-ink">{plan.notice}</Text>
+            {plan.awaiting ? (
               <Button
                 label="Check again"
-                loading={busy}
-                onPress={() => void retry()}
+                loading={plan.busy}
+                onPress={() => void check("plan")}
               />
             ) : null}
           </Card>
@@ -385,9 +250,7 @@ export default function PaywallScreen() {
           disabled={isCurrent}
           // Free needs no payment: the downgrade page shows what is lost, then switches.
           onPress={() =>
-            selected === "free"
-              ? router.push("/downgrade")
-              : setConfirmOpen(true)
+            selected === "free" ? router.push("/downgrade") : openConfirm()
           }
         />
       </>
@@ -397,8 +260,9 @@ export default function PaywallScreen() {
         title={`Get ${tiers[selected].name}?`}
         primaryAction={{
           label: "Pay with Mollie (test)",
-          onPress: () => void confirm(),
-          loading: busy,
+          onPress: () =>
+            void start({ tier: selected }, () => setConfirmOpen(false)),
+          loading: plan.busy,
         }}
         secondaryAction={{
           label: "Cancel",
@@ -415,7 +279,7 @@ export default function PaywallScreen() {
             {tiers[selected].name} costs {formatPrice(selected)}. You pay the
             first month on the Mollie test page; no real card is needed.
           </Text>
-          {error ? <FieldError>{error}</FieldError> : null}
+          {plan.error ? <FieldError>{plan.error}</FieldError> : null}
         </View>
       </AppModal>
     </SettingsScreen>

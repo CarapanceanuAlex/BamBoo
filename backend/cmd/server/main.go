@@ -71,6 +71,11 @@ func main() {
 		slog.Warn("Paralon is not configured; bots don't reply in chat")
 	}
 
+	gifSearch := httpapi.NewGifSearch(cfg.KlipyAPIKey)
+	if gifSearch == nil {
+		slog.Warn("Klipy is not configured; GIFs are unavailable")
+	}
+
 	photoStorage, err := objectstore.New(context.Background(), objectstore.Config{
 		AccessKeyID:     cfg.StorageAccessKeyID,
 		SecretAccessKey: cfg.StorageSecretKey,
@@ -96,6 +101,7 @@ func main() {
 			paymentProvider,
 			cfg.PaymentReturnOrigins,
 			chatModel,
+			gifSearch,
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -115,7 +121,7 @@ func main() {
 	defer stopSignal()
 	<-stop.Done()
 
-	shutdown, cancelShutdown := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdown, cancelShutdown := context.WithTimeout(context.Background(), httpapi.AccountChangeTimeout+5*time.Second)
 	defer cancelShutdown()
 	if err := server.Shutdown(shutdown); err != nil {
 		log.Fatal("shut down API server: ", err)

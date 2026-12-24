@@ -60,6 +60,36 @@ func TestTurnContent(t *testing.T) {
 	}
 }
 
+func TestToAnswerFindsTheUsersLatestMessage(t *testing.T) {
+	message := func(id, sender string) messageResult { return messageResult{ID: id, Sender: sender} }
+	ids := func(messages []messageResult) (out string) {
+		for _, m := range messages {
+			out += m.ID
+		}
+		return out
+	}
+	cases := []struct {
+		name, order, latest string
+		history             []messageResult
+		ok                  bool
+	}{
+		{"plain", "ab", "b", []messageResult{message("a", "bot"), message("b", "me")}, true},
+		{"reply to the one before stored after it", "arb", "b",
+			[]messageResult{message("a", "me"), message("b", "me"), message("r", "bot")}, true},
+		{"only the bot", "ab", "b", []messageResult{message("a", "bot"), message("b", "bot")}, false},
+	}
+	for _, c := range cases {
+		before := ids(c.history)
+		history, latest, ok := toAnswer(c.history, "bot")
+		if ids(history) != c.order || latest.ID != c.latest || ok != c.ok {
+			t.Errorf("%s: %q, %q, %v", c.name, ids(history), latest.ID, ok)
+		}
+		if ids(c.history) != before {
+			t.Errorf("%s: changed its input", c.name)
+		}
+	}
+}
+
 func TestSystemPromptKeepsTheImpostorSecret(t *testing.T) {
 	giant := systemPrompt(botPersona{Name: "Mei", Species: "giant", Interests: []string{"board-games"}})
 	red := systemPrompt(botPersona{Name: "Momo", Species: "red"})

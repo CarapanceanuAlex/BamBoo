@@ -74,6 +74,9 @@ Match and chat endpoints are `GET /api/v1/matches`,
 answer through Paralon and stores the reply; it needs `PARALON_API_KEY` (see
 `.env.example`), and without it bots don't reply.
 
+`GET /api/v1/gifs` searches GIFs through Klipy; it needs `KLIPY_API_KEY` (see
+`.env.example`), and without it the apps hide the GIF button.
+
 Subscription and payment endpoints are `GET /api/v1/me/subscription`,
 `POST /api/v1/me/boost`, `POST /api/v1/payments`, and
 `GET /api/v1/payments/{paymentID}`. Payment status is verified with Mollie and

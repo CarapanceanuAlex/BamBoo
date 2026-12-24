@@ -111,15 +111,25 @@ function WalletStore({
       getApiAccessToken().then((token) => apply(api.claimDailyBamboo(token))),
     [apply, getApiAccessToken],
   );
+  // A failed spend may still have been charged, so the balance is read again.
+  const spend = useCallback(
+    async (send: (token: string | undefined) => Promise<Wallet>) => {
+      try {
+        await apply(send(await getApiAccessToken()));
+      } catch (error) {
+        await refresh();
+        throw error;
+      }
+    },
+    [apply, getApiAccessToken, refresh],
+  );
   const buy = useCallback(
-    (itemId: ShopItemId) =>
-      getApiAccessToken().then((token) => apply(api.buyItem(itemId, token))),
-    [apply, getApiAccessToken],
+    (itemId: ShopItemId) => spend((token) => api.buyItem(itemId, token)),
+    [spend],
   );
   const exchange = useCallback(
-    (itemId: ExchangeItemId) =>
-      getApiAccessToken().then((token) => apply(api.exchange(itemId, token))),
-    [apply, getApiAccessToken],
+    (itemId: ExchangeItemId) => spend((token) => api.exchange(itemId, token)),
+    [spend],
   );
   const playFlute = useCallback(
     () => getApiAccessToken().then((token) => apply(api.playFlute(token))),

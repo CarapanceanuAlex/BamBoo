@@ -24,6 +24,17 @@ func TestValidatePreferences(t *testing.T) {
 	if message := validatePreferences(valid); message == "" {
 		t.Fatal("validatePreferences() accepted an unknown interest")
 	}
+
+	for _, interests := range [][]string{{}, {"tea"}, {"tea", "hiking", "books", "calligraphy"}} {
+		valid.Interests = interests
+		if message := validatePreferences(valid); message != "" {
+			t.Fatalf("validatePreferences() with %d interests = %q", len(interests), message)
+		}
+	}
+	valid.Interests = make([]string, 6)
+	if message := validatePreferences(valid); message != "Pick at most 5 interests." {
+		t.Fatalf("validatePreferences() with 6 interests = %q", message)
+	}
 }
 
 func TestValidEmail(t *testing.T) {

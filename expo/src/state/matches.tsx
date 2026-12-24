@@ -12,7 +12,13 @@ import { AppState, Platform } from "react-native";
 import * as api from "../api";
 import { messagePreview } from "../chatPhotos";
 import { getPandaById } from "../data";
-import { changedMatches, withLocalMessages } from "../matchSync";
+import {
+  changedMatches,
+  isNewest,
+  withLocalMessages,
+  withReply,
+  withStored,
+} from "../matchSync";
 import type {
   LikeOptions,
   Match,
@@ -247,7 +253,16 @@ function MatchesStore({
     withLocal,
   ]);
 
-  // Latest request id per match: it always sees the whole thread, so older in-flight replies are dropped.
+  const markRead = useCallback(
+    (matchId: string) => {
+      getApiAccessToken()
+        .then((token) => api.markMatchRead(matchId, token))
+        .catch((error) => console.warn("Could not mark chat read", error));
+    },
+    [getApiAccessToken],
+  );
+
+  // Latest request id per match: only that one drives the typing and failed states.
   const latestRequestRef = useRef<Record<string, number>>({});
   const toggleId = (id: string, on: boolean) => (prev: Set<string>) => {
     const next = new Set(prev);
@@ -270,23 +285,24 @@ function MatchesStore({
       getApiAccessToken()
         .then((token) => api.requestBotReply(matchId, token))
         .then((reply) => {
-          // Dropped if superseded, or if the match was removed while the reply was on its way.
-          if (!isLatest()) return;
+          // The match may have been removed while the reply was on its way.
           if (!matchesRef.current.some((m) => m.id === matchId)) return;
-          // A reply means the panda read everything sent before it.
-          const thread = getThread(matchId).map((m) =>
-            m.sender === "me" && !m.read ? { ...m, read: true } : m,
-          );
-          // A retried request can hand back a reply the thread already has.
-          if (thread.some((m) => m.id === reply.id)) return;
-          commitThread(matchId, [...thread, reply]);
+          const before = getThread(matchId);
+          const thread = withReply(before, reply);
+          if (thread === before) return;
+          commitThread(matchId, thread);
+          // Read on screen: without this the server still counts it, and the badge returns with the next sync.
+          if (openChatRef.current === matchId) markRead(matchId);
+          // An older reply arriving late must not replace a newer preview.
+          const newest = isNewest(thread, reply);
           commitMatches(
             matchesRef.current.map((m) =>
               m.id === matchId
                 ? {
                     ...m,
-                    lastMessage: reply.text,
-                    lastMessageAt: reply.sentAt,
+                    ...(newest
+                      ? { lastMessage: reply.text, lastMessageAt: reply.sentAt }
+                      : {}),
                     // Unread unless the user is looking at this chat right now.
                     unreadCount:
                       openChatRef.current === matchId ? 0 : m.unreadCount + 1,
@@ -302,7 +318,7 @@ function MatchesStore({
           if (isLatest()) setTypingMatchIds(toggleId(matchId, false));
         });
     },
-    [commitMatches, commitThread, getThread, getApiAccessToken],
+    [commitMatches, commitThread, getThread, getApiAccessToken, markRead],
   );
 
   // Likes still with the API; blocking the panda meanwhile cancels the like.
@@ -541,10 +557,10 @@ function MatchesStore({
         if (!matchesRef.current.some((m) => m.id === matchId)) return;
         commitThread(
           matchId,
-          getThread(matchId)
-            // A reload may already have brought the saved copy.
-            .filter((m) => m.id !== saved.id)
-            .map((m) => (m.id === localId ? { ...saved, read: m.read } : m)),
+          withStored(
+            getThread(matchId).filter((m) => m.id !== localId),
+            saved,
+          ),
         );
         requestReply(matchId);
       } catch {
@@ -627,13 +643,9 @@ function MatchesStore({
           ),
         );
       }
-      void getApiAccessToken()
-        .then((token) => api.markMatchRead(matchId, token))
-        .catch((error) => {
-          console.warn("Could not mark chat read", error);
-        });
+      markRead(matchId);
     },
-    [commitMatches, getApiAccessToken],
+    [commitMatches, markRead],
   );
 
   const clearOpenChat = useCallback((matchId: string) => {

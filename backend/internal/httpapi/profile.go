@@ -69,7 +69,9 @@ func identity(r *http.Request) (string, string, error) {
 	if !ok || custom == nil || strings.TrimSpace(custom.Email) == "" {
 		return "", "", errEmailUnavailable
 	}
-	return claims.RegisteredClaims.Subject, strings.TrimSpace(custom.Email), nil
+	userID := claims.RegisteredClaims.Subject
+	email, err := changedAccounts.emailFor(userID, strings.TrimSpace(custom.Email), claims.RegisteredClaims.IssuedAt)
+	return userID, email, err
 }
 
 func writeIdentityError(w http.ResponseWriter, err error) {

@@ -122,7 +122,6 @@ export function CommentComposer({
       ) : null}
       {tray === "gif" && user ? (
         <GifPicker
-          customer={user.id}
           onPick={(picked) => {
             // Waits in the draft with the text; Send posts them together.
             setGifDraft(picked);

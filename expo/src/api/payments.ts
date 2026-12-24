@@ -2,11 +2,10 @@ import * as Linking from "expo-linking";
 import { Platform } from "react-native";
 
 import { backendJSON } from "./index";
-import { isPendingFresh, type PaymentStatus } from "../payments";
+import type { PaymentStatus } from "../payments";
 import type { PackId, TierId } from "../types";
 
 // Calls the backend's /api/v1/payments; the Mollie key stays on the server.
-const PENDING_KEY = "bamboo.pendingPayment";
 
 export type Checkout = {
   paymentId: string;
@@ -27,11 +26,11 @@ export async function startCheckout(
   target: CheckoutTarget,
   accessToken?: string,
 ): Promise<Checkout> {
-  // The web page itself is redirected away, so it comes back to the same screen and resumes from sessionStorage.
+  // The web page itself is redirected away, so it comes back to the same screen; the stored payment is looked up there.
   const screen = "pack" in target ? "shop" : "paywall";
   const returnUrl =
     Platform.OS === "web"
-      ? `${window.location.origin}/${screen}?payment=pending`
+      ? `${window.location.origin}/${screen}${screen === "paywall" ? "?payment=pending" : ""}`
       : Linking.createURL(screen);
   const data = asRecord(
     await backendJSON("/api/v1/payments", accessToken, {
@@ -87,39 +86,3 @@ export async function waitForPayment(
   }
   return result;
 }
-
-// Web only: the payment id survives the full-page redirect to Mollie and back.
-// One slot per kind, so opening the paywall can't drop a pending pack payment (or the Shop a plan payment).
-export type PendingKind = "plan" | "pack";
-const pendingKey = (kind: PendingKind) => `${PENDING_KEY}.${kind}`;
-
-export const pendingPayment = {
-  save: (kind: PendingKind, id: string) =>
-    window.sessionStorage.setItem(
-      pendingKey(kind),
-      JSON.stringify({ id, at: Date.now() }),
-    ),
-  // Stale or unreadable entries are abandoned checkouts: dropped, not returned.
-  read: (kind: PendingKind): string | null => {
-    if (typeof window === "undefined") return null;
-    try {
-      const saved = JSON.parse(
-        window.sessionStorage.getItem(pendingKey(kind)) ?? "null",
-      ) as { id?: unknown; at?: unknown } | null;
-      if (
-        saved &&
-        typeof saved.id === "string" &&
-        typeof saved.at === "number" &&
-        isPendingFresh(saved.at, Date.now())
-      ) {
-        return saved.id;
-      }
-    } catch {
-      // fall through and clear
-    }
-    pendingPayment.clear(kind);
-    return null;
-  },
-  clear: (kind: PendingKind) =>
-    window.sessionStorage.removeItem(pendingKey(kind)),
-};

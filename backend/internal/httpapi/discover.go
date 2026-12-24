@@ -281,7 +281,17 @@ func (s *Server) likePanda(w http.ResponseWriter, r *http.Request) {
 		SELECT type FROM swipes
 		WHERE from_user_id = $1 AND to_user_id = $2 AND undone_at IS NULL
 	`, userID, targetID).Scan(&existingType)
-	if err == nil {
+	if err == nil && existingType == "pass" {
+		// "Start over" shows passed pandas again, so a new like replaces the pass.
+		if _, err := tx.Exec(ctx, `
+			UPDATE swipes SET undone_at = now()
+			WHERE from_user_id = $1 AND to_user_id = $2 AND undone_at IS NULL
+		`, userID, targetID); err != nil {
+			slog.Error("replace pass failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "Could not save your swipe.")
+			return
+		}
+	} else if err == nil {
 		if err := tx.Commit(ctx); err != nil {
 			slog.Error("commit existing swipe read failed", "error", err)
 			writeError(w, http.StatusInternalServerError, "Could not save your swipe.")
@@ -289,8 +299,7 @@ func (s *Server) likePanda(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]*matchResult{"match": nil})
 		return
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		slog.Error("load existing swipe failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not save your swipe.")
 		return

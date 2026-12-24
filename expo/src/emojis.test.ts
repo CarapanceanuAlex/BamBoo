@@ -40,6 +40,18 @@ describe("standInsToTokens", () => {
     expect(standInsToTokens(emojiStandIns[name])).toBe(`:${name}:`);
   });
 
+  it("keeps joined emojis that contain a stand-in whole", () => {
+    const exhaling = "\u{1F62E}\u200D\u{1F4A8}";
+    const dizzy = "\u{1F635}\u200D\u{1F4AB}";
+    expect(standInsToTokens(`${exhaling}😮${dizzy}`)).toBe(
+      `${exhaling}:surprised:${dizzy}`,
+    );
+  });
+
+  it("swallows the show-as-emoji selector some keyboards add", () => {
+    expect(standInsToTokens("🙂\uFE0F!")).toBe(":slight_smile:!");
+  });
+
   it("has a unique stand-in per emoji", () => {
     const values = Object.values(emojiStandIns);
     expect(new Set(values).size).toBe(values.length);

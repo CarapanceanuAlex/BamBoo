@@ -24,6 +24,7 @@ type Server struct {
 	paymentOrigins []string
 	push           func(context.Context, pushMessage) ([]string, error)
 	chat           *ChatModel
+	gifs           *GifSearch
 }
 
 func New(
@@ -31,7 +32,7 @@ func New(
 	jwt *jwtmiddleware.JWTMiddleware,
 	allowedOrigins []string,
 ) http.Handler {
-	return NewWithServices(db, jwt, allowedOrigins, nil, nil, nil, nil, nil)
+	return NewWithServices(db, jwt, allowedOrigins, nil, nil, nil, nil, nil, nil)
 }
 
 func NewWithServices(
@@ -43,6 +44,7 @@ func NewWithServices(
 	payments PaymentProvider,
 	paymentOrigins []string,
 	chat *ChatModel,
+	gifs *GifSearch,
 ) http.Handler {
 	s := &Server{
 		db:             db,
@@ -53,6 +55,7 @@ func NewWithServices(
 		paymentOrigins: paymentOrigins,
 		push:           expoPush(&http.Client{Timeout: 10 * time.Second}),
 		chat:           chat,
+		gifs:           gifs,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
@@ -76,6 +79,7 @@ func NewWithServices(
 	mux.Handle("POST /api/v1/matches/{matchID}/messages/photos", jwt.CheckJWT(http.HandlerFunc(s.uploadChatPhoto)))
 	mux.Handle("POST /api/v1/matches/{matchID}/reply", jwt.CheckJWT(http.HandlerFunc(s.replyToMatch)))
 	mux.Handle("POST /api/v1/matches/{matchID}/read", jwt.CheckJWT(http.HandlerFunc(s.markRead)))
+	mux.Handle("GET /api/v1/gifs", jwt.CheckJWT(http.HandlerFunc(s.searchGifs)))
 	mux.Handle("GET /api/v1/me/subscription", jwt.CheckJWT(http.HandlerFunc(s.getSubscription)))
 	mux.Handle("DELETE /api/v1/me/subscription", jwt.CheckJWT(http.HandlerFunc(s.cancelSubscription)))
 	mux.Handle("POST /api/v1/me/boost", jwt.CheckJWT(http.HandlerFunc(s.startBoost)))

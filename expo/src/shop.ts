@@ -29,7 +29,7 @@ export const shopItems: ShopItem[] = [
 
 export const DAILY_BAMBOO = 5;
 
-// Credited when the user moves to that plan.
+// Credited with every payment for that plan.
 export const monthlyBonus: Record<TierId, number> = {
   free: 0,
   plus: 50,
@@ -38,9 +38,6 @@ export const monthlyBonus: Record<TierId, number> = {
 
 export const packById = (id: PackId): CoinPack =>
   coinPacks.find((pack) => pack.id === id) as CoinPack;
-
-export const isPackId = (value: unknown): value is PackId =>
-  coinPacks.some((pack) => pack.id === value);
 
 export const itemById = (id: unknown): ShopItem | undefined =>
   shopItems.find((item) => item.id === id);

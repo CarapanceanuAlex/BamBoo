@@ -27,6 +27,7 @@ type Config struct {
 	ParalonAPIKey               string
 	ParalonAPIURL               string
 	ParalonModel                string
+	KlipyAPIKey                 string
 }
 
 func LoadDotEnv() error {
@@ -71,6 +72,7 @@ func Load() (Config, error) {
 		ParalonAPIKey:   strings.TrimSpace(os.Getenv("PARALON_API_KEY")),
 		ParalonAPIURL:   strings.TrimSpace(os.Getenv("PARALON_API_URL")),
 		ParalonModel:    strings.TrimSpace(os.Getenv("PARALON_MODEL")),
+		KlipyAPIKey:     strings.TrimSpace(os.Getenv("KLIPY_API_KEY")),
 		PaymentReturnOrigins: func() []string {
 			raw := strings.TrimSpace(os.Getenv("PAYMENT_RETURN_ORIGINS"))
 			var origins []string

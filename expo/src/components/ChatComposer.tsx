@@ -110,7 +110,6 @@ export function ChatComposer({
       ) : null}
       {tray === "gif" && user ? (
         <GifPicker
-          customer={user.id}
           onPick={(picked: Gif) => {
             // Waits above the input like a photo; Send posts it with the typed caption.
             setGifDraft(picked);

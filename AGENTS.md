@@ -4,17 +4,17 @@ School project: a panda-themed dating app (swipe profiles, match, chat). Bamboo 
 
 ## Layout and roadmap
 
-One app, built twice:
+One app, built twice. **Current focus**: the Expo app and its Go backend.
 
-- `expo/` — Expo + React Native + Expo Router + NativeWind, TypeScript strict. **Current focus**: finish the frontend here.
-- `flutter/` — Flutter port, started after the Expo frontend is done. Same screens, same look. Empty for now (only a placeholder `Flutter.txt`).
-- `assets/` — images shared by both apps. Add new images here, never inside an app folder.
+- `expo/` — Expo + React Native + Expo Router + NativeWind, TypeScript strict.
+- `flutter/` — Flutter port (Android and iOS, Riverpod, go_router). Same screens, same look, same names as Expo. Done: login, profile setup, Discover, panda profile, Matches, chat, report, Account and settings, Shop, paywall and payments. Unported screens show a placeholder (`screens/not_ported.dart`).
+- `assets/` — images shared by both apps. Add new images here, never inside an app folder, and list them in `assets/pubspec.yaml` (Flutter reads them as the package `bamboo_assets`).
 
 The Go backend in `backend/` (Neon Postgres, schema in `database/`) holds all data; the app reaches it only through `expo/src/api/`. `docs/api-contract.md` is the contract between them: keep the three in step when an endpoint changes.
 
 **Before touching anything in `expo/`, read `expo/AGENTS.md`** — Expo version rules, `expo install`, routing, EAS.
 
-## Commands (bun)
+## Commands
 
 - Repo root: `bun install` — installs git hooks (husky + commitlint + lint-staged). The pre-commit hook runs `eslint --fix` + `prettier --write` on staged JS/TS files in `expo/`, and `prettier --write` on staged JSON/MD/CSS.
 - From `expo/`:
@@ -22,13 +22,30 @@ The Go backend in `backend/` (Neon Postgres, schema in `database/`) holds all da
   - Dev: `bun start` (web works directly). Phones need a development build, not Expo Go (`react-native-auth0` is native): `bunx expo run:android` / `bunx expo run:ios`, or `bunx eas-cli build --profile development`.
   - Full check: `bun run check` (lint + `tsc --noEmit` + jest + expo-doctor)
   - Format: `bun run format` (Prettier)
-  - `expo/.env.local` (copy `.env.example`): Auth0 domain, client id and audience (login), `EXPO_PUBLIC_API_URL` (the backend) and the Klipy key (`KLIPY_API_KEY`, reaction GIFs). Full list in `expo/README.md`. The Paralon (bot replies) and Mollie (payments) keys live in `backend/.env.local`.
+  - `expo/.env.local` (copy `.env.example`): Auth0 domain, client id and audience (login) and `EXPO_PUBLIC_API_URL` (the backend). Full list in `expo/README.md`. The Paralon (bot replies), Mollie (payments) and Klipy (GIF search) keys live in `backend/.env.local`.
   - Tests: `bun run test` (jest-expo, also part of `check`). Unit tests sit next to the code as `*.test.ts`, never in `src/app/` (every file there is a route). One file: `bun run test -- src/leafGust.test.ts`; by name: `bun run test -- -t "<name>"`.
   - Single checks: `bun run lint`, `bunx tsc --noEmit`.
+- From `backend/` (Go; if `go` is not found, add `/usr/local/go/bin` to `PATH`):
+  - Dev: `go run ./cmd/server` (port 8080). Run it from `backend/`: it reads `.env.local` from the current directory. Setup: `backend/README.md`.
+  - Check: `gofmt -l . && go vet ./... && go test ./...`. The git hooks don't cover Go.
+  - One test: `go test ./internal/httpapi -run TestShopPurchases`. Tests need no database, so SQL is not covered.
+- From `flutter/`:
+  - Dev: copy `.env.example` to `.env.local`, then `flutter run --dart-define-from-file=.env.local`.
+  - Check: `dart format lib test && flutter analyze && flutter test`. One file: `flutter test test/session_test.dart`.
+  - Icons: add each new one to `lib/theme/icons.dart`; importing `material_design_icons_flutter` directly does not compile on this Flutter version.
 
 ## Commits
 
 Conventional Commits (`feat:`, `fix:`, `chore:` …), enforced by the commit-msg hook.
+
+## Architecture (`backend/`)
+
+- `cmd/server/main.go` wires the services; `internal/httpapi/server.go` lists every route. Handlers are `Server` methods, one file per feature, with SQL inline (pgx, no ORM).
+- `AUTH0_DOMAIN`, `AUTH0_AUDIENCE` and `DATABASE_URL` are required. Mollie, Paralon, Klipy, photo storage and Auth0 Management are optional: without its keys, only that feature is off.
+- `writeError` messages are shown to users: write them for people.
+- Anything that spends or counts (wallet, likes, payments) runs in one transaction with the affected rows locked `FOR UPDATE`.
+- Uploads stay in a private bucket: store the object key, sign the URL on read.
+- Schema change: add the next numbered file in `database/migrations/` and update `latest_schema.sql`. Migrations are applied by hand, to a development Neon branch first.
 
 ## Architecture (`expo/src/`)
 
@@ -36,10 +53,10 @@ Feature-by-feature map: `docs/architecture.md`. Read the part for a feature befo
 
 Rules that span the app:
 
-- Data: `api/index.ts` (and `api/payments.ts` for checkout) is the only backend access; every call takes the Auth0 token from `useSession().getApiAccessToken()`. It throws `ApiError`; show users only its message (`userMessage`). Screens read from the per-user stores in `state/` (`useSession`, `useMatches`, `useSettings`, `useSubscription`, `useWallet`, `useMood`). `data/` only remembers the profiles the backend sent (`getPandaById`).
-- Secrets stay server-side: Paralon and Mollie in the Go backend; Klipy in the Expo server route `src/app/api/gifs+api.ts`, reached through `api/gifs.ts`.
+- Data: `api/index.ts` (and `api/payments.ts` for checkout) is the only backend access; every call takes the Auth0 token from `useSession().getApiAccessToken()`. It throws `ApiError`; show users only its message (`userMessage`). Screens read from the per-user stores in `state/` (`useSession`, `useMatches`, `useSettings`, `useSubscription`, `useWallet`, `usePayments`, `useMood`). `data/` only remembers the profiles the backend sent (`getPandaById`).
+- Secrets stay server-side, in the Go backend: Paralon, Mollie and Klipy (GIF search, reached through `api/gifs.ts`).
 - Sent messages and comments carry a `clientId`, reused on retry, so nothing is stored or charged twice.
-- One source each: `tiers.ts` (plans, prices, perks, limits), `shop.ts` (packs, exchange, spend), `interests.ts`, `emojis.ts`, `gifts.ts`, `reports.ts`; colors in `theme.tsx`.
+- One source each: `tiers.ts` (plans, prices, perks, limits), `shop.ts` (packs, exchange, spend), `interests.ts`, `emojis.ts`, `gifts.ts`, `reports.ts`; colors in `theme.tsx`. The backend repeats some of these; change both sides: prices and packs (`payments.go`), shop costs (`wallet.go`), daily limits (`discover.go`), interests (`profile.go`), report reasons (`safety.go`), notification texts (`notifications.go`).
 - Scenes reserve their own top: the shell has no top inset. Tabs pad with `useSceneTop()` or `useScrollUnderTop()`; pushed pages use `PushedScene`. Tab bottoms pad with `useBottomNavHeight()` + a margin, never a fixed number.
 - Gestures: wrap any new sideways scroller in `NoTabSwipe`; every new Gesture Handler Pan reports its end with `useLeafGust()(dx, dy, vx, vy)` from `onEnd`.
 - Every animation has a reduced-motion path (skip, fade or jump).

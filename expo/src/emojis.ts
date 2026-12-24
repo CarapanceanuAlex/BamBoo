@@ -51,9 +51,25 @@ export const emojiStandIns: Record<EmojiName, string> = {
   surprised: "😮",
 };
 
+// Skips a stand-in joined to another emoji (face exhaling is "surprised" + joiner + puff), and
+// takes along the "show as emoji" selector some keyboards add. Hermes has no Intl.Segmenter, and
+// older Safari no lookbehind, so a leading joiner is matched and the text then left alone.
+const standInPatterns = (Object.keys(emojiStandIns) as EmojiName[]).map(
+  (name) => ({
+    name,
+    pattern: new RegExp(
+      `\\u200D?${emojiStandIns[name]}(?!\\uFE0F?\\u200D)\\uFE0F?`,
+      "gu",
+    ),
+  }),
+);
+
 export function standInsToTokens(text: string): string {
-  return (Object.keys(emojiStandIns) as EmojiName[]).reduce(
-    (out, name) => out.split(emojiStandIns[name]).join(`:${name}:`),
+  return standInPatterns.reduce(
+    (out, { name, pattern }) =>
+      out.replace(pattern, (match) =>
+        match.startsWith("\u200D") ? match : `:${name}:`,
+      ),
     text,
   );
 }

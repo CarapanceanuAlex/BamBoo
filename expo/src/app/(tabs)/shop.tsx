@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated, {
@@ -275,7 +275,6 @@ export default function ShopScreen() {
   const router = useRouter();
   const navHeight = useBottomNavHeight();
   const scrollTop = useScrollUnderTop();
-  const params = useLocalSearchParams<{ payment?: string }>();
   const wallet = useWallet();
   const fly = useBambooFly();
   const claimRef = useRef<View>(null);
@@ -284,7 +283,7 @@ export default function ShopScreen() {
   // Every purchase sends the bought currency rising up the screen.
   const burst = useCurrencyBurst();
   const { tier } = useSubscription();
-  const purchase = usePackPurchase(params.payment === "pending");
+  const purchase = usePackPurchase();
   const [pack, setPack] = useState<CoinPack | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   // A ref, not state: a second tap before the re-render must not start a second purchase.
@@ -374,7 +373,7 @@ export default function ShopScreen() {
 
   const pay = async () => {
     if (!pack) return;
-    if (await purchase.start(pack.id)) setPack(null);
+    await purchase.start({ pack: pack.id }, () => setPack(null));
   };
 
   return (
@@ -406,7 +405,7 @@ export default function ShopScreen() {
             <Button
               label="Check again"
               loading={purchase.busy}
-              onPress={() => void purchase.retry()}
+              onPress={() => void purchase.check("pack")}
               className={compact}
             />
           ) : null}
@@ -717,7 +716,7 @@ export default function ShopScreen() {
                   label={formatPackPrice(item)}
                   accessibilityLabel={`Buy ${item.coins} coins for ${formatPackPrice(item)}`}
                   onPress={() => {
-                    purchase.clearError();
+                    purchase.clearError("pack");
                     setPack(item);
                   }}
                   className={compact}

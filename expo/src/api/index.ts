@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { forgetPandas, rememberPandas } from "../data";
 import { isSentGif } from "../gifsKlipy";
 import { maxReportDetails } from "../reports";
+import { SpendIds } from "../spendIds";
 import type {
   AppNotification,
   Gift,
@@ -63,7 +64,10 @@ let apiUserId: string | null = null;
 
 // The signed-in user's id: messages and comments from it are mapped to "me". A new user forgets the last one's pandas.
 export function setApiUser(id: string | null) {
-  if (id !== apiUserId) forgetPandas();
+  if (id !== apiUserId) {
+    forgetPandas();
+    spendIds.clear();
+  }
   apiUserId = id;
 }
 
@@ -458,29 +462,43 @@ function isUser(value: unknown): value is User {
 
 const UNREACHABLE = "Could not reach the backend. Check your connection.";
 
+// Only a success or a refusal says whether a spend was charged; a 401 comes before the backend looks at it.
+const isUnclearSpend = (error: unknown) =>
+  !(error instanceof ApiError) ||
+  error.status === undefined ||
+  error.status < 400 ||
+  error.status === 401 ||
+  error.status >= 500;
+
+const spendIds = new SpendIds();
+
 // A wallet spend carries a clientId. If the connection drops (the server may still have charged), it is sent once
-// more with the same id; the server answers a repeat with the current state instead of charging again.
-async function walletSpend(
+// more with the same id; the server answers a repeat with the current state instead of charging again. While the
+// outcome stays unclear, the next try for the same item keeps that id too.
+function walletSpend(
   path: string,
   accessToken: string | undefined,
-  body: Record<string, unknown> = {},
+  body: { itemId?: string } = {},
 ): Promise<unknown> {
-  const init = {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ...body,
-      clientId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    }),
-  };
-  try {
-    return await backendJSON(path, accessToken, init);
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.message !== UNREACHABLE) {
-      throw error;
-    }
-    return backendJSON(path, accessToken, init);
-  }
+  return spendIds.spend(
+    `${path} ${body.itemId ?? ""}`,
+    async (clientId) => {
+      const init = {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, clientId }),
+      };
+      try {
+        return await backendJSON(path, accessToken, init);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.message !== UNREACHABLE) {
+          throw error;
+        }
+        return backendJSON(path, accessToken, init);
+      }
+    },
+    isUnclearSpend,
+  );
 }
 
 export async function backendJSON(
@@ -577,7 +595,7 @@ export async function updateMyProfile(
   return body;
 }
 
-// Mock only: the real backend changes the email in Auth0 (Management API) and asks the user to verify it again.
+// The backend changes the email in Auth0 too (Management API), which asks the user to verify it again.
 export async function updateEmail(
   email: string,
   accessToken?: string,
@@ -776,7 +794,7 @@ export async function updateNotificationSettings(
   return body;
 }
 
-// The mock wipes the user's data; the backend also deletes the Auth0 user (Management API).
+// The backend also deletes the Auth0 user (Management API).
 export async function deleteAccount(accessToken?: string): Promise<void> {
   await backendJSON("/api/v1/me", accessToken, { method: "DELETE" });
   return;
