@@ -7,7 +7,7 @@ School project: a panda-themed dating app (swipe profiles, match, chat). Bamboo 
 One app, built twice. **Current focus**: the Expo app and its Go backend.
 
 - `expo/` — Expo + React Native + Expo Router + NativeWind, TypeScript strict.
-- `flutter/` — Flutter port (Android and iOS, Riverpod, go_router). Same screens, same look, same names as Expo. Done: login, profile setup, Discover, panda profile, Matches, chat, report, Account and settings, Shop, paywall and payments. Unported screens show a placeholder (`screens/not_ported.dart`).
+- `flutter/` — Flutter port (Android and iOS, Riverpod, go_router). Same screens, same look, same names as Expo. Done: login, profile setup, Discover, panda profile, Matches, chat, report, Account and settings, Shop, paywall and payments, Bamboon and creator earnings, tab swiping, leaf gust, notification banners (in the app only). Not in Flutter: push notifications, embedded videos, the system share sheet.
 - `assets/` — images shared by both apps. Add new images here, never inside an app folder, and list them in `assets/pubspec.yaml` (Flutter reads them as the package `bamboo_assets`).
 
 The Go backend in `backend/` (Neon Postgres, schema in `database/`) holds all data; the app reaches it only through `expo/src/api/`. `docs/api-contract.md` is the contract between them: keep the three in step when an endpoint changes.

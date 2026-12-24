@@ -197,6 +197,25 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('an older checkout paid late names the plan I really have', (
+      tester,
+    ) async {
+      final container = await start(tester, backend);
+      final payments = container.read(paymentsProvider.notifier);
+      await run(tester, payments.start(const PlanProduct(TierId.plus)));
+      await run(
+        tester,
+        payments.start(const PlanProduct(TierId.premium), replace: true),
+      );
+      backend.payments['tr_2']!['status'] = 'paid';
+      await run(tester, payments.check(PaymentKind.plan));
+      backend.payments['tr_1']!['status'] = 'paid';
+      await run(tester, payments.check(PaymentKind.plan));
+      await tester.pumpAndSettle();
+      expect(container.read(planProvider).tier, TierId.premium);
+      expect(container.read(paymentsProvider).paidPlan!.tier, TierId.premium);
+    });
   });
 
   group('payments', () {

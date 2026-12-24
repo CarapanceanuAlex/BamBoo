@@ -6,6 +6,7 @@ import '../models/match.dart';
 import '../models/message.dart';
 import '../models/panda.dart';
 import '../router.dart';
+import '../state/banners.dart';
 import '../state/chats.dart';
 import '../state/matches.dart';
 import '../state/pandas.dart';
@@ -56,6 +57,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (!_exists) return;
     _matches.setOpenChat(_id);
     _chats.open(_id);
+    ref.read(bannersProvider.notifier).dropChat(_id);
   }
 
   void _poll() {

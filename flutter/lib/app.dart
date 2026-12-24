@@ -10,11 +10,12 @@ import 'state/session.dart';
 import 'state/settings.dart';
 import 'theme/theme.dart';
 import 'widgets/currency_burst.dart';
-import 'widgets/plan_paid_banner.dart';
 import 'widgets/decor.dart';
 import 'widgets/error_state.dart';
+import 'widgets/leaf_gust.dart';
 import 'widgets/loading_state.dart';
 import 'widgets/log_out_button.dart';
+import 'widgets/top_notices.dart';
 
 class BambooApp extends ConsumerStatefulWidget {
   const BambooApp({super.key});
@@ -38,6 +39,10 @@ class _BambooAppState extends ConsumerState<BambooApp>
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
+
+  // iOS Reduce Motion is no part of MediaQuery, so a change rebuilds from here.
+  @override
+  void didChangeAccessibilityFeatures() => setState(() {});
 
   @override
   Future<bool> didPushRouteInformation(RouteInformation routeInformation) {
@@ -81,13 +86,31 @@ class _BambooAppState extends ConsumerState<BambooApp>
       themeMode: settings.themeMode,
       themeAnimationStyle: AnimationStyle.noAnimation,
       routerConfig: ref.watch(routerProvider),
-      builder: (_, child) => _Frame(
-        child: CurrencyBurst(
-          child: PlanPaidBanner(child: _SessionCover(child: child!)),
+      builder: (_, child) => _Motion(
+        child: _Frame(
+          child: LeafGust(
+            child: CurrencyBurst(
+              child: TopNotices(child: _SessionCover(child: child!)),
+            ),
+          ),
         ),
       ),
     );
   }
+}
+
+// Puts either platform's reduced motion where widgets that depend on it hear of a change.
+class _Motion extends StatelessWidget {
+  const _Motion({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+    data: MediaQuery.of(context)
+        .copyWith(disableAnimations: reduceMotion(context)),
+    child: child,
+  );
 }
 
 // The app column: at most 448 wide, on the sumi backdrop, clear of side cutouts.

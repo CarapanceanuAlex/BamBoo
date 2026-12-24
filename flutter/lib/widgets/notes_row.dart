@@ -14,6 +14,7 @@ import 'decor.dart';
 import 'emoji_text.dart';
 import 'photo_image.dart';
 import 'pressable.dart';
+import 'tab_swipe.dart';
 
 const _avatar = 64.0;
 // The bubble sits on the avatar's top edge and reaches this far down it.
@@ -29,38 +30,41 @@ class NotesRow extends ConsumerWidget {
     final matches = ref.watch(matchesProvider.select((m) => m.matches));
     final pandas = ref.watch(pandasProvider);
     final mine = ref.watch(myStatusProvider.select((s) => s?.text));
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: context.ui(Spacing.s3),
-        children: [
-          _Note(
-            label: mine == null
-                ? 'Add your note'
-                : 'Your note: ${spokenText(mine)}. Edit',
-            note: mine ?? '+ Your note',
-            muted: mine == null,
-            name: 'You',
-            photoName: me?.name ?? 'You',
-            photos: me?.photos ?? const [],
-            onTap: () => context.go(Routes.account),
-          ),
-          for (final match in matches)
-            if (pandas[match.pandaId] case final Panda panda
-                when panda.status != null)
-              _Note(
-                key: ValueKey(match.id),
-                label:
-                    "${panda.name}'s note: ${spokenText(panda.status!.text)}. Open chat",
-                note: panda.status!.text,
-                name: panda.name,
-                photoName: panda.name,
-                photos: panda.photos,
-                badge: TierBadge(tier: panda.tier, small: true),
-                onTap: () => context.push(Routes.chat(match.id)),
-              ),
-        ],
+    // Also when the notes are too few to scroll.
+    return NoTabSwipe(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: context.ui(Spacing.s3),
+          children: [
+            _Note(
+              label: mine == null
+                  ? 'Add your note'
+                  : 'Your note: ${spokenText(mine)}. Edit',
+              note: mine ?? '+ Your note',
+              muted: mine == null,
+              name: 'You',
+              photoName: me?.name ?? 'You',
+              photos: me?.photos ?? const [],
+              onTap: () => context.go(Routes.account),
+            ),
+            for (final match in matches)
+              if (pandas[match.pandaId] case final Panda panda
+                  when panda.status != null)
+                _Note(
+                  key: ValueKey(match.id),
+                  label:
+                      "${panda.name}'s note: ${spokenText(panda.status!.text)}. Open chat",
+                  note: panda.status!.text,
+                  name: panda.name,
+                  photoName: panda.name,
+                  photos: panda.photos,
+                  badge: TierBadge(tier: panda.tier, small: true),
+                  onTap: () => context.push(Routes.chat(match.id)),
+                ),
+          ],
+        ),
       ),
     );
   }

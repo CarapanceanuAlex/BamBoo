@@ -38,6 +38,8 @@ export class ApiError extends Error {
   status?: number;
   code?: "limit_reached" | "upgrade_required";
   perk?: Perk;
+  // The backend itself said no, in its own words.
+  refused = false;
   constructor(
     message: string,
     status?: number,
@@ -462,13 +464,20 @@ function isUser(value: unknown): value is User {
 
 const UNREACHABLE = "Could not reach the backend. Check your connection.";
 
-// Only a success or a refusal says whether a spend was charged; a 401 comes before the backend looks at it.
-const isUnclearSpend = (error: unknown) =>
+// Only a success or a refusal says whether a spend was charged; a 401 comes before the backend looks at it, so an
+// earlier try may still have gone through.
+const isUnclear = (error: unknown) =>
   !(error instanceof ApiError) ||
   error.status === undefined ||
   error.status < 400 ||
   error.status === 401 ||
   error.status >= 500;
+
+// True when a request surely did nothing; otherwise (no answer, or an unreadable one) it may have worked.
+export const isRefused = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.refused ||
+    (error.status !== undefined && error.status >= 400 && error.status < 500));
 
 const spendIds = new SpendIds();
 
@@ -497,7 +506,7 @@ function walletSpend(
         return backendJSON(path, accessToken, init);
       }
     },
-    isUnclearSpend,
+    isUnclear,
   );
 }
 
@@ -564,7 +573,9 @@ export async function backendJSON(
     ) {
       throw new ApiError(message, response.status, { code, perk });
     }
-    throw new ApiError(message, response.status);
+    const error = new ApiError(message, response.status);
+    error.refused = isRecord(body) && typeof body.error === "string";
+    throw error;
   }
   return body;
 }
@@ -995,9 +1006,10 @@ async function photoForm(uri: string, fileName: string): Promise<FormData> {
     try {
       response = await fetch(uri);
     } catch {
-      throw new ApiError("Could not read the selected photo.");
+      throw new ApiError("Could not read the selected photo.", 400);
     }
-    if (!response.ok) throw new ApiError("Could not read the selected photo.");
+    if (!response.ok)
+      throw new ApiError("Could not read the selected photo.", 400);
     form.append("photo", await response.blob(), fileName);
   } else {
     const nativeForm = form as FormData & {

@@ -1,6 +1,3 @@
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,8 +10,10 @@ import '../logic/tiers.dart';
 import '../models/message.dart';
 import '../models/mood.dart';
 import '../models/panda.dart';
+import 'earnings.dart';
 import 'matches.dart';
 import 'pandas.dart';
+import 'pending_likes.dart';
 import 'session.dart';
 import 'spend_ids.dart';
 import 'subscription.dart';
@@ -30,7 +29,31 @@ typedef CommentDraft = ({
 });
 
 // A send that was taken back, waiting for the comment box to put it back.
-typedef FailedComment = ({CommentDraft draft, String message});
+// `draft` goes back into the box; `clientId` was sent with `sent`.
+typedef FailedComment = ({
+  CommentDraft draft,
+  CommentDraft sent,
+  String clientId,
+  String message,
+});
+
+// Whether `next` is `sent` once more: any gift after a failed gift is, so it cannot charge twice.
+bool _isRetry(CommentDraft sent, CommentDraft next) {
+  if (sent.gift != null || next.gift != null) {
+    return sent.gift != null && next.gift != null;
+  }
+  return sent.text.trim() == next.text.trim() &&
+      sent.gif?.url == next.gif?.url &&
+      sent.replyingTo?.id == next.replyingTo?.id;
+}
+
+// Signed photo links last an hour; a feed older than this is read again.
+const _linksOld = Duration(minutes: 45);
+const _maybePublished =
+    'Your post may have been published. Check Bamboon before posting again.';
+
+// The time of day, so a test can let signed photo links grow old.
+final clockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
 enum MoodStatus { loading, ready, error }
 
@@ -41,7 +64,7 @@ class PostComments {
     this.loaded = false,
     this.loadError = '',
     this.likeError = '',
-    this.failed,
+    this.failed = const [],
   });
 
   // Newest first.
@@ -49,20 +72,21 @@ class PostComments {
   final bool loaded;
   final String loadError;
   final String likeError;
-  final FailedComment? failed;
+  // Sends taken back and not yet put back in the box, oldest first.
+  final List<FailedComment> failed;
 
   PostComments copyWith({
     List<MoodComment>? list,
     bool? loaded,
     String? loadError,
     String? likeError,
-    FailedComment? Function()? failed,
+    List<FailedComment>? failed,
   }) => PostComments(
     list: list ?? this.list,
     loaded: loaded ?? this.loaded,
     loadError: loadError ?? this.loadError,
     likeError: likeError ?? this.likeError,
-    failed: failed == null ? this.failed : failed(),
+    failed: failed ?? this.failed,
   );
 }
 
@@ -115,69 +139,30 @@ class Mood {
   );
 }
 
-// Likes not yet answered. They go one at a time per item, so the server ends on the last tap.
-class _Likes {
-  final _wanted = <String, bool>{};
-  final _confirmed = <String, bool>{};
-  final _latest = <String, int>{};
-  final _queues = <String, Future<void>>{};
-  int _sequence = 0;
-
-  // What a list read meanwhile should still show.
-  bool? wanted(String id) => _wanted[id];
-
-  // Answers what to go back to when the latest tap could not be saved, else null.
-  Future<bool?> set(String id, bool liked, Future<void> Function() send) async {
-    _confirmed.putIfAbsent(id, () => !liked);
-    _wanted[id] = liked;
-    final turn = _latest[id] = ++_sequence;
-    final before = _queues[id];
-    final done = Completer<void>();
-    _queues[id] = done.future;
-    bool? forget() {
-      _wanted.remove(id);
-      _latest.remove(id);
-      _queues.remove(id);
-      return _confirmed.remove(id);
-    }
-
-    try {
-      if (before != null) await before;
-      await send();
-      if (_latest[id] == turn) {
-        forget();
-      } else {
-        _confirmed[id] = liked;
-      }
-      return null;
-    } catch (error) {
-      debugPrint('Could not save a like: ${error.runtimeType}');
-      return _latest[id] == turn ? forget() : null;
-    } finally {
-      done.complete();
-    }
-  }
-}
-
 // One user's Bamboon feed and the comments opened in it.
 class MoodNotifier extends Notifier<Mood> with UserScoped<Mood> {
   // The newest read of the feed; older answers are dropped.
   int _request = 0;
   bool _reading = false;
+  // When the feed on screen was asked for.
+  DateTime? _readAt;
+  // A photo already had the feed read again.
+  bool _photoRetried = false;
   // Being deleted or deleted: a list read meanwhile must not bring them back.
   final _deleted = <String>{};
-  _Likes _postLikes = _Likes();
-  _Likes _commentLikes = _Likes();
-  // The clientId of each comment without a clear answer: by its gift, else by what it says.
-  final _retryIds = <String, String>{};
+  PendingLikes _postLikes = PendingLikes();
+  PendingLikes _commentLikes = PendingLikes();
+  // The newest read of each post's comments; older answers are dropped.
+  final _reads = <String, int>{};
 
   @override
   Mood build() {
     _reading = false;
+    _readAt = null;
+    _photoRetried = false;
     _deleted.clear();
-    _retryIds.clear();
-    _postLikes = _Likes();
-    _commentLikes = _Likes();
+    _postLikes = PendingLikes();
+    _commentLikes = PendingLikes();
     if (watchUser() != null) {
       _load();
       // A plan opens or closes locked posts; a block changes the comment counts.
@@ -205,21 +190,48 @@ class MoodNotifier extends Notifier<Mood> with UserScoped<Mood> {
     return _load();
   }
 
-  Future<void> _load() async {
+  bool get _linksAreOld {
+    final read = _readAt;
+    return read != null &&
+        ref.read(clockProvider)().difference(read) > _linksOld;
+  }
+
+  // For when the feed comes back on screen.
+  Future<void> refreshIfOld() async {
+    if (_linksAreOld && !_reading) await _load();
+  }
+
+  // A photo did not load: its link may have run out, so read once for new ones. No loop: a link
+  // that was just read is not asked for again.
+  Future<void> photoFailed() async {
+    if (_reading || (_photoRetried && !_linksAreOld)) return;
+    await retryPhoto();
+  }
+
+  Future<void> retryPhoto() {
+    _photoRetried = true;
+    return _load(forPhoto: true);
+  }
+
+  Future<void> _load({bool forPhoto = false}) async {
     final current = guard();
     final request = ++_request;
+    final mark = _postLikes.mark;
+    final at = ref.read(clockProvider)();
     _reading = true;
+    if (!forPhoto) _photoRetried = false;
     try {
       final posts = await _api.listMoodPosts(await token());
       if (!current() || request != _request) return;
       _reading = false;
+      _readAt = at;
       _remember([for (final post in posts) post.panda]);
       state = state.copyWith(
         failed: false,
         posts: [
           for (final post in posts)
             if (!_deleted.contains(post.id))
-              post.liked(_postLikes.wanted(post.id) ?? post.likedByMe),
+              post.liked(_postLikes.shown(post.id, mark) ?? post.likedByMe),
         ],
       );
     } catch (error) {
@@ -298,21 +310,31 @@ class MoodNotifier extends Notifier<Mood> with UserScoped<Mood> {
     TierId? requiredTier,
   }) async {
     final current = guard();
+    // Outside the try: without a token nothing was sent.
+    final access = await token();
     final MoodPost created;
     try {
       created = await _api.createMoodPost(
         photo,
-        await token(),
+        access,
         caption: caption,
         coinPrice: coinPrice,
         requiredTier: requiredTier,
       );
     } catch (error) {
+      // A 401 is refused before anything is stored.
+      if (!isUnclear(error) || (error is ApiError && error.status == 401)) {
+        rethrow;
+      }
       // It may have been published all the same.
-      if (current() && isUnclear(error)) _load();
-      rethrow;
+      if (current()) {
+        _load();
+        ref.invalidate(earningsProvider);
+      }
+      throw const ApiError(_maybePublished);
     }
     if (!current()) return;
+    ref.invalidate(earningsProvider);
     final posts = state.posts;
     state = state.copyWith(
       posts: posts == null ? null : [created, ...posts],
@@ -333,6 +355,7 @@ class MoodNotifier extends Notifier<Mood> with UserScoped<Mood> {
     state = state.copyWith(posts: [...posts]..removeAt(index));
     try {
       await _api.deleteMoodPost(id, await token());
+      if (current()) ref.invalidate(earningsProvider);
     } catch (error) {
       // A 404 means it is already gone.
       if (error is ApiError && error.status == 404) return;
@@ -361,27 +384,32 @@ class MoodNotifier extends Notifier<Mood> with UserScoped<Mood> {
     if (_thread(postId).loadError.isNotEmpty) {
       _setThread(postId, _thread(postId).copyWith(loadError: ''));
     }
+    final mark = _commentLikes.mark;
+    final read = (_reads[postId] ?? 0) + 1;
+    _reads[postId] = read;
+    bool latest() => current() && _reads[postId] == read;
     try {
       final list = await _api.listMoodComments(postId, await token());
-      if (!current()) return;
+      if (!latest()) return;
       _remember([for (final comment in list) comment.author]);
       final ids = {for (final comment in list) comment.id};
       final thread = _thread(postId);
+      final merged = [
+        // Sent after this read started: kept, so none vanishes.
+        ...thread.list.where((c) => c.mine && !ids.contains(c.id)),
+        for (final c in list)
+          c.liked(_commentLikes.shown(c.id, mark) ?? c.likedByMe),
+      ];
       _setThread(
         postId,
-        thread.copyWith(
-          loaded: true,
-          loadError: '',
-          list: [
-            // Sent after this read started: kept, so none vanishes.
-            ...thread.list.where((c) => c.mine && !ids.contains(c.id)),
-            for (final c in list)
-              c.liked(_commentLikes.wanted(c.id) ?? c.likedByMe),
-          ],
-        ),
+        thread.copyWith(loaded: true, loadError: '', list: merged),
       );
+      // The comments are the fresher count, also after a send with no clear answer.
+      final blocked = ref.read(matchesProvider).blockedIds;
+      final count = merged.where((c) => !blocked.contains(c.authorId)).length;
+      _patch(postId, (post) => post.copyWith(commentCount: count));
     } catch (error) {
-      if (!current()) return;
+      if (!latest()) return;
       _setThread(
         postId,
         _thread(postId).copyWith(
@@ -396,19 +424,18 @@ class MoodNotifier extends Notifier<Mood> with UserScoped<Mood> {
     (post) => post.copyWith(commentCount: post.commentCount + by),
   );
 
-  // Appears at once. Never throws: a failed send leaves its draft in the thread.
-  Future<void> addComment(String postId, CommentDraft draft) async {
+  // Appears at once. Never throws: a failed send leaves its draft in the thread. `retryOf` is the
+  // failed one the box took this draft from.
+  Future<void> addComment(
+    String postId,
+    CommentDraft draft, {
+    FailedComment? retryOf,
+  }) async {
     final text = standInsToTokens(draft.text.trim());
     final target = draft.replyingTo;
     final current = guard();
-    // As with other spends, the next send of the same gift cannot charge it twice, even edited.
-    final key = jsonEncode(switch (draft.gift) {
-      final gift? => [postId, gift.toJson()],
-      null => [postId, text, draft.gif?.url, target?.id],
-    });
-    // Taken, so the same words sent twice in a row stay two comments.
-    final retried = _retryIds.remove(key);
-    final clientId = retried ?? newClientId();
+    final retry = retryOf != null && _isRetry(retryOf.sent, draft);
+    final clientId = retry ? retryOf.clientId : newClientId();
     final local = MoodComment(
       id: '${MoodComment.localPrefix}$clientId',
       postId: postId,
@@ -422,8 +449,7 @@ class MoodNotifier extends Notifier<Mood> with UserScoped<Mood> {
     );
     _setThread(
       postId,
-      _thread(postId)
-          .copyWith(list: [local, ..._thread(postId).list], failed: () => null),
+      _thread(postId).copyWith(list: [local, ..._thread(postId).list]),
     );
     _count(postId, 1);
     try {
@@ -439,12 +465,26 @@ class MoodNotifier extends Notifier<Mood> with UserScoped<Mood> {
       if (!current()) return;
       final list = _thread(postId).list;
       // The server answered with the earlier send: what was changed since is not posted.
-      final changed =
-          retried != null &&
-          draft.gift != null &&
+      final gift = draft.gift;
+      final words =
+          retry &&
+          gift != null &&
           (saved.text != text ||
               saved.gif?.url != draft.gif?.url ||
               saved.replyToAuthorId != target?.authorId);
+      final changed =
+          words ||
+          (retry &&
+              gift != null &&
+              (saved.gift?.kind != gift.kind ||
+                  saved.gift?.count != gift.count));
+      // Its words come back without the gift; a changed gift alone is only said.
+      final CommentDraft back = (
+        text: words ? draft.text : '',
+        gif: words ? draft.gif : null,
+        gift: null,
+        replyingTo: words ? target : null,
+      );
       // A read that finished first may already hold it.
       final known = list.any((c) => c.id == saved.id);
       _setThread(
@@ -455,47 +495,60 @@ class MoodNotifier extends Notifier<Mood> with UserScoped<Mood> {
               if (c.id != local.id) c else if (!known) saved,
           ],
           failed: changed
-              ? () => (
-                  draft: (
-                    text: draft.text,
-                    gif: draft.gif,
-                    gift: null,
-                    replyingTo: draft.replyingTo,
+              ? [
+                  ..._thread(postId).failed,
+                  (
+                    draft: back,
+                    sent: back,
+                    clientId: newClientId(),
+                    message: 'Your earlier comment with this gift was posted.',
                   ),
-                  message: 'Your earlier comment with this gift was posted.',
-                )
+                ]
               : null,
         ),
       );
+      // A read brought it first and counted it.
+      if (known) _count(postId, -1);
     } catch (error) {
       if (!current()) return;
-      final unclear = isUnclear(error);
-      if (unclear) _retryIds[key] = clientId;
       _setThread(
         postId,
         _thread(postId).copyWith(
           list: [..._thread(postId).list.where((c) => c.id != local.id)],
-          failed: () => (
-            draft: draft,
-            message: userMessage(
-              error,
-              'Could not post your comment. Try again.',
+          failed: [
+            ..._thread(postId).failed,
+            (
+              draft: draft,
+              sent: draft,
+              clientId: clientId,
+              message: userMessage(
+                error,
+                'Could not post your comment. Try again.',
+              ),
             ),
-          ),
+          ],
         ),
       );
       _count(postId, -1);
       // It may be there all the same.
-      if (unclear) loadComments(postId);
+      if (isUnclear(error)) loadComments(postId);
     } finally {
       // The server took the gift from the wallet, or refused it: show the real count.
       if (draft.gift != null && current()) _wallet.refresh();
     }
   }
 
-  // The comment box took the draft back.
-  void takeFailed(String postId) =>
-      _setThread(postId, _thread(postId).copyWith(failed: () => null));
+  // A restored draft its box closed on, unsent: first in line again.
+  void keepDraft(String postId, FailedComment draft) => _setThread(
+    postId,
+    _thread(postId).copyWith(failed: [draft, ..._thread(postId).failed]),
+  );
+
+  // The comment box took the oldest draft back.
+  void takeFailed(String postId) => _setThread(
+    postId,
+    _thread(postId).copyWith(failed: _thread(postId).failed.sublist(1)),
+  );
 
   Future<void> toggleCommentLike(String postId, String commentId) async {
     final comment = _thread(postId).list

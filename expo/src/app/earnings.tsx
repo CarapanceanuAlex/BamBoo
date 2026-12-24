@@ -7,6 +7,7 @@ import { Card } from "../components/Card";
 import { CurrencyIcon } from "../components/Decor";
 import { EmptyState } from "../components/EmptyState";
 import { SettingsScreen } from "../components/SettingsScreen";
+import { useMood } from "../state/mood";
 import { useSession } from "../state/session";
 import { useWallet } from "../state/wallet";
 import { useAppTheme } from "../theme";
@@ -18,6 +19,8 @@ export default function EarningsScreen() {
   const { post } = useLocalSearchParams<{ post?: string }>();
   const { refresh } = useWallet();
   const { getApiAccessToken } = useSession();
+  // A post published from here belongs in the list.
+  const { createdCount } = useMood();
   const { ui } = useAppTheme();
   const [earnings, setEarnings] = useState<CreatorEarnings | null>(null);
   const [failed, setFailed] = useState(false);
@@ -37,7 +40,7 @@ export default function EarningsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, refresh, getApiAccessToken]);
+  }, [reloadKey, createdCount, refresh, getApiAccessToken]);
 
   return (
     <SettingsScreen

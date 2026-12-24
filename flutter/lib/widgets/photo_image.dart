@@ -12,15 +12,29 @@ import 'text_link.dart';
 
 // Fills its box. A photo still waiting to be uploaded is a file on this device.
 class PhotoImage extends StatelessWidget {
-  const PhotoImage(this.url, {super.key, this.label});
+  const PhotoImage(
+    this.url, {
+    super.key,
+    this.label,
+    this.cacheWidth,
+    this.failed,
+  });
 
   final String url;
   // Null for decorative photos.
   final String? label;
+  // Decodes a thumbnail no wider than this.
+  final int? cacheWidth;
+  // Shown when it cannot be loaded; by default the ink ground.
+  final Widget? failed;
 
   @override
   Widget build(BuildContext context) => Image(
-    image: url.startsWith('http') ? NetworkImage(url) : FileImage(File(url)),
+    image: ResizeImage.resizeIfNeeded(
+      cacheWidth,
+      null,
+      url.startsWith('http') ? NetworkImage(url) : FileImage(File(url)),
+    ),
     fit: BoxFit.cover,
     // A re-signed link shows the old picture until the new one is in.
     gaplessPlayback: true,
@@ -28,8 +42,7 @@ class PhotoImage extends StatelessWidget {
     height: double.infinity,
     semanticLabel: label,
     excludeFromSemantics: label == null,
-    // The ink ground shows instead.
-    errorBuilder: (_, _, _) => const SizedBox.expand(),
+    errorBuilder: (_, _, _) => failed ?? const SizedBox.expand(),
   );
 }
 

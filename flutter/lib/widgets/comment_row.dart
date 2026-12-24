@@ -6,6 +6,7 @@ import '../logic/gifts.dart';
 import '../logic/mood_threads.dart';
 import '../logic/time.dart';
 import '../models/mood.dart';
+import '../state/matches.dart';
 import '../state/mood.dart';
 import '../state/pandas.dart';
 import '../theme/icons.dart';
@@ -47,7 +48,12 @@ class CommentRow extends ConsumerWidget {
     final meta = metrics.meta.copyWith(color: colors.muted);
     final name = authorName(comment.authorId, pandas, capital: true);
     final time = timeAgoLabel(comment.createdAt, DateTime.now());
-    final target = comment.replyToAuthorId;
+    final replyTo = comment.replyToAuthorId;
+    // A blocked panda is not named.
+    final blocked = ref.watch(
+      matchesProvider.select((m) => m.blockedIds.contains(replyTo)),
+    );
+    final target = blocked ? null : replyTo;
     return Padding(
       padding: EdgeInsets.only(
         left: isReply ? context.ui(48) : 0,

@@ -78,6 +78,13 @@ class SwipeBurstsState extends State<SwipeBursts> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Switched on mid-burst.
+    if (reduceMotion(context)) _bursts.clear();
+  }
+
+  @override
   Widget build(BuildContext context) => IgnorePointer(
     child: ExcludeSemantics(
       child: Stack(
@@ -143,9 +150,14 @@ class _BurstState extends State<_Burst> with SingleTickerProviderStateMixin {
                 height: particle.size,
               ),
               builder: (context, child) {
-                final t = _time.value;
+                // Reanimated's default curve, as in Expo.
+                final t = Curves.easeInOutQuad.transform(_time.value);
+                // Align keeps the picture inside; Expo centres it on the point.
+                final centre =
+                    Offset(particle.from.x, particle.from.y) *
+                    (particle.size / 2);
                 return Transform.translate(
-                  offset: particle.travel * t,
+                  offset: centre + particle.travel * t,
                   child: Transform.rotate(
                     angle: particle.degrees * pi / 180 * t,
                     child: Transform.scale(

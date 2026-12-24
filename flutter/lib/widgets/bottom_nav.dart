@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import '../router.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'decor.dart';
@@ -37,11 +38,11 @@ class BottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final tabs = [
-      ('Discover', MdiIcons.compassOutline),
-      ('Matches', MdiIcons.heartOutline),
-      ('Bamboon', MdiIcons.plusCircleOutline),
-      ('Shop', MdiIcons.storefrontOutline),
-      ('Account', MdiIcons.accountOutline),
+      (Routes.discover, 'Discover', MdiIcons.compassOutline),
+      (Routes.matches, 'Matches', MdiIcons.heartOutline),
+      (Routes.bamboon, 'Bamboon', MdiIcons.plusCircleOutline),
+      (Routes.shop, 'Shop', MdiIcons.storefrontOutline),
+      (Routes.account, 'Account', MdiIcons.accountOutline),
     ];
     return Container(
       height: bottomNavHeight(context),
@@ -70,10 +71,10 @@ class BottomNav extends StatelessWidget {
               explicitChildNodes: true,
               child: Row(
                 children: [
-                  for (final (i, (label, icon)) in tabs.indexed)
+                  for (final (i, (route, label, icon)) in tabs.indexed)
                     Expanded(
                       // The raised circle reaches into the top padding, and must take taps there.
-                      child: label == 'Bamboon'
+                      child: route == Routes.bamboon
                           ? _BamboonTab(
                               active: i == index,
                               label: label,
@@ -182,6 +183,7 @@ class _BamboonTabState extends State<_BamboonTab>
   );
   // Runs while the circle pops in, so a quick double tap does not open New post.
   Timer? _popping;
+  bool _pressed = false;
 
   @override
   void didUpdateWidget(_BamboonTab old) {
@@ -224,6 +226,10 @@ class _BamboonTabState extends State<_BamboonTab>
       selected: widget.active,
       tab: true,
       onTap: _tap,
+      // The circle squishes instead of dimming.
+      onHighlight: widget.active
+          ? (pressed) => setState(() => _pressed = pressed)
+          : null,
       child: SizedBox.expand(
         child: Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -260,7 +266,15 @@ class _BamboonTabState extends State<_BamboonTab>
                         offset: Offset(0, -_lift * pop),
                         child: Transform.scale(
                           scale: 0.35 + 0.65 * pop,
-                          child: const _NewPostCircle(),
+                          child: AnimatedScale(
+                            scale: _pressed && !reduceMotion(context)
+                                ? 0.92
+                                : 1,
+                            duration: Duration(
+                              milliseconds: _pressed ? 80 : 120,
+                            ),
+                            child: const _NewPostCircle(),
+                          ),
                         ),
                       ),
                     ),

@@ -2,12 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:bamboo/models/message.dart';
+import 'package:bamboo/models/panda.dart';
+import 'package:bamboo/logic/tiers.dart';
+import 'package:bamboo/screens/paywall.dart';
 import 'package:bamboo/router.dart';
+import 'package:bamboo/state/mood.dart';
+import 'package:bamboo/state/pandas.dart';
 import 'package:bamboo/state/photos.dart';
 import 'package:bamboo/theme/theme.dart';
 import 'package:bamboo/widgets/bottom_nav.dart';
 import 'package:bamboo/widgets/button.dart';
 import 'package:bamboo/widgets/mood_reel.dart';
+import 'package:bamboo/widgets/passing_scroll.dart';
 import 'package:bamboo/widgets/pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -65,6 +71,7 @@ Future<ProviderContainer> start(
   bool motion = false,
   String? at = Routes.bamboon,
   ChatPhotoPicker? chatPicker,
+  DateTime Function()? clock,
 }) async {
   if (!motion) stillMotion(tester);
   final c = await pumpApp(
@@ -73,6 +80,7 @@ Future<ProviderContainer> start(
     api: fakeApi(backend.handle),
     preferences: appearance(theme: theme, large: largest),
     chatPicker: chatPicker,
+    clock: clock,
   );
   await logIn(tester);
   if (largest) {
@@ -139,17 +147,24 @@ void main() {
           expectAppearance(tester, theme, large);
           expect(tester.takeException(), isNull);
           expect(find.text('Ann'), findsOneWidget);
-          for (final label in [
+          void expectTargets(List<String> labels) {
+            for (final label in labels) {
+              final target = control(label).hitTestable();
+              expect(target, findsOneWidget, reason: label);
+              // Measured on screen, so a shrunk button shows.
+              final box = tester.getRect(target);
+              expect(box.width, greaterThanOrEqualTo(43.9), reason: label);
+              expect(box.height, greaterThanOrEqualTo(43.9), reason: label);
+            }
+          }
+
+          expectTargets([
             'Creator earnings',
             "Open Ann's profile",
             'Like post',
             'Comments, 2',
             "Share Ann's post",
-          ]) {
-            expect(control(label).hitTestable(), findsOneWidget, reason: label);
-            final size = tester.getRect(control(label));
-            expect(size.width, greaterThanOrEqualTo(40), reason: label);
-          }
+          ]);
 
           await press(tester, 'Comments, 2');
           await tester.dragUntilVisible(
@@ -174,6 +189,21 @@ void main() {
           tester.view.resetViewInsets();
           await tester.pumpAndSettle();
           await press(tester, 'Close comments');
+
+          // My own post has one button more.
+          final pages = tester.widget<PageView>(find.byType(PageView));
+          pages.controller!.jumpToPage(2);
+          await tester.pumpAndSettle();
+          expectTargets([
+            'Open your account',
+            'Like post',
+            'Comments, 0',
+            'Post options',
+            "Share Bao's post",
+          ]);
+          expect(tester.takeException(), isNull);
+          pages.controller!.jumpToPage(0);
+          await tester.pumpAndSettle();
 
           await tester.fling(
             find.byType(PageView),
@@ -207,14 +237,25 @@ void main() {
     tester,
   ) async {
     backend.addPost('p1');
-    await start(tester, motion: false);
+    await start(tester, motion: true, at: null);
+    await tester.tap(navTab('Bamboon'));
+    // The nav's shine never settles.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final heart = find.descendant(
+      of: find.byType(MoodReel),
+      matching: find.byWidgetPredicate((w) => w is Icon && (w.size ?? 0) > 100),
+    );
     Future<void> doubleTap() async {
       final at =
           tester.getCenter(find.byType(PageView)) - const Offset(60, 120);
       await tester.tapAt(at);
       await tester.pump(const Duration(milliseconds: 60));
       await tester.tapAt(at);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(heart, findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(heart, findsNothing);
     }
 
     await doubleTap();
@@ -222,7 +263,8 @@ void main() {
     await doubleTap();
     expect(control('Unlike post'), findsOneWidget);
     expect(backend.calls.where((c) => c.endsWith('/like')), hasLength(1));
-    await press(tester, 'Unlike post');
+    await tester.tap(control('Unlike post'));
+    await tester.pump(const Duration(seconds: 1));
     expect(control('Like post'), findsOneWidget);
   });
 
@@ -286,6 +328,32 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('reduced motion switched on mid-pop clears the heart', (
+    tester,
+  ) async {
+    backend.addPost('p1');
+    await start(tester, motion: true, at: null);
+    await tester.tap(navTab('Bamboon'));
+    // The nav's shine never settles.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final heart = find.descendant(
+      of: find.byType(MoodReel),
+      matching: find.byWidgetPredicate((w) => w is Icon && (w.size ?? 0) > 100),
+    );
+    final at = tester.getCenter(find.byType(PageView)) - const Offset(60, 120);
+    await tester.tapAt(at);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(at);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(heart, findsOneWidget);
+    stillMotion(tester);
+    await tester.pump();
+    await tester.pump();
+    expect(heart, findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('the feed shows loading, an error, then empty', (tester) async {
     final answer = Completer<http.Response>();
     backend.on['GET /mood/posts'] = (_) => answer.future;
@@ -324,6 +392,10 @@ void main() {
     expect(tester.widget<Pressable>(control('Like post')).onTap, isNull);
     await press(tester, 'Get Bamboo+ to unlock');
     expect(find.byType(MoodReel), findsNothing);
+    expect(
+      tester.widget<PaywallScreen>(find.byType(PaywallScreen)).plan,
+      TierId.plus,
+    );
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await press(tester, 'Unlock with 30 coins');
@@ -348,8 +420,8 @@ void main() {
     await tester.tap(control("Share Ann's post"));
     await tester.pump();
     expect(copied, ['Check out Ann on BamBOOning']);
-    expect(said, ['Link copied']);
-    expect(control('Link copied'), findsOneWidget);
+    expect(said, ['Copied']);
+    expect(control('Copied'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     expect(control("Share Ann's post"), findsOneWidget);
   });
@@ -392,7 +464,7 @@ void main() {
     expect(find.text('10/300'), findsNothing);
     expect(find.text('11/300'), findsOneWidget);
     backend.on['POST /mood/posts'] = (_) async =>
-        jsonResponse({'error': 'Could not publish your post.'}, 500);
+        jsonResponse({'error': 'Could not publish your post.'}, 400);
     await tester.ensureVisible(button('Post'));
     await tester.tap(button('Post'));
     await tester.pumpAndSettle();
@@ -486,6 +558,145 @@ void main() {
     expect(find.text('Nothing here yet'), findsOneWidget);
     await press(tester, 'Creator earnings');
     expect(find.text('Plan-only posts earn no coins.'), findsOneWidget);
+  });
+
+  int reads() => backend.calls.where((c) => c == 'GET /mood/posts').length;
+
+  Future<void> nextPage(WidgetTester tester) async {
+    await tester.fling(find.byType(PageView), const Offset(0, -400), 2000);
+    await tester.pumpAndSettle();
+  }
+
+  // The caption of the page in view.
+  Finder inView(String text) => find.text(text).hitTestable();
+
+  testWidgets('a re-read stays on the post in view', (tester) async {
+    for (final id in ['p1', 'p2', 'p3', 'p4']) {
+      backend.addPost(id, caption: 'post $id');
+    }
+    final c = await start(tester);
+    await nextPage(tester);
+    expect(inView('post p2'), findsOneWidget);
+    Future<void> reread() async {
+      await c.read(moodProvider.notifier).reload();
+      await tester.pumpAndSettle();
+    }
+
+    // Someone else posted: everything moved down one.
+    final fresh = backend.addPost('p0', caption: 'post p0');
+    backend.posts
+      ..remove(fresh)
+      ..insert(0, fresh);
+    await reread();
+    expect(inView('post p2'), findsOneWidget);
+    backend.posts.removeWhere((p) => p['id'] == 'p0' || p['id'] == 'p1');
+    await reread();
+    expect(inView('post p2'), findsOneWidget);
+    // The post itself is gone: the one that took its place.
+    backend.posts.removeWhere((p) => p['id'] == 'p2');
+    await reread();
+    expect(inView('post p3'), findsOneWidget);
+    // A post of mine just published is the first page.
+    await c.read(moodProvider.notifier).createPost(png, caption: 'mine now');
+    await tester.pumpAndSettle();
+    expect(find.text('post p3').hitTestable(), findsNothing);
+    expect(control('Post options').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('old links are renewed when the tab or app is shown again', (
+    tester,
+  ) async {
+    backend.addPost('p1', video: {'provider': 'youtube', 'videoId': 'abc'});
+    var now = DateTime(2026, 12, 24, 12);
+    await start(tester, clock: () => now);
+    Future<void> awayAndBack() async {
+      await tester.tap(navTab('Shop'));
+      await tester.pumpAndSettle();
+      await tester.tap(navTab('Bamboon'));
+      await tester.pumpAndSettle();
+    }
+
+    now = now.add(const Duration(minutes: 40));
+    await awayAndBack();
+    expect(reads(), 1);
+    now = now.add(const Duration(minutes: 10));
+    await awayAndBack();
+    expect(reads(), 2);
+    now = now.add(const Duration(minutes: 50));
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(reads(), 3);
+  });
+
+  testWidgets('a photo that fails is read again once, then can be retried', (
+    tester,
+  ) async {
+    // Every photo fails in a test.
+    backend.addPost('p1');
+    await start(tester);
+    await tester.pumpAndSettle();
+    expect(reads(), 2);
+    expect(find.text('This photo could not be loaded.'), findsOneWidget);
+    await tester.tap(button('Try again'));
+    // The tap waits out the double tap around the photo.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(reads(), 3);
+    expect(find.text('This photo could not be loaded.'), findsOneWidget);
+  });
+
+  testWidgets('an unclear publish says to check Bamboon first', (tester) async {
+    final c = await start(tester, at: null, chatPicker: pickPng);
+    await push(tester, Routes.newPost);
+    await press(tester, 'Add a photo');
+    await tester.tap(find.text('Photo library'));
+    await tester.pumpAndSettle();
+    backend.on['POST /mood/posts'] = (_) async =>
+        throw http.ClientException('dropped');
+    await tester.ensureVisible(button('Post'));
+    await tester.tap(button('Post'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Your post may have been published. Check Bamboon before posting again.',
+      ),
+      findsOneWidget,
+    );
+    expect(c.read(moodProvider).created, 0);
+  });
+
+  testWidgets('a blocked panda is not named as the one replied to', (
+    tester,
+  ) async {
+    backend
+      ..addPost('p1')
+      ..blocked.add('c');
+    final first = backend.addComment('p1', 'Nice');
+    backend.addComment(
+      'p1',
+      'agreed',
+      parentId: first['id'] as String,
+      replyTo: 'c',
+    );
+    final c = await start(tester);
+    // Known from before the block.
+    c.read(pandasProvider.notifier).remember([
+      Panda.fromJson(pandaBody('c', 'Cleo')),
+    ]);
+    await press(tester, 'Comments, 2');
+    await press(tester, 'View 1 reply');
+    expect(find.text('agreed'), findsOneWidget);
+    expect(find.text('Cleo'), findsNothing);
+    expect(control("Open Cleo's profile"), findsNothing);
   });
 
   group('comments', () {
@@ -593,6 +804,111 @@ void main() {
       expect(backend.wallet['bamboo'], 29);
     });
 
+    testWidgets('unsent comments wait for an empty box, one at a time', (
+      tester,
+    ) async {
+      await open(tester);
+      const send = 'POST /mood/posts/p1/comments';
+      final answers = <Completer<http.Response>>[];
+      backend.on[send] = (_) {
+        answers.add(Completer());
+        return answers.last.future;
+      };
+      Future<void> type(String text) async {
+        await tester.enterText(commentField, text);
+        await tester.pump();
+      }
+
+      String typed() => tester.widget<TextField>(commentField).controller!.text;
+      await press(tester, 'Add a gift');
+      await press(tester, 'Bamboo. You have 30');
+      await tester.ensureVisible(button('Add 1 bamboo'));
+      await tester.pumpAndSettle();
+      await tester.tap(button('Add 1 bamboo'));
+      await tester.pumpAndSettle();
+      await type('first');
+      await press(tester, 'Post comment');
+      await type('second');
+      await press(tester, 'Post comment');
+      await type('something else');
+      for (final answer in answers) {
+        answer.complete(jsonResponse({'error': 'Could not post it.'}, 500));
+      }
+      await tester.pumpAndSettle();
+      // What is being written stays as it is, and nothing is added to it.
+      expect(typed(), 'something else');
+      expect(control('Remove the gift: 1 bamboo'), findsNothing);
+      expect(find.textContaining('waiting'), findsOneWidget);
+      backend.on.clear();
+      await press(tester, 'Post comment');
+      expect(typed(), 'first');
+      expect(control('Remove the gift: 1 bamboo'), findsOneWidget);
+      await press(tester, 'Post comment');
+      expect(typed(), 'second');
+      expect(control('Remove the gift: 1 bamboo'), findsNothing);
+      await press(tester, 'Post comment');
+      expect(typed(), isEmpty);
+      expect(find.textContaining('waiting'), findsNothing);
+    });
+
+    testWidgets('a restored draft stays until it is sent or cleared', (
+      tester,
+    ) async {
+      await open(tester);
+      const send = 'POST /mood/posts/p1/comments';
+      String typed() => tester.widget<TextField>(commentField).controller!.text;
+      Future<void> reopen() async {
+        await press(tester, 'Close comments');
+        await press(tester, 'Comments, 0');
+      }
+
+      Future<void> fail(String text) async {
+        backend.on[send] = (_) async => jsonResponse({'error': 'No.'}, 500);
+        await tester.enterText(commentField, text);
+        await tester.pump();
+        await press(tester, 'Post comment');
+        backend.on.clear();
+      }
+
+      await fail('keep me');
+      expect(typed(), 'keep me');
+      await reopen();
+      expect(typed(), 'keep me');
+      expect(find.text('No.'), findsOneWidget);
+      await tester.enterText(commentField, 'keep me too');
+      await reopen();
+      expect(typed(), 'keep me too');
+      await tester.enterText(commentField, '');
+      await tester.pump();
+      await reopen();
+      expect(typed(), isEmpty);
+      await fail('send me');
+      await press(tester, 'Post comment');
+      await press(tester, 'Close comments');
+      await press(tester, 'Comments, 1');
+      expect(typed(), isEmpty);
+    });
+
+    testWidgets('Back closes a tray before the sheet', (tester) async {
+      backend.gifs = [];
+      await open(tester);
+      for (final (tray, shown) in [
+        ('Emoji', 'Keyboard'),
+        ('Add a gift', 'Close gifts'),
+        ('GIF', 'Close GIF'),
+      ]) {
+        await press(tester, tray);
+        expect(control(shown), findsOneWidget, reason: tray);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(control(shown), findsNothing, reason: tray);
+        expect(find.text('Comments'), findsOneWidget, reason: tray);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Comments'), findsNothing);
+    });
+
     testWidgets('send a picked GIF', (tester) async {
       backend.gifs = [
         {
@@ -633,10 +949,54 @@ void main() {
       await open(tester);
       expect(find.text('Nope.'), findsOneWidget);
       backend.on.clear();
-      await tester.ensureVisible(button('Try again'));
-      await tester.tap(button('Try again'));
+      await tester.ensureVisible(button('Try again').last);
+      await tester.tap(button('Try again').last);
       await tester.pumpAndSettle();
       expect(find.text('No comments yet'), findsOneWidget);
     });
+  });
+
+  testWidgets('a swipe on a tall unlock card still changes page', (
+    tester,
+  ) async {
+    backend
+      ..addPost('p1', coinPrice: 30, requiredTier: 'premium')
+      ..addPost('p2', caption: 'second post');
+    await start(tester, largest: true);
+    // Once to the card's end, then on to the feed.
+    final card = find.byType(PassingScroll);
+    for (var i = 0; i < 3; i++) {
+      if (card.hitTestable().evaluate().isEmpty) break;
+      await tester.fling(card, const Offset(0, -150), 1000);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('second post', findRichText: true), findsOneWidget);
+    expect(card.hitTestable(), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a post that goes mid-drag leaves the feed usable', (
+    tester,
+  ) async {
+    backend
+      ..addPost('p1', coinPrice: 30)
+      ..addPost('p2', caption: 'second post')
+      ..addPost('p3', caption: 'third post');
+    final c = await start(tester);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byType(PassingScroll)),
+    );
+    await finger.moveBy(const Offset(0, -30));
+    await finger.moveBy(const Offset(0, -30));
+    backend.posts.removeAt(0);
+    await c.read(moodProvider.notifier).reload();
+    await tester.pumpAndSettle();
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('second post', findRichText: true), findsOneWidget);
+    await tester.fling(find.byType(MoodReel), const Offset(0, -300), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('third post', findRichText: true), findsOneWidget);
   });
 }

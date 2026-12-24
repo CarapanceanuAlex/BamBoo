@@ -9,32 +9,24 @@ import {
 } from "react";
 
 import * as api from "../api";
+import { standInsToTokens } from "../emojis";
+import type { CommentDraft, FailedComment } from "../commentDrafts";
+import { toSentGif } from "../gifsKlipy";
+import { LikeTaps, withLike } from "../likeTaps";
 import { threadParentId } from "../moodThreads";
 import { getPandaById } from "../data";
 import { isOwnAuthor, isOwnPost, OWN_ID } from "../moodPosts";
 import type {
   ChatPhoto,
-  Gift,
   MoodComment,
   MoodPost,
   Panda,
   PaidTier,
-  SentGif,
 } from "../types";
 import { useMatches } from "./matches";
 import { useSession } from "./session";
 import { useSubscription } from "./subscription";
 import { useWallet } from "./wallet";
-
-export type NewComment = {
-  text?: string;
-  gif?: SentGif;
-  gift?: Gift;
-  // The comment or reply the user tapped Reply on.
-  replyingTo?: MoodComment;
-  // Reuse the id of a failed send so a retry never posts (or charges a gift) twice; new drafts get a fresh one.
-  clientId?: string;
-};
 
 export type NewPost = {
   photo: ChatPhoto;
@@ -57,8 +49,16 @@ type MoodValue = {
   commentsFor: (postId: string) => MoodComment[] | null;
   // Loads a post's comments, or quietly re-reads them; always rejects with the api error when the call fails, even if some are cached.
   loadComments: (postId: string) => Promise<void>;
-  // Appears at once; rejects with the ApiError after it is taken back. A gift leaves the wallet (re-read afterwards).
-  addComment: (postId: string, input: NewComment) => Promise<void>;
+  // Appears at once. Never rejects: a failed one is taken back and waits in failedComments. A gift leaves the wallet
+  // (re-read afterwards).
+  addComment: (
+    postId: string,
+    draft: CommentDraft,
+    clientId: string,
+  ) => Promise<void>;
+  // Oldest first; they wait until the comment box has taken them back.
+  failedComments: (postId: string) => FailedComment[];
+  takeFailedComment: (postId: string, failed: FailedComment) => void;
   likeComment: (postId: string, commentId: string) => void;
   // Publishes a post of mine; it becomes the first page. Rejects with the ApiError.
   createPost: (input: NewPost) => Promise<void>;
@@ -106,6 +106,10 @@ function MoodStore({
     {},
   );
 
+  // Mutable, never rendered: made once per user.
+  const [postTaps] = useState(() => new LikeTaps());
+  const [commentTaps] = useState(() => new LikeTaps());
+
   // A plan change opens or closes locked posts, so the posts are read again; the latest answer wins.
   const latest = useRef(0);
   // Blocking a panda hides their comments, so the posts' counts are read again too.
@@ -113,11 +117,16 @@ function MoodStore({
   useEffect(() => {
     if (!userId) return;
     const request = ++latest.current;
+    const read = postTaps.startRead();
     getApiAccessToken()
       .then(api.listMoodPosts)
-      .then((next) => request === latest.current && setRawPosts(next))
+      .then(
+        (next) =>
+          request === latest.current &&
+          setRawPosts(next.map((post) => postTaps.shown(read, post))),
+      )
       .catch(() => request === latest.current && setFailed(true));
-  }, [userId, tier, reloadKey, blockedKey, getApiAccessToken]);
+  }, [userId, tier, reloadKey, blockedKey, postTaps, getApiAccessToken]);
 
   const reload = useCallback(() => {
     setFailed(false);
@@ -152,18 +161,15 @@ function MoodStore({
       const post = rawPosts?.find((p) => p.id === id);
       if (!post) return;
       const liked = !post.likedByMe;
-      const set = (on: boolean) =>
-        patchPost(id, (p) => ({
-          ...p,
-          likedByMe: on,
-          likeCount: p.likeCount + (on === p.likedByMe ? 0 : on ? 1 : -1),
-        }));
+      const set = (on: boolean) => patchPost(id, (p) => withLike(p, on));
       set(liked);
-      getApiAccessToken()
-        .then((token) => api.setMoodPostLiked(id, liked, token))
-        .catch(() => set(!liked));
+      void postTaps
+        .save(id, liked, async () =>
+          api.setMoodPostLiked(id, liked, await getApiAccessToken()),
+        )
+        .then((back) => back !== null && set(back));
     },
-    [rawPosts, patchPost, getApiAccessToken],
+    [rawPosts, patchPost, postTaps, getApiAccessToken],
   );
 
   const unlockPost = useCallback(
@@ -176,12 +182,18 @@ function MoodStore({
     [refreshWallet, reload, getApiAccessToken],
   );
 
+  // The newest read of each post's comments; older answers are dropped.
+  const latestCommentRead = useRef<Record<string, number>>({});
   const loadComments = useCallback(
     async (postId: string) => {
-      const list = await api.listMoodComments(
+      const read = commentTaps.startRead();
+      latestCommentRead.current[postId] = read;
+      const answer = await api.listMoodComments(
         postId,
         await getApiAccessToken(),
       );
+      if (latestCommentRead.current[postId] !== read) return;
+      const list = answer.map((c) => commentTaps.shown(read, c));
       // This load may have started before one of my comments was sent or saved: keep mine that the list lacks, so none vanishes.
       setComments((all) => {
         const ids = new Set(list.map((c) => c.id));
@@ -191,7 +203,7 @@ function MoodStore({
         return { ...all, [postId]: [...mine, ...list] };
       });
     },
-    [getApiAccessToken],
+    [commentTaps, getApiAccessToken],
   );
 
   const commentsFor = useCallback(
@@ -199,20 +211,39 @@ function MoodStore({
     [comments],
   );
 
+  const [failedDrafts, setFailedDrafts] = useState<
+    Record<string, FailedComment[]>
+  >({});
+  const failedComments = useCallback(
+    (postId: string) => failedDrafts[postId] ?? [],
+    [failedDrafts],
+  );
+  const takeFailedComment = useCallback(
+    (postId: string, failed: FailedComment) =>
+      setFailedDrafts((all) => ({
+        ...all,
+        [postId]: (all[postId] ?? []).filter((f) => f !== failed),
+      })),
+    [],
+  );
+
   const addComment = useCallback(
-    async (postId: string, input: NewComment) => {
-      const clientId = input.clientId ?? newClientId();
+    async (postId: string, draft: CommentDraft, clientId: string) => {
+      const { gift, replyingTo } = draft;
+      // The input holds Unicode stand-ins for custom emoji; the comment stores :name: tokens.
+      const text = standInsToTokens(draft.text.trim());
+      const gif = draft.gif ? toSentGif(draft.gif) : undefined;
       const local: MoodComment = {
         id: `${LOCAL_PREFIX}${clientId}`,
         postId,
         authorId: OWN_ID,
-        text: (input.text ?? "").trim(),
-        ...(input.gif ? { gif: input.gif } : {}),
-        ...(input.gift ? { gift: input.gift } : {}),
-        ...(input.replyingTo
+        text,
+        ...(gif ? { gif } : {}),
+        ...(gift ? { gift } : {}),
+        ...(replyingTo
           ? {
-              parentId: threadParentId(input.replyingTo),
-              replyToAuthorId: input.replyingTo.authorId,
+              parentId: threadParentId(replyingTo),
+              replyToAuthorId: replyingTo.authorId,
             }
           : {}),
         createdAt: new Date().toISOString(),
@@ -230,10 +261,10 @@ function MoodStore({
         const saved = await api.addMoodComment(
           postId,
           {
-            text: input.text,
-            gif: input.gif,
-            gift: input.gift,
-            replyTo: input.replyingTo?.id,
+            text,
+            gif,
+            gift: gift ?? undefined,
+            replyTo: replyingTo?.id,
             clientId,
           },
           await getApiAccessToken(),
@@ -245,16 +276,42 @@ function MoodStore({
             ? (all[postId] ?? []).filter((c) => c.id !== local.id)
             : (all[postId] ?? []).map((c) => (c.id === local.id ? saved : c)),
         }));
+        // The server answered with an earlier send of this gift: what was changed since is not posted, so it comes back.
+        if (
+          gift &&
+          (saved.text !== text ||
+            saved.gif?.url !== gif?.url ||
+            saved.replyToAuthorId !== replyingTo?.authorId)
+        ) {
+          setFailedDrafts((all) => ({
+            ...all,
+            [postId]: [
+              ...(all[postId] ?? []),
+              {
+                draft: { ...draft, gift: null },
+                clientId: newClientId(),
+                message: "Your earlier comment with this gift was posted.",
+              },
+            ],
+          }));
+        }
       } catch (error) {
         setComments((all) => ({
           ...all,
           [postId]: (all[postId] ?? []).filter((c) => c.id !== local.id),
         }));
         bump(-1);
-        throw error;
+        const message = api.userMessage(
+          error,
+          "Could not post your comment. Try again.",
+        );
+        setFailedDrafts((all) => ({
+          ...all,
+          [postId]: [...(all[postId] ?? []), { draft, clientId, message }],
+        }));
       } finally {
         // The api took the gift from the wallet (or refused it for a short one): show the real count.
-        if (input.gift) void refreshWallet();
+        if (gift) void refreshWallet();
       }
     },
     [patchPost, refreshWallet, getApiAccessToken],
@@ -263,10 +320,18 @@ function MoodStore({
   const [createdCount, setCreatedCount] = useState(0);
   const createPost = useCallback(
     async (input: NewPost) => {
-      const created = await api.createMoodPost(
-        input,
-        await getApiAccessToken(),
-      );
+      const token = await getApiAccessToken();
+      let created: MoodPost;
+      try {
+        created = await api.createMoodPost(input, token);
+      } catch (error) {
+        if (api.isRefused(error)) throw error;
+        // shortcut: the server has no clientId for posts, so only the user can tell; add one to rule out doubles.
+        reload();
+        throw new api.ApiError(
+          "Your post could not be confirmed. It may already be in Bamboon. Check there before you post again.",
+        );
+      }
       // Without a loaded feed (still loading, or failed) it is read again instead, so a failure stays visible as one.
       if (rawPosts) setRawPosts((list) => [created, ...(list ?? [])]);
       else reload();
@@ -309,17 +374,17 @@ function MoodStore({
         setComments((all) => ({
           ...all,
           [postId]: (all[postId] ?? []).map((c) =>
-            c.id === commentId && c.likedByMe !== on
-              ? { ...c, likedByMe: on, likeCount: c.likeCount + (on ? 1 : -1) }
-              : c,
+            c.id === commentId ? withLike(c, on) : c,
           ),
         }));
       set(liked);
-      getApiAccessToken()
-        .then((token) => api.setMoodCommentLiked(commentId, liked, token))
-        .catch(() => set(!liked));
+      void commentTaps
+        .save(commentId, liked, async () =>
+          api.setMoodCommentLiked(commentId, liked, await getApiAccessToken()),
+        )
+        .then((back) => back !== null && set(back));
     },
-    [rawComments, getApiAccessToken],
+    [rawComments, commentTaps, getApiAccessToken],
   );
 
   const value = useMemo<MoodValue>(
@@ -333,6 +398,8 @@ function MoodStore({
       commentsFor,
       loadComments,
       addComment,
+      failedComments,
+      takeFailedComment,
       likeComment,
       createPost,
       createdCount,
@@ -348,6 +415,8 @@ function MoodStore({
       commentsFor,
       loadComments,
       addComment,
+      failedComments,
+      takeFailedComment,
       likeComment,
       createPost,
       createdCount,

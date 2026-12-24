@@ -18,11 +18,16 @@ import 'field_error.dart';
 import 'like_heart.dart';
 import 'locked_post.dart';
 import 'own_post_menu.dart';
+import 'passing_scroll.dart';
 import 'photo_image.dart';
+import 'post_photo.dart';
 import 'pressable.dart';
 import 'rail_pill.dart';
 import 'share_button.dart';
 import 'video_post.dart';
+
+// The rail's height with its usual gaps, at the default size.
+const _roomyRail = 400.0;
 
 // One full-page post: media filling the page, the creator's buttons on the right, name and
 // caption at the bottom left.
@@ -50,6 +55,13 @@ class _MoodReelState extends ConsumerState<MoodReel>
   MoodPost get _post => widget.post;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Switched on mid-pop.
+    if (reduceMotion(context)) _pop.reset();
+  }
+
+  @override
   void dispose() {
     _pop.dispose();
     super.dispose();
@@ -70,7 +82,7 @@ class _MoodReelState extends ConsumerState<MoodReel>
       behavior: HitTestBehavior.opaque,
       onDoubleTap: _doubleTap,
       excludeFromSemantics: true,
-      child: PhotoImage(photo.url, label: photo.alt),
+      child: PostPhoto(url: photo.url, label: photo.alt),
     ),
     VideoMedia(:final video) => VideoPost(video: video, title: _post.caption),
   };
@@ -190,19 +202,24 @@ class _MoodReelState extends ConsumerState<MoodReel>
               VideoMedia(:final video) => Text(videoCredit(video), style: meta),
             },
           if (likeFailed) const FieldError('Could not save your like.'),
-          if (_copyFailed) const FieldError('Could not copy the link.'),
+          if (_copyFailed) const FieldError('Could not copy the text.'),
         ],
       ),
     );
   }
 
-  Widget _rail(BuildContext context, PostCreator creator) {
+  // `tight` closes the gaps on a short page, so every button keeps its full size.
+  Widget _rail(
+    BuildContext context,
+    PostCreator creator, {
+    required bool tight,
+  }) {
     final colors = context.colors;
     final count = context.metrics.meta.copyWith(color: colors.ink);
     final pill = BorderRadius.circular(Radii.pill);
     return Column(
       mainAxisSize: MainAxisSize.min,
-      spacing: context.ui(Spacing.s3),
+      spacing: context.ui(tight ? Spacing.s1 : Spacing.s3),
       children: [
         Pressable(
           label: creator.mine
@@ -212,19 +229,35 @@ class _MoodReelState extends ConsumerState<MoodReel>
           onTap: () => creator.mine
               ? context.go(Routes.account)
               : context.push(Routes.profilePage(_post.pandaId)),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              PandaAvatar(name: creator.name, photos: creator.photos, size: 52),
-              Positioned(
-                right: -4,
-                bottom: -4,
-                child: TierBadge(tier: creator.tier, small: true),
+          // 48 is under the touch target at the small size.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: minTouchTarget,
+              minHeight: minTouchTarget,
+            ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  PandaAvatar(
+                    name: creator.name,
+                    photos: creator.photos,
+                    size: 48,
+                  ),
+                  Positioned(
+                    right: -context.ui(Spacing.s1),
+                    bottom: -context.ui(Spacing.s1),
+                    child: TierBadge(tier: creator.tier, small: true),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
         RailPill(
+          tight: tight,
           children: [
             LikeHeart(
               liked: _post.likedByMe,
@@ -245,6 +278,7 @@ class _MoodReelState extends ConsumerState<MoodReel>
                 ? null
                 : () => showCommentsSheet(context, _post.id),
             child: RailPill(
+              tight: tight,
               children: [
                 Icon(
                   MdiIcons.commentOutline,
@@ -262,6 +296,7 @@ class _MoodReelState extends ConsumerState<MoodReel>
             borderRadius: pill,
             onTap: () => showOwnPostMenu(context, _post.id),
             child: RailPill(
+              tight: tight,
               children: [
                 Icon(
                   MdiIcons.dotsHorizontal,
@@ -272,6 +307,7 @@ class _MoodReelState extends ConsumerState<MoodReel>
             ),
           ),
         ShareButton(
+          tight: tight,
           name: creator.name,
           onFailed: (failed) => setState(() => _copyFailed = failed),
         ),
@@ -310,11 +346,15 @@ class _MoodReelState extends ConsumerState<MoodReel>
                         constraints: BoxConstraints(
                           maxWidth: page.maxWidth / 3,
                         ),
-                        // On a small page the buttons shrink rather than run into the top bar.
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.bottomRight,
-                          child: _rail(context, creator),
+                        // Scrolls rather than run into the top bar on a page shorter still.
+                        child: SingleChildScrollView(
+                          child: _rail(
+                            context,
+                            creator,
+                            tight:
+                                page.maxHeight - widget.topInset <
+                                context.ui(_roomyRail),
+                          ),
                         ),
                       ),
                     ),
@@ -341,7 +381,7 @@ class _MoodReelState extends ConsumerState<MoodReel>
       children: [
         Expanded(
           child: Center(
-            child: SingleChildScrollView(child: LockedCard(post: _post)),
+            child: PassingScroll(child: LockedCard(post: _post)),
           ),
         ),
         ConstrainedBox(

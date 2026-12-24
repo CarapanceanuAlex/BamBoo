@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bamboo/api/api_client.dart';
+import 'package:bamboo/api/api_error.dart';
 import 'package:bamboo/models/message.dart';
 import 'package:bamboo/models/mood.dart';
 import 'package:bamboo/state/auth_client.dart';
@@ -10,6 +11,7 @@ import 'package:bamboo/state/earnings.dart';
 import 'package:bamboo/state/matches.dart';
 import 'package:bamboo/state/mood.dart';
 import 'package:bamboo/state/session.dart';
+import 'package:bamboo/state/spend_ids.dart';
 import 'package:bamboo/state/subscription.dart';
 import 'package:bamboo/state/wallet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -206,20 +208,22 @@ void main() {
     await store(c).addComment('p1', draft('take this', gift: bamboo));
     await settle();
     final first = clientId(backend.sent(comment));
-    expect(thread(c).failed!.draft.gift, bamboo);
-    expect(thread(c).failed!.message, contains('Could not reach'));
+    expect(thread(c).failed.single.draft.gift, bamboo);
+    expect(thread(c).failed.single.message, contains('Could not reach'));
     // Read again: it was stored after all, and the wallet shows the charge.
     expect(thread(c).list.single.text, 'take this');
     expect(c.read(walletProvider)!.bamboo, 25);
 
     backend.on.clear();
-    await store(c).addComment('p1', thread(c).failed!.draft);
+    final again = thread(c).failed.single;
+    store(c).takeFailed('p1');
+    await store(c).addComment('p1', again.draft, retryOf: again);
     await settle();
     expect(clientId(backend.sent(comment)), first);
     expect(backend.wallet['bamboo'], 25);
     expect(backend.comments['p1'], hasLength(1));
     expect(thread(c).list, hasLength(1));
-    expect(thread(c).failed, isNull);
+    expect(thread(c).failed, isEmpty);
   });
 
   test('an edited draft cannot charge its gift twice', () async {
@@ -233,22 +237,124 @@ void main() {
     await store(c).addComment('p1', draft('first', gift: bamboo));
     await settle();
     backend.on.clear();
-    await store(c).addComment('p1', draft('second', gift: bamboo));
+    final failed = thread(c).failed.single;
+    store(c).takeFailed('p1');
+    await store(c)
+        .addComment('p1', draft('second', gift: bamboo), retryOf: failed);
     await settle();
     expect(backend.wallet['bamboo'], 25);
     expect(thread(c).list.single.text, 'first');
     // The new words come back, without the gift.
-    expect(thread(c).failed!.draft.text, 'second');
-    expect(thread(c).failed!.draft.gift, isNull);
+    expect(thread(c).failed.single.draft.text, 'second');
+    expect(thread(c).failed.single.draft.gift, isNull);
   });
 
-  test('a refused gift is taken back and gets a new clientId', () async {
+  test('a changed gift after an unclear send cannot charge again', () async {
+    final c = await signedIn();
+    backend.on[comment] = (request) async {
+      backend.on.remove(comment);
+      await backend.handle(request);
+      backend.on[comment] = (_) async => throw http.ClientException('x');
+      throw http.ClientException('dropped');
+    };
+    await store(c).addComment('p1', draft('for you', gift: bamboo));
+    await settle();
+    final first = clientId(backend.sent(comment));
+    backend.on.clear();
+    final failed = thread(c).failed.single;
+    store(c).takeFailed('p1');
+    const less = Gift(kind: GiftKind.bamboo, count: 4);
+    await store(c)
+        .addComment('p1', draft('for you', gift: less), retryOf: failed);
+    await settle();
+    expect(clientId(backend.sent(comment)), first);
+    expect(backend.wallet['bamboo'], 25);
+    expect(thread(c).list.single.gift!.count, 5);
+    // Only the gift was changed: no words to give back, but it is said.
+    expect(thread(c).failed.single.draft.text, isEmpty);
+    expect(
+      thread(c).failed.single.message,
+      'Your earlier comment with this gift was posted.',
+    );
+  });
+
+  // The next send is stored and charged, but no answer comes back.
+  void loseNextAnswer() => backend.on[comment] = (request) async {
+    backend.on.remove(comment);
+    await backend.handle(request);
+    backend.on[comment] = (_) async => throw http.ClientException('x');
+    throw http.ClientException('dropped');
+  };
+
+  // The box takes the oldest draft back and sends it again.
+  Future<void> resend(ProviderContainer c) async {
+    final failed = thread(c).failed.first;
+    store(c).takeFailed('p1');
+    await store(c).addComment('p1', failed.draft, retryOf: failed);
+  }
+
+  test('two unclear gifts each keep their own clientId', () async {
+    final c = await signedIn();
+    final lost = Completer<void>();
+    // Both are stored before either answer is lost.
+    backend.on[comment] = (request) async {
+      final on = backend.on.remove(comment)!;
+      // `handle` looks `on` up at once, so it is back before the next send.
+      final stored = backend.handle(request);
+      backend.on[comment] = on;
+      await stored;
+      await lost.future;
+      throw http.ClientException('dropped');
+    };
+    final a = store(c).addComment('p1', draft('a', gift: bamboo));
+    final b = store(c).addComment('p1', draft('b', gift: bamboo));
+    await settle();
+    lost.complete();
+    await a;
+    await b;
+    backend.on.clear();
+    await resend(c);
+    await resend(c);
+    await settle();
+    expect(backend.comments['p1'], hasLength(2));
+    expect(backend.wallet['bamboo'], 20);
+    expect(thread(c).failed, isEmpty);
+  });
+
+  test('a later gift without text is a new one', () async {
+    final c = await signedIn();
+    loseNextAnswer();
+    await store(c).addComment('p1', draft('', gift: bamboo));
+    await settle();
+    backend.on.clear();
+    await store(c).addComment('p1', draft('', gift: bamboo));
+    await settle();
+    expect(backend.comments['p1'], hasLength(2));
+    expect(backend.wallet['bamboo'], 20);
+  });
+
+  test('an older read of the comments that answers last is dropped', () async {
+    final c = await signedIn();
+    const list = 'GET /mood/posts/p1/comments';
+    final stale = Completer<http.Response>();
+    backend.on[list] = (_) => stale.future;
+    final old = store(c).loadComments('p1');
+    await settle();
+    backend.on.clear();
+    backend.addComment('p1', 'new');
+    await store(c).loadComments('p1');
+    stale.complete(jsonResponse([]));
+    await old;
+    expect(thread(c).list.single.text, 'new');
+  });
+
+  test('a refused gift is taken back, and a later one is new', () async {
     final c = await signedIn();
     const many = Gift(kind: GiftKind.flute, count: 2);
     await store(c).addComment('p1', draft('', gift: many));
     expect(thread(c).list, isEmpty);
     expect(post(c).commentCount, 0);
-    expect(thread(c).failed!.message, "You don't have any flutes left.");
+    expect(thread(c).failed.single.message, "You don't have any flutes left.");
     final first = clientId(backend.sent(comment));
     await store(c).addComment('p1', draft('', gift: many));
     expect(clientId(backend.sent(comment)), isNot(first));
@@ -320,6 +426,97 @@ void main() {
     await store(c).deletePost('mine');
     await store(c).reload();
     expect(c.read(moodPostsProvider), hasLength(2));
+  });
+
+  test('a feed read from before a saved like does not undo it', () async {
+    final c = await signedIn();
+    final stale = jsonResponse([backend.postBody(backend.posts.single)]);
+    final answer = Completer<http.Response>();
+    backend.on['GET /mood/posts'] = (_) => answer.future;
+    final read = store(c).reload();
+    await settle();
+    await store(c).toggleLike('p1');
+    answer.complete(stale);
+    await read;
+    expect((post(c).likedByMe, post(c).likeCount), (true, 1));
+  });
+
+  test('comments read before a saved like do not undo it', () async {
+    final id = backend.addComment('p1', 'Hi')['id'] as String;
+    final c = await signedIn();
+    await store(c).loadComments('p1');
+    const list = 'GET /mood/posts/p1/comments';
+    final stale = backend.handle(http.Request('GET', Uri.parse('x:$list')));
+    final answer = Completer<http.Response>();
+    backend.on[list] = (_) => answer.future;
+    final read = store(c).loadComments('p1');
+    await settle();
+    await store(c).toggleCommentLike('p1', id);
+    answer.complete(
+      jsonResponse([
+        {
+          'id': id,
+          'postId': 'p1',
+          'authorId': 'b',
+          'text': 'Hi',
+          'createdAt': '2026-12-24T08:00:00Z',
+          'likeCount': 0,
+          'likedByMe': false,
+        },
+      ]),
+    );
+    await stale;
+    await read;
+    expect(thread(c).list.single.likedByMe, isTrue);
+    expect(thread(c).list.single.likeCount, 1);
+  });
+
+  test('the count is right after an unclear send that was stored', () async {
+    final c = await signedIn();
+    backend.on[comment] = (request) async {
+      backend.on.remove(comment);
+      await backend.handle(request);
+      // The resend is lost too.
+      backend.on[comment] = (_) async => throw http.ClientException('x');
+      throw http.ClientException('dropped');
+    };
+    await store(c).addComment('p1', draft('stored'));
+    await settle();
+    backend.on.clear();
+    expect(thread(c).list, hasLength(1));
+    expect(post(c).commentCount, 1);
+    // Sending it again from the box finds the stored one.
+    final failed = thread(c).failed.single;
+    store(c).takeFailed('p1');
+    await store(c).addComment('p1', failed.draft, retryOf: failed);
+    await settle();
+    expect(thread(c).list, hasLength(1));
+    expect(post(c).commentCount, 1);
+  });
+
+  test('earnings are read again after publishing and deleting', () async {
+    final c = await signedIn();
+    c.listen(earningsProvider, (_, _) {});
+    await settle();
+    const earnings = 'GET /me/earnings';
+    expect(calls(earnings), 1);
+    await store(c).createPost(
+      Uint8List.fromList([0xff, 0xd8, 0xff]),
+      caption: 'new',
+      coinPrice: 5,
+    );
+    await settle();
+    expect(calls(earnings), 2);
+    expect(c.read(earningsProvider).value!.posts, hasLength(1));
+    await store(c).deletePost(c.read(moodPostsProvider).first.id);
+    await settle();
+    expect(calls(earnings), 3);
+    expect(c.read(earningsProvider).value!.posts, isEmpty);
+  });
+
+  test('a 401 does not say whether a spend was charged', () {
+    expect(isUnclear(const ApiError('x', status: 401)), isTrue);
+    expect(isUnclear(const ApiError('x', status: 400)), isFalse);
   });
 
   test('answers after logout are dropped', () async {

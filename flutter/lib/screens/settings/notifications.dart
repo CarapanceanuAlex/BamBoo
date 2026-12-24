@@ -34,8 +34,8 @@ class NotificationsScreen extends ConsumerWidget {
             ],
           ),
           Text(
-            'This version of BamBoo does not show notifications yet. Your '
-            'choices are saved to your account.',
+            'BamBoo shows these as banners while the app is open, and when you '
+            'come back to it. It sends no phone notifications.',
             style: context.metrics.caption.copyWith(
               color: context.colors.muted,
             ),

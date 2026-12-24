@@ -117,7 +117,13 @@ class _Row extends StatelessWidget {
                 borderRadius: BorderRadius.circular(Radii.md),
                 child: SizedBox.square(
                   dimension: context.ui(56),
-                  child: PhotoImage(url),
+                  child: PhotoImage(
+                    url,
+                    cacheWidth:
+                        (context.ui(56) *
+                                MediaQuery.devicePixelRatioOf(context))
+                            .round(),
+                  ),
                 ),
               ),
             Expanded(

@@ -13,6 +13,7 @@ import '../logic/tiers.dart';
 import '../models/match.dart';
 import '../models/message.dart';
 import '../models/mood.dart';
+import '../models/notification.dart';
 import '../models/panda.dart';
 import '../models/payment.dart';
 import '../models/preferences.dart';
@@ -244,6 +245,20 @@ class ApiClient {
     NotificationKey.values,
     accessToken,
     null,
+  );
+
+  // Events after the one with id `after`, oldest first.
+  Future<List<AppNotification>> getNotifications(
+    String accessToken, {
+    String? after,
+  }) async => _parse(
+    await getJson(
+      '/api/v1/me/notifications'
+      '${after == null ? '' : '?after=${_segment(after)}'}',
+      accessToken,
+    ),
+    (body) => _list(body, AppNotification.fromJson),
+    'invalid notifications',
   );
 
   Future<void> updateNotificationSettings(

@@ -5,11 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_error.dart';
 import 'session.dart';
 
-// Only a success or a 4xx refusal says whether a spend was charged.
+// Only a success or a 4xx refusal says whether a spend was charged. A 401 does not: it is refused
+// before the clientId is looked at, so an earlier try may have been charged.
 bool isUnclear(Object error) {
   if (error is! ApiError) return true;
   final status = error.status;
-  return status == null || status < 400 || status >= 500;
+  return status == null || status == 401 || status < 400 || status >= 500;
 }
 
 // New for every send, so the server can tell a resend from a second one.

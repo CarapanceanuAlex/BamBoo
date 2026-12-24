@@ -13,7 +13,14 @@ const _copiedFor = Duration(milliseconds: 1500);
 
 // Copies the share text and shows a check for a moment. The one place a share package would go.
 class ShareButton extends StatefulWidget {
-  const ShareButton({super.key, required this.name, required this.onFailed});
+  const ShareButton({
+    super.key,
+    required this.name,
+    required this.onFailed,
+    this.tight = false,
+  });
+
+  final bool tight;
 
   // The creator's.
   final String name;
@@ -47,7 +54,7 @@ class _ShareButtonState extends State<ShareButton> {
       return;
     }
     if (!mounted) return;
-    SemanticsService.sendAnnouncement(view, 'Link copied', direction);
+    SemanticsService.sendAnnouncement(view, 'Copied', direction);
     _timer?.cancel();
     _timer = Timer(_copiedFor, () => setState(() => _copied = false));
     setState(() => _copied = true);
@@ -55,10 +62,11 @@ class _ShareButtonState extends State<ShareButton> {
 
   @override
   Widget build(BuildContext context) => Pressable(
-    label: _copied ? 'Link copied' : "Share ${widget.name}'s post",
+    label: _copied ? 'Copied' : "Share ${widget.name}'s post",
     onTap: _share,
     borderRadius: BorderRadius.circular(Radii.pill),
     child: RailPill(
+      tight: widget.tight,
       children: [
         Icon(
           _copied ? MdiIcons.check : MdiIcons.shareVariantOutline,

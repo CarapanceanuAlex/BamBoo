@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../logic/notifications.dart';
 import '../logic/tiers.dart';
 import '../router.dart';
 import '../state/likes.dart';
@@ -26,9 +27,11 @@ class LikedYouRow extends ConsumerWidget {
     if (count == 0) return const SizedBox.shrink();
     final tier = ref.watch(planProvider.select((p) => p.tier));
     final wallet = ref.watch(walletProvider);
-    final unlocked =
-        tierHasPerk(tier, Perk.whoLikedYou) ||
-        (wallet?.likesUnlockedUntil?.isAfter(DateTime.now()) ?? false);
+    final unlocked = canSeeWhoLiked(
+      tier,
+      wallet?.likesUnlockedUntil,
+      DateTime.now(),
+    );
     final flute = !unlocked && (wallet?.flutes ?? 0) > 0;
     final label = '$count ${count == 1 ? 'panda' : 'pandas'} liked you';
     final colors = context.colors;

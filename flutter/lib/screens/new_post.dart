@@ -44,6 +44,13 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
   String _error = '';
 
   @override
+  void initState() {
+    super.initState();
+    // The counter, the limit and the button follow the typing.
+    _caption.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
     _caption.dispose();
     super.dispose();
@@ -182,62 +189,52 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
     );
     final noGate =
         _paywalled && lock.coinPrice == null && lock.requiredTier == null;
+    // Counted as stored (emoji as :name: tokens), so the limit is the server's.
+    final body = standInsToTokens(_caption.text.trim());
+    final tooLong = body.runes.length > maxCaptionLength;
     return SettingsPage(
       title: 'New post',
       // A failed post must not be lost with the page.
       busy: _busy,
       children: [
         _photoArea(context),
-        // Only the caption and what hangs on it follow the typing.
-        ListenableBuilder(
-          listenable: _caption,
-          builder: (context, _) {
-            // Counted as stored (emoji as :name: tokens), so the limit is the server's.
-            final body = standInsToTokens(_caption.text.trim());
-            final error = body.runes.length > maxCaptionLength
-                ? 'Captions can be up to $maxCaptionLength characters.'
-                : null;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: context.ui(Spacing.s1),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.ui(Spacing.s1),
+          children: [
+            BambooTextField(
+              label: 'Caption',
+              controller: _caption,
+              placeholder: 'Say something about it',
+              multiline: true,
+              readOnly: _busy,
+              error: tooLong
+                  ? 'Captions can be up to $maxCaptionLength characters.'
+                  : null,
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                BambooTextField(
-                  label: 'Caption',
-                  controller: _caption,
-                  placeholder: 'Say something about it',
-                  multiline: true,
-                  readOnly: _busy,
-                  error: error,
+                Text(
+                  '${body.runes.length}/$maxCaptionLength',
+                  style: metrics.meta.copyWith(color: colors.muted),
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      '${body.runes.length}/$maxCaptionLength',
-                      style: metrics.meta.copyWith(color: colors.muted),
-                    ),
-                    ComposerButton(
-                      label: _emojiOpen ? 'Keyboard' : 'Emoji',
-                      icon: _emojiOpen
-                          ? MdiIcons.keyboardOutline
-                          : MdiIcons.emoticonHappyOutline,
-                      size: 24,
-                      onTap: () {
-                        FocusScope.of(context).unfocus();
-                        setState(() => _emojiOpen = !_emojiOpen);
-                      },
-                    ),
-                  ],
+                EmojiButton(
+                  open: _emojiOpen,
+                  onTap: () {
+                    FocusScope.of(context).unfocus();
+                    setState(() => _emojiOpen = !_emojiOpen);
+                  },
                 ),
-                if (_emojiOpen)
-                  EmojiTray(
-                    onPick: (name) {
-                      if (!_busy) _caption.text += emojiStandIns[name]!;
-                    },
-                  ),
               ],
-            );
-          },
+            ),
+            if (_emojiOpen)
+              EmojiTray(
+                onPick: (name) {
+                  if (!_busy) _caption.text += emojiStandIns[name]!;
+                },
+              ),
+          ],
         ),
         ToggleRow(
           label: 'Paywalled',
@@ -281,20 +278,11 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
           if (noGate) const FieldError('Pick a price or a plan.'),
         ],
         if (_error.isNotEmpty) FieldError(_error),
-        ListenableBuilder(
-          listenable: _caption,
-          builder: (context, _) {
-            final body = standInsToTokens(_caption.text.trim());
-            return Button(
-              label: 'Post',
-              disabled:
-                  _photo == null ||
-                  noGate ||
-                  body.runes.length > maxCaptionLength,
-              loading: _busy,
-              onPressed: () => _publish(body, lock),
-            );
-          },
+        Button(
+          label: 'Post',
+          disabled: _photo == null || noGate || tooLong,
+          loading: _busy,
+          onPressed: () => _publish(body, lock),
         ),
       ],
     );

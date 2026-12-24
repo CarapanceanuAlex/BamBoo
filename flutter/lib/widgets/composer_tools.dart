@@ -51,6 +51,22 @@ class ComposerButton extends StatelessWidget {
   );
 }
 
+// Opens the emoji tray, or goes back to the keyboard.
+class EmojiButton extends StatelessWidget {
+  const EmojiButton({super.key, required this.open, required this.onTap});
+
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ComposerButton(
+    label: open ? 'Keyboard' : 'Emoji',
+    icon: open ? MdiIcons.keyboardOutline : MdiIcons.emoticonHappyOutline,
+    size: 24,
+    onTap: onTap,
+  );
+}
+
 // The pill with the text and the emoji button.
 class ComposerInput extends StatelessWidget {
   const ComposerInput({
@@ -103,7 +119,7 @@ class ComposerInput extends StatelessWidget {
         children: [
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: EdgeInsets.symmetric(vertical: context.ui(Spacing.s3)),
               child: Semantics(
                 label: label,
                 child: TextField(
@@ -126,14 +142,7 @@ class ComposerInput extends StatelessWidget {
               ),
             ),
           ),
-          ComposerButton(
-            label: emojiOpen ? 'Keyboard' : 'Emoji',
-            icon: emojiOpen
-                ? MdiIcons.keyboardOutline
-                : MdiIcons.emoticonHappyOutline,
-            size: 24,
-            onTap: onEmoji,
-          ),
+          EmojiButton(open: emojiOpen, onTap: onEmoji),
         ],
       ),
     );

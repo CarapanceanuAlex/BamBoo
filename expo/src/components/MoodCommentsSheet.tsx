@@ -218,7 +218,7 @@ export function MoodCommentsSheet({
       {
         translateY: reduced
           ? drag.get()
-          : (1 - progress.get()) * sheetHeight + drag.get(),
+          : (1 - progress.get()) * (sheetHeight + extra.get()) + drag.get(),
       },
     ],
   }));
@@ -392,7 +392,14 @@ export function MoodCommentsSheet({
   }
 
   return (
-    <Modal transparent animationType="none" onRequestClose={close}>
+    <Modal
+      transparent
+      animationType="none"
+      // Back (or Escape) closes an open tray first.
+      onRequestClose={() => {
+        if (!composer.current?.closeTray()) close();
+      }}
+    >
       <GestureHandlerRootView style={{ flex: 1 }}>
         {/* On web the Modal is portalled outside ThemeProvider, so re-apply the colour variables (like AppModal). */}
         <View className="flex-1" style={cssVars}>

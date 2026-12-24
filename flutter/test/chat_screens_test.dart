@@ -290,11 +290,11 @@ void main() {
       await go(tester, location);
       expect(tester.takeException(), isNull, reason: location);
     }
-    backend.on.clear();
     await go(tester, Routes.matches);
     // Scrolled clear of the bottom nav.
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
     await tester.pumpAndSettle();
+    backend.on.clear();
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('No matches yet'), findsOneWidget);

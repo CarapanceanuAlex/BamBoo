@@ -33,6 +33,7 @@ import 'state/payments.dart';
 import 'state/session.dart';
 import 'theme/theme.dart';
 import 'widgets/pushed_scene.dart';
+import 'widgets/tab_swipe.dart';
 
 // Where a profile was opened from; decides its buttons and where a block leads.
 enum ProfileSource { discover, chat }
@@ -147,8 +148,9 @@ Page<T> _pushedPage<T>(
   bool padTop = true,
   // Rises from the bottom, like the sheets in Expo.
   bool sheet = false,
+  bool dimmed = false,
 }) {
-  final scene = PushedScene(padTop: padTop, child: child);
+  final scene = PushedScene(padTop: padTop, dimmed: dimmed, child: child);
   return reduceMotion(context)
       ? NoTransitionPage<T>(key: state.pageKey, child: scene)
       : MaterialPage<T>(
@@ -165,6 +167,8 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   // The order is the tab order of the bottom nav.
   StatefulShellBranch tab(String path, Widget screen) => StatefulShellBranch(
+    // All there from the start, so any of them can slide in.
+    preload: true,
     routes: [
       GoRoute(
         path: path,
@@ -238,6 +242,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             context,
             state,
             ChatScreen(key: ValueKey(id), matchId: id),
+            dimmed: true,
           );
         },
       ),
@@ -312,7 +317,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           padTop: false,
         ),
       ),
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
+        navigatorContainerBuilder: (_, shell, children) => TabSwipe(
+          index: shell.currentIndex,
+          onSelect: shell.goBranch,
+          children: children,
+        ),
         pageBuilder: (_, state, shell) =>
             _fadePage(state, TabShell(shell: shell)),
         branches: [

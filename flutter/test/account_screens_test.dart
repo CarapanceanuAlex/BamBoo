@@ -284,7 +284,7 @@ void main() {
       expect(switched(tester, 'Earnings'), isTrue);
       expect(find.text('Could not save.'), findsOneWidget);
       expect(
-        find.textContaining('does not show notifications yet'),
+        find.textContaining('banners while the app is open'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

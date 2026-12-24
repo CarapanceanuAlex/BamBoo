@@ -121,6 +121,9 @@ class ChatsNotifier extends Notifier<Map<String, Chat>>
         ),
       );
       final open = _matches.isOpen(matchId);
+      if (open && incoming.isNotEmpty) {
+        _matches.saw(matchId, incoming.last.sentAt);
+      }
       if (received.isNotEmpty) {
         _preview(matchId, received.last, unreadCount: open ? 0 : null);
       }
@@ -252,6 +255,7 @@ class ChatsNotifier extends Notifier<Map<String, Chat>>
           ],
         ),
       );
+      _matches.saw(matchId, saved.sentAt);
       _preview(matchId, saved);
       requestReply(matchId);
     } catch (error) {
@@ -311,7 +315,10 @@ class ChatsNotifier extends Notifier<Map<String, Chat>>
           reply,
           unreadCount: _matches.isOpen(matchId) ? 0 : now.unreadCount + 1,
         );
-        if (_matches.isOpen(matchId)) _matches.markRead(matchId);
+        if (_matches.isOpen(matchId)) {
+          _matches.saw(matchId, reply.sentAt);
+          _matches.markRead(matchId);
+        }
       }
     } catch (error) {
       if (!latest()) return;

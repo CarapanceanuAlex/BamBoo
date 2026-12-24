@@ -337,8 +337,10 @@ class PaymentsNotifier extends Notifier<Payments> with UserScoped<Payments> {
       return;
     }
     final isPack = kind == PaymentKind.pack;
-    await _settle(kind, id, isPack ? CoinsAdded(pack!.coins) : PlanPaid(tier!));
-    if (current()) state = state.credited(tier: isPack ? null : tier);
+    // The plan the user has now: an older checkout paid late only adds its month.
+    final now = isPack ? null : ref.read(planProvider).tier;
+    await _settle(kind, id, isPack ? CoinsAdded(pack!.coins) : PlanPaid(now!));
+    if (current()) state = state.credited(tier: now);
   }
 
   // A final answer: forget the payment and say how it ended.

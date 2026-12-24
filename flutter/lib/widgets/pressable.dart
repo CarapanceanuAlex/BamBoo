@@ -14,6 +14,7 @@ class Pressable extends StatefulWidget {
     this.checked,
     this.radio = false,
     this.tab = false,
+    this.onHighlight,
   });
 
   final String label;
@@ -28,6 +29,8 @@ class Pressable extends StatefulWidget {
   final bool radio;
   // Needs a parent with the tabBar role.
   final bool tab;
+  // Set by a child with press feedback of its own, which replaces the dimming.
+  final ValueChanged<bool>? onHighlight;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -54,11 +57,17 @@ class _PressableState extends State<Pressable> {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: widget.onTap,
-          onHighlightChanged: (value) => setState(() => _pressed = value),
+          onHighlightChanged: (value) {
+            setState(() => _pressed = value);
+            widget.onHighlight?.call(value);
+          },
           splashFactory: NoSplash.splashFactory,
           highlightColor: Colors.transparent,
           borderRadius: widget.borderRadius,
-          child: Opacity(opacity: _pressed ? 0.8 : 1, child: widget.child),
+          child: Opacity(
+            opacity: _pressed && widget.onHighlight == null ? 0.8 : 1,
+            child: widget.child,
+          ),
         ),
       ),
     );

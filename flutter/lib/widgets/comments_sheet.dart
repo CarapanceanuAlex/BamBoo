@@ -188,7 +188,11 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet>
           ),
         ),
         Padding(
-          padding: const EdgeInsets.only(left: Spacing.gutter, right: 10),
+          // The close button's own edge eats into the gutter.
+          padding: EdgeInsets.only(
+            left: Spacing.gutter,
+            right: Spacing.gutter - context.ui(Spacing.s2),
+          ),
           child: Row(
             children: [
               Expanded(
@@ -439,13 +443,16 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet>
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: colors.background,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(Radii.bubble),
+          ),
         ),
         foregroundDecoration: _TopBorder(colors.primary),
         child: content,
       ),
       builder: (context, sheet) {
         final shown = Curves.easeOutCubic.transform(widget.animation.value);
+        final height = min(_base + _extra.value, room);
         return Stack(
           children: [
             Positioned.fill(
@@ -464,7 +471,7 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet>
               left: 0,
               right: 0,
               bottom: keyboard,
-              height: min(_base + _extra.value, room),
+              height: height,
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: appMaxWidth),
@@ -473,7 +480,7 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet>
                     child: Transform.translate(
                       offset: Offset(
                         0,
-                        _pull.value + (reduced ? 0 : (1 - shown) * _base),
+                        _pull.value + (reduced ? 0 : (1 - shown) * height),
                       ),
                       child: SizedBox.expand(child: sheet),
                     ),
@@ -507,13 +514,15 @@ class _TopBorderPainter extends BoxPainter {
   @override
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
     final size = configuration.size!;
-    const radius = Radius.circular(15);
+    // Half the stroke inside the sheet's corner.
+    const corner = Radii.bubble;
+    const radius = Radius.circular(corner - 1);
     final path = Path()
       ..moveTo(offset.dx + 1, offset.dy + size.height)
-      ..lineTo(offset.dx + 1, offset.dy + 16)
-      ..arcToPoint(offset + const Offset(16, 1), radius: radius)
-      ..lineTo(offset.dx + size.width - 16, offset.dy + 1)
-      ..arcToPoint(offset + Offset(size.width - 1, 16), radius: radius)
+      ..lineTo(offset.dx + 1, offset.dy + corner)
+      ..arcToPoint(offset + const Offset(corner, 1), radius: radius)
+      ..lineTo(offset.dx + size.width - corner, offset.dy + 1)
+      ..arcToPoint(offset + Offset(size.width - 1, corner), radius: radius)
       ..lineTo(offset.dx + size.width - 1, offset.dy + size.height);
     canvas.drawPath(
       path,

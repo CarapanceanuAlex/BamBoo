@@ -73,12 +73,15 @@ class MatchesNotifier extends Notifier<Matches> with UserScoped<Matches> {
   String? _open;
   // Chats whose read mark failed, to be sent again.
   final _owedReads = <String>{};
+  // The newest message seen in each chat, by the server's clock.
+  final _seen = <String, DateTime>{};
 
   @override
   Matches build() {
     _syncing = null;
     _open = null;
     _owedReads.clear();
+    _seen.clear();
     if (watchUser() != null) _load();
     return const Matches();
   }
@@ -87,6 +90,21 @@ class MatchesNotifier extends Notifier<Matches> with UserScoped<Matches> {
 
   void _remember(Iterable<Panda?> pandas) =>
       ref.read(pandasProvider.notifier).remember(pandas.nonNulls);
+
+  // A match as just listed: the open chat's messages count as read.
+  Match _onScreen(Match match) {
+    if (match.id != _open) return match;
+    final at = match.lastMessageAt;
+    if (at != null && match.unreadCount > 0) saw(match.id, at);
+    return match.copyWith(unreadCount: 0);
+  }
+
+  void saw(String matchId, DateTime at) {
+    final before = _seen[matchId];
+    if (before == null || at.isAfter(before)) _seen[matchId] = at;
+  }
+
+  DateTime? seenUpTo(String matchId) => _seen[matchId];
 
   Future<void> _load() async {
     final current = guard();
@@ -111,15 +129,11 @@ class MatchesNotifier extends Notifier<Matches> with UserScoped<Matches> {
       state = state.copyWith(
         status: MatchesStatus.ready,
         blockedIds: blockedIds,
-        matches:
-            [
-                  // Made on this device while the list was on its way.
-                  ...state.matches.where((m) => !ids.contains(m.id)),
-                  ...list,
-                ]
-                .where((m) => !gone.contains(m.pandaId))
-                .map((m) => m.id == _open ? m.copyWith(unreadCount: 0) : m)
-                .toList(),
+        matches: [
+          // Made on this device while the list was on its way.
+          ...state.matches.where((m) => !ids.contains(m.id)),
+          ...list,
+        ].where((m) => !gone.contains(m.pandaId)).map(_onScreen).toList(),
       );
     } catch (error) {
       debugPrint('Could not load matches: $error');
@@ -133,12 +147,14 @@ class MatchesNotifier extends Notifier<Matches> with UserScoped<Matches> {
   }
 
   // Matches and messages the other side made only reach this device by asking. Never overlaps.
+  // After a failed first load it loads instead.
   Future<void> sync() {
-    if (state.status != MatchesStatus.ready) return Future.value();
+    if (state.status == MatchesStatus.loading) return Future.value();
     final running = _syncing;
     if (running != null) return running;
     late final Future<void> next;
-    next = _sync().whenComplete(() {
+    final read = state.status == MatchesStatus.ready ? _sync() : _load();
+    next = read.whenComplete(() {
       if (identical(_syncing, next)) _syncing = null;
     });
     return _syncing = next;
@@ -156,8 +172,7 @@ class MatchesNotifier extends Notifier<Matches> with UserScoped<Matches> {
       state = state.copyWith(
         matches: [
           for (final match in list)
-            if (!gone.contains(match.pandaId))
-              match.id == _open ? match.copyWith(unreadCount: 0) : match,
+            if (!gone.contains(match.pandaId)) _onScreen(match),
         ],
       );
     } catch (error) {
@@ -343,6 +358,8 @@ class MatchesNotifier extends Notifier<Matches> with UserScoped<Matches> {
       ],
     );
   }
+
+  String? get openChatId => _open;
 
   bool isOpen(String matchId) => _open == matchId;
 

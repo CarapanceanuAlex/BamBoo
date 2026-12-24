@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../logic/tiers.dart';
 import '../models/mood.dart';
 import '../router.dart';
 import '../state/mood.dart';
@@ -84,7 +85,7 @@ class LockedCard extends ConsumerWidget {
           ),
           if (tier != null)
             Button(
-              variant: tier.name == 'premium'
+              variant: tier == TierId.premium
                   ? ButtonVariant.gold
                   : ButtonVariant.primary,
               icon: MdiIcons.starFourPoints,

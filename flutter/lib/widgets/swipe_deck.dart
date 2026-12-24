@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'pressable.dart';
 import 'swipe_card.dart';
+import 'tab_swipe.dart';
 
 // Null is a refused swipe.
 void _haptic(SwipeDirection? direction) {
@@ -88,40 +89,43 @@ class SwipeDeckState extends State<SwipeDeck> {
     return Column(
       spacing: context.ui(Spacing.s4),
       children: [
+        // The cards keep their own drags.
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: packPeek),
-            child: Stack(
-              fit: StackFit.expand,
-              clipBehavior: Clip.none,
-              // Bottom first, so the top card is drawn last.
-              children: [
-                for (var i = stack.length - 1; i >= 0; i--)
-                  SwipeCard(
-                    key: _cards.putIfAbsent(stack[i].key, GlobalKey.new),
-                    item: stack[i],
-                    index: i,
-                    drag: dragOf(stack[i]),
-                    lead: lead,
-                    // An ad costs nothing.
-                    blockedPerk: stack[i] is AdItem
-                        ? (_) => null
-                        : widget.blockedPerk,
-                    onSwiped: (direction) =>
-                        widget.onSwiped(stack[i], direction),
-                    onBlocked: (perk) {
-                      _haptic(null);
-                      widget.onBlocked(perk);
-                    },
-                    onCommit: (direction) {
-                      if (stack[i] is AdItem) return;
-                      _haptic(direction);
-                      widget.onBurst(direction);
-                    },
-                    onOpenProfile: widget.onOpenProfile,
-                    onShop: widget.onShop,
-                  ),
-              ],
+          child: NoTabSwipe(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: packPeek),
+              child: Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.none,
+                // Bottom first, so the top card is drawn last.
+                children: [
+                  for (var i = stack.length - 1; i >= 0; i--)
+                    SwipeCard(
+                      key: _cards.putIfAbsent(stack[i].key, GlobalKey.new),
+                      item: stack[i],
+                      index: i,
+                      drag: dragOf(stack[i]),
+                      lead: lead,
+                      // An ad costs nothing.
+                      blockedPerk: stack[i] is AdItem
+                          ? (_) => null
+                          : widget.blockedPerk,
+                      onSwiped: (direction) =>
+                          widget.onSwiped(stack[i], direction),
+                      onBlocked: (perk) {
+                        _haptic(null);
+                        widget.onBlocked(perk);
+                      },
+                      onCommit: (direction) {
+                        if (stack[i] is AdItem) return;
+                        _haptic(direction);
+                        widget.onBurst(direction);
+                      },
+                      onOpenProfile: widget.onOpenProfile,
+                      onShop: widget.onShop,
+                    ),
+                ],
+              ),
             ),
           ),
         ),

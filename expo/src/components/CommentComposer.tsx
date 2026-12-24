@@ -1,13 +1,23 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { userMessage } from "../api";
+import {
+  isRetry,
+  type CommentDraft,
+  type FailedComment,
+} from "../commentDrafts";
 import { useGifsEnabled } from "../api/gifs";
 import { emojiStandIns, standInsToTokens, type EmojiName } from "../emojis";
 import { giftAmount } from "../gifts";
-import { toSentGif, type Gif } from "../gifsKlipy";
+import type { Gif } from "../gifsKlipy";
 import { MAX_COMMENT_LENGTH } from "../moodPosts";
 import { authorName, threadParentId } from "../moodThreads";
 import { newClientId, useMood } from "../state/mood";
@@ -23,12 +33,14 @@ import { GifPicker } from "./GifPicker";
 import { GiftTray } from "./GiftTray";
 
 export type CommentComposerHandle = {
+  // Closes an open tray; false when there was none.
+  closeTray: () => boolean;
   // Puts the composer in reply mode for this comment or reply and focuses the input.
   startReply: (comment: MoodComment) => void;
 };
 
 // The comment box of the sheet: text, a GIF and a gift (picked from a tray, kept as chips until Send), and a reply bar.
-// Everything is posted as one comment; a failed send puts the draft back and a retry of the same draft reuses its clientId.
+// Everything is posted as one comment; a failed send comes back once the box is empty, and a retry of the same draft reuses its clientId.
 export function CommentComposer({
   postId,
   sheetHeight,
@@ -47,7 +59,7 @@ export function CommentComposer({
   const { colors, ui } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { user } = useSession();
-  const { addComment } = useMood();
+  const { addComment, failedComments, takeFailedComment } = useMood();
   const input = useRef<TextInput>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -58,60 +70,62 @@ export function CommentComposer({
   const [gift, setGift] = useState<Gift | null>(null);
   const [gifDraft, setGifDraft] = useState<Gif | null>(null);
   const [replyingTo, setReplyingTo] = useState<MoodComment | null>(null);
-  // The clientId of a failed send and the draft it belonged to: the same draft sent again reuses it.
-  const [failed, setFailed] = useState<{ id: string; draft: string } | null>(
-    null,
-  );
+  const draft: CommentDraft = { text, gif: gifDraft, gift, replyingTo };
+  const isEmpty = !text && !gifDraft && !gift && !replyingTo;
+  // A failed send comes back as a whole and only into an empty box, so its gift or GIF never joins another comment.
+  const waiting = failedComments(postId);
+  const next = waiting[0];
+  const [restored, setRestored] = useState<FailedComment | null>(null);
+  if (next && next !== restored && isEmpty) {
+    setRestored(next);
+    setText(next.draft.text);
+    setGifDraft(next.draft.gif);
+    setGift(next.draft.gift);
+    setReplyingTo(next.draft.replyingTo);
+    setError(next.message);
+  }
+  // It stays in the store until it is sent again or the box is cleared: closing the sheet must not lose its clientId.
+  useEffect(() => {
+    if (restored && isEmpty) takeFailedComment(postId, restored);
+  }, [restored, isEmpty, postId, takeFailedComment]);
 
   useImperativeHandle(ref, () => ({
+    closeTray: () => {
+      if (!tray) return false;
+      setTray(null);
+      return true;
+    },
     startReply: (comment) => {
       setReplyingTo(comment);
       input.current?.focus();
     },
   }));
 
-  const send = async () => {
-    const typed = text.trim();
-    // The input holds Unicode stand-ins for custom emoji; the comment stores :name: tokens.
-    const body = standInsToTokens(typed);
-    const sentGif = gifDraft;
-    const sentGift = gift;
-    const target = replyingTo;
-    if (!body && !sentGif && !sentGift) return;
-    if (body.length > MAX_COMMENT_LENGTH) {
+  const send = () => {
+    if (!text.trim() && !gifDraft && !gift) return;
+    // Counted as stored, with emoji as :name: tokens.
+    if (standInsToTokens(text.trim()).length > MAX_COMMENT_LENGTH) {
       setError(`Comments can be up to ${MAX_COMMENT_LENGTH} characters.`);
       return;
     }
-    const draft = JSON.stringify([body, sentGif?.url, sentGift, target?.id]);
-    const clientId = failed?.draft === draft ? failed.id : newClientId();
+    const clientId =
+      restored && isRetry(restored.draft, draft)
+        ? restored.clientId
+        : newClientId();
+    // Used up: the same words sent again later are a new comment.
+    if (restored) takeFailedComment(postId, restored);
+    setRestored(null);
     setError("");
     setText("");
     setGifDraft(null);
     setGift(null);
     setReplyingTo(null);
     setTray(null);
-    if (target) onReplySent(threadParentId(target));
-    try {
-      await addComment(postId, {
-        text: body,
-        ...(sentGif ? { gif: toSentGif(sentGif) } : {}),
-        ...(sentGift ? { gift: sentGift } : {}),
-        ...(target ? { replyingTo: target } : {}),
-        clientId,
-      });
-      // Only this send's record: another draft's failure must keep its clientId for the retry.
-      setFailed((f) => (f?.id === clientId ? null : f));
-    } catch (e) {
-      // Taken back: the draft returns, except where the user already started something new.
-      setFailed({ id: clientId, draft });
-      setText((now) => (now === "" ? typed : now));
-      setGifDraft((now) => now ?? sentGif);
-      setGift((now) => now ?? sentGift);
-      setReplyingTo((now) => now ?? target);
-      setError(userMessage(e, "Could not post your comment. Try again."));
-    }
+    if (replyingTo) onReplySent(threadParentId(replyingTo));
+    void addComment(postId, draft, clientId);
   };
 
+  const othersWait = waiting.some((f) => f !== restored);
   const canSend = text.trim().length > 0 || gift !== null || gifDraft !== null;
   return (
     <View style={{ paddingBottom: insets.bottom }}>
@@ -194,9 +208,15 @@ export function CommentComposer({
           ) : null}
         </View>
       ) : null}
-      {error ? (
+      {error || othersWait ? (
         <View className="px-[18px] pt-2">
-          <FieldError>{error}</FieldError>
+          {error ? <FieldError>{error}</FieldError> : null}
+          {othersWait ? (
+            <FieldError>
+              Another comment was not posted. It comes back when this box is
+              empty.
+            </FieldError>
+          ) : null}
         </View>
       ) : null}
       <View className="flex-row items-end gap-1 px-3 py-3">
@@ -234,7 +254,7 @@ export function CommentComposer({
             onBlur={() => setFocused(false)}
             maxLength={MAX_COMMENT_LENGTH}
             returnKeyType="send"
-            onSubmitEditing={() => void send()}
+            onSubmitEditing={() => send()}
             className="min-w-0 flex-1 py-3 text-button leading-input text-ink"
             style={{ height: ui(48) }}
           />
@@ -249,7 +269,7 @@ export function CommentComposer({
           accessibilityState={{ disabled: !canSend }}
           disabled={!canSend}
           hitSlop={4}
-          onPress={() => void send()}
+          onPress={() => send()}
           className={`h-12 w-12 items-center justify-center rounded-full active:opacity-80 ${
             canSend ? "bg-primary" : "bg-primary opacity-40"
           }`}

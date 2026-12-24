@@ -6,6 +6,7 @@ import 'package:bamboo/app.dart';
 import 'package:bamboo/state/auth_client.dart';
 import 'package:bamboo/state/launcher.dart';
 import 'package:bamboo/state/location.dart';
+import 'package:bamboo/state/mood.dart';
 import 'package:bamboo/state/photos.dart';
 import 'package:bamboo/storage/preferences.dart';
 import 'package:flutter/material.dart';
@@ -189,6 +190,8 @@ class FakeBackend {
   // Payments by id; a test flips `status` as Mollie would.
   final payments = <String, Map<String, String>>{};
   final _credited = <String>{};
+  // The checkout the running plan came from.
+  int _planFrom = 0;
   String? status;
   String id = userId;
   // The address in the token, and a change the token does not carry yet.
@@ -220,6 +223,27 @@ class FakeBackend {
   List<Map<String, Object?>> gifs = [];
   final _uploads = <String>{};
   int _sequence = 0;
+
+  // The notification feed, oldest first.
+  final events = <Map<String, Object?>>[];
+
+  Map<String, Object?> addEvent(
+    String kind, {
+    String? pandaId,
+    String? matchId,
+    int? coins,
+  }) {
+    final event = <String, Object?>{
+      'id': '${++_sequence}',
+      'kind': kind,
+      'createdAt': _now(),
+      'pandaId': ?pandaId,
+      'matchId': ?matchId,
+      'coins': ?coins,
+    };
+    events.add(event);
+    return event;
+  }
 
   // Bamboon, with the rules of mood.go.
   final posts = <Map<String, Object?>>[];
@@ -1097,7 +1121,11 @@ class FakeBackend {
             wallet['bamboo'] =
                 wallet['bamboo']! + (bought == 'plus' ? 50 : 150);
           }
-          tier = bought;
+          final checkout = int.parse(id.split('_').last);
+          if (tier == 'free' || checkout > _planFrom) {
+            tier = bought;
+            _planFrom = checkout;
+          }
           renewsAt = _in(const Duration(days: 30));
         } else {
           wallet['coins'] =
@@ -1148,6 +1176,16 @@ class FakeBackend {
         'alt': 'Your photo',
         'source': 'user',
       }),
+      'GET /me/notifications' => jsonResponse(
+        events
+            .skip(
+              events.indexWhere(
+                    (e) => e['id'] == request.url.queryParameters['after'],
+                  ) +
+                  1,
+            )
+            .toList(),
+      ),
       'GET /me/preferences' => jsonResponse(preferences),
       'PUT /me/preferences' => _savePreferences(request),
       'GET /discover' => jsonResponse([
@@ -1209,6 +1247,7 @@ Future<ProviderContainer> pumpApp(
   PhotoPicker? picker,
   Future<Fix> Function()? locator,
   ChatPhotoPicker? chatPicker,
+  DateTime Function()? clock,
 }) async {
   tester.view.physicalSize = const Size(390, 800);
   tester.view.devicePixelRatio = 1;
@@ -1233,6 +1272,7 @@ Future<ProviderContainer> pumpApp(
         if (locator != null) locatorProvider.overrideWithValue(locator),
         if (chatPicker != null)
           chatPhotoPickerProvider.overrideWithValue(chatPicker),
+        if (clock != null) clockProvider.overrideWithValue(clock),
       ],
       child: const BambooApp(),
     ),
