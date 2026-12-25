@@ -341,6 +341,15 @@ void main() {
     expect(tabIndex(tester), 1);
   });
 
+  testWidgets('the selected tab fills its share of the nav', (tester) async {
+    await app(tester);
+    final box = find
+        .ancestor(of: navTab('Discover'), matching: find.byType(Container))
+        .first;
+    final nav = tester.getSize(find.byType(BottomNav)).width;
+    expect(tester.getSize(box).width, closeTo((nav - 8) / 5, 0.5));
+  });
+
   testWidgets('a tab out of view holds no focus', (tester) async {
     final focus = FocusNode();
     addTearDown(focus.dispose);

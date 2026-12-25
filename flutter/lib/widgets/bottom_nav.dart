@@ -110,6 +110,8 @@ class BottomNav extends StatelessWidget {
       borderRadius: radius,
       onTap: () => onSelect(i),
       child: Container(
+        // Fills its fifth of the bar; the Center around it would shrink it to the label.
+        width: double.infinity,
         height: 54,
         decoration: BoxDecoration(
           color: active ? colors.secondary : null,
