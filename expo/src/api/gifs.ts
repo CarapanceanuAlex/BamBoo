@@ -1,19 +1,20 @@
 import { useEffect, useState } from "react";
 
 import type { Gif } from "../gifsKlipy";
+import { useSession } from "../state/session";
+import { backendJSON } from ".";
 
-// Calls the server route src/app/api/gifs+api.ts; the Klipy key never reaches the client.
+type GetToken = () => Promise<string>;
+
+// GIF search runs on the Go backend (GET /gifs); the Klipy key never reaches the client.
 let enabled: Promise<boolean> | null = null;
 
-// False only when the server answers 503 (no KLIPY_API_KEY): the GIF button hides for the session.
-// A network error or any other failure is not remembered, so the next screen asks again.
-export function gifsEnabled(): Promise<boolean> {
-  enabled ??= fetch("/api/gifs")
-    .then((res) => {
-      if (res.status === 503) return false;
-      if (!res.ok) throw new Error(`GIF check failed (${res.status})`);
-      return true;
-    })
+// False when the backend has no Klipy key: the GIF button hides for the session.
+// A failure is not an answer, so it is not remembered and the next screen asks again.
+function gifsEnabled(getToken: GetToken): Promise<boolean> {
+  enabled ??= getToken()
+    .then((token) => backendJSON("/api/v1/gifs", token))
+    .then((data) => (data as { enabled?: unknown } | null)?.enabled === true)
     .catch(() => {
       enabled = null;
       return false;
@@ -21,28 +22,29 @@ export function gifsEnabled(): Promise<boolean> {
   return enabled;
 }
 
-// Empty query = trending. Rejects when the route fails.
+// Empty query = trending. Rejects when the backend fails.
 export async function fetchGifs(
   query: string,
-  customer: string,
+  accessToken: string,
   signal?: AbortSignal,
 ): Promise<Gif[]> {
-  const params = new URLSearchParams({ q: query.trim(), customer });
-  const res = await fetch(`/api/gifs?${params}`, { signal });
-  if (!res.ok) throw new Error(`GIF request failed (${res.status})`);
-  const data = (await res.json()) as { gifs?: unknown };
-  return Array.isArray(data.gifs) ? (data.gifs as Gif[]) : [];
+  const params = new URLSearchParams({ q: query.trim() });
+  const data = (await backendJSON(`/api/v1/gifs?${params}`, accessToken, {
+    signal,
+  })) as { gifs?: unknown } | null;
+  return Array.isArray(data?.gifs) ? (data.gifs as Gif[]) : [];
 }
 
-// Whether to show the GIF button; false until the server has answered.
+// Whether to show the GIF button; false until the backend has answered.
 export function useGifsEnabled(): boolean {
+  const { getApiAccessToken } = useSession();
   const [ok, setOk] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    gifsEnabled().then((value) => !cancelled && setOk(value));
+    gifsEnabled(getApiAccessToken).then((value) => !cancelled && setOk(value));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [getApiAccessToken]);
   return ok;
 }

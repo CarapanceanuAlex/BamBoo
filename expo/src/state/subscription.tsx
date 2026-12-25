@@ -128,14 +128,17 @@ function SubscriptionStore({
     () => getApiAccessToken().then((token) => apply(api.startBoost(token))),
     [apply, getApiAccessToken],
   );
-  // The lantern count lives in the wallet, so that is re-read too.
-  const lightLantern = useCallback(
-    () =>
-      getApiAccessToken()
-        .then((token) => apply(api.lightLantern(token)))
-        .then(() => refreshWallet()),
-    [apply, getApiAccessToken, refreshWallet],
-  );
+  const lightLantern = useCallback(async () => {
+    try {
+      await apply(api.lightLantern(await getApiAccessToken()));
+    } catch (error) {
+      // It may still have been used up, so both are read again.
+      await refresh();
+      throw error;
+    }
+    // The lantern count lives in the wallet.
+    await refreshWallet();
+  }, [apply, getApiAccessToken, refresh, refreshWallet]);
 
   const value = useMemo<SubscriptionValue>(() => {
     // Usage from a past day reads as 0, even if the app stayed open past midnight.

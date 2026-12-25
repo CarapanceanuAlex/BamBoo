@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
 
 import { ageBounds, distanceStepKm, maxDistanceBoundKm } from "../filters";
+import { MAX_INTERESTS } from "../interests";
 import { useAppTheme } from "../theme";
 import type { DiscoveryPreferences } from "../types";
 import { InterestPicker } from "./InterestPicker";
@@ -120,6 +121,7 @@ export function PreferencesFields({
         <Text className={sectionTitle}>Interests</Text>
         <InterestPicker
           selected={value.interests}
+          max={MAX_INTERESTS}
           onChange={(next) => change({ interests: next })}
         />
       </View>

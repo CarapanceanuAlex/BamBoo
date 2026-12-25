@@ -10,13 +10,12 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 )
-
-// Same prompt as expo/src/app/api/chat+api.ts, which answers for the mock: keep the two in step.
 
 const (
 	defaultChatURL   = "https://ai.paraloncloud.com/v1/chat/completions"
@@ -195,6 +194,28 @@ func closeEmojiTokens(text string) string {
 	})
 }
 
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func messageByClientID(ctx context.Context, db rowQuerier, matchID, clientID string) (messageResult, error) {
+	return scanMessage(db.QueryRow(ctx, `
+		SELECT id, sender_user_id, text, photos, gift_kind, gift_count, gif, sent_at, read_at
+		FROM messages WHERE match_id = $1 AND client_id = $2
+	`, matchID, clientID))
+}
+
+// The user's latest message, and the history with it at the end: a bot reply to an earlier message can be stored
+// just after it. False (with the last message) when the user sent nothing in this history, which is never empty.
+func toAnswer(history []messageResult, botID string) ([]messageResult, messageResult, bool) {
+	for i := len(history) - 1; i >= 0; i-- {
+		if latest := history[i]; latest.Sender != botID {
+			return append(slices.Delete(slices.Clone(history), i, i+1), latest), latest, true
+		}
+	}
+	return history, history[len(history)-1], false
+}
+
 // POST /matches/{matchID}/reply: the bot in this chat answers the latest message and the reply is stored.
 // The reply's client id is "reply:<answered message id>", so a retry or a second tap never stores two.
 func (s *Server) replyToMatch(w http.ResponseWriter, r *http.Request) {
@@ -272,11 +293,24 @@ func (s *Server) replyToMatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Say something first.")
 		return
 	}
-	latest := history[len(history)-1]
-	if latest.Sender == access.TargetID {
-		// Already answered (a retry after a dropped response): hand back that reply.
+	history, latest, ok := toAnswer(history, access.TargetID)
+	if !ok {
+		// Only the bot has spoken lately: nothing to answer.
 		latest.MatchID = matchID
 		writeJSON(w, http.StatusOK, latest)
+		return
+	}
+	clientID := "reply:" + latest.ID
+	answered, err := messageByClientID(ctx, s.db, matchID, clientID)
+	if err == nil {
+		// A retry after a dropped response: hand back that reply.
+		answered.MatchID = matchID
+		writeJSON(w, http.StatusOK, answered)
+		return
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		slog.Error("look up earlier reply failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "Could not get a reply.")
 		return
 	}
 
@@ -302,7 +336,6 @@ func (s *Server) replyToMatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	clientID := "reply:" + latest.ID
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO messages (match_id, sender_user_id, client_id, text)
 		SELECT $1, $2, $3, $4
@@ -322,10 +355,7 @@ func (s *Server) replyToMatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Could not get a reply.")
 		return
 	}
-	reply, err := scanMessage(tx.QueryRow(ctx, `
-		SELECT id, sender_user_id, text, photos, gift_kind, gift_count, gif, sent_at, read_at
-		FROM messages WHERE match_id = $1 AND client_id = $2
-	`, matchID, clientID))
+	reply, err := messageByClientID(ctx, tx, matchID, clientID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Unmatched while the model was answering.
 		writeError(w, http.StatusNotFound, "This chat no longer exists.")

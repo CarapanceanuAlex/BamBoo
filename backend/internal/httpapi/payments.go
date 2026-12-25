@@ -376,6 +376,15 @@ func mapMollieStatus(status string) string {
 	}
 }
 
+// The plan after paying for one, and whether the month is added to the running period. The plan chosen last wins:
+// an older checkout paid late never replaces it, but its month still counts.
+func planAfterPayment(current, paid string, boughtNewer bool) (tier string, adds bool) {
+	if current == paid || (current != "free" && boughtNewer) {
+		return current, true
+	}
+	return paid, false
+}
+
 func (s *Server) applyPaymentStatus(
 	ctx context.Context,
 	userID string,
@@ -425,30 +434,44 @@ func (s *Server) applyPaymentStatus(
 		`, userID); err != nil {
 			return err
 		}
+		bonus := 50
+		if productID == "premium" {
+			bonus = 150
+		}
+		// Locked before the next read, so two plan payments settling at once see each other.
 		var currentTier string
 		if err := tx.QueryRow(ctx, `
 			SELECT tier FROM subscriptions WHERE user_id = $1 FOR UPDATE
 		`, userID).Scan(&currentTier); err != nil {
 			return err
 		}
-		if currentTier != productID {
-			bonus := 50
-			if productID == "premium" {
-				bonus = 150
-			}
-			if _, err := tx.Exec(ctx, `
-				UPDATE subscriptions
-				SET tier = $2, status = 'active',
-					renews_at = now() + interval '1 month', updated_at = now()
-				WHERE user_id = $1
-			`, userID, productID); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `
-				UPDATE users SET bamboo = bamboo + $2 WHERE id = $1
-			`, userID, bonus); err != nil {
-				return err
-			}
+		var boughtNewer bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM payment_records newer
+				JOIN payment_records this ON this.user_id = newer.user_id
+				WHERE this.provider_payment_id = $2 AND newer.user_id = $1
+					AND newer.product_type = 'subscription' AND newer.status = 'paid'
+					AND newer.created_at > this.created_at
+			)
+		`, userID, paymentID).Scan(&boughtNewer); err != nil {
+			return err
+		}
+		tier, adds := planAfterPayment(currentTier, productID, boughtNewer)
+		if _, err := tx.Exec(ctx, `
+			UPDATE subscriptions
+			SET tier = $2, status = 'active', updated_at = now(),
+				renews_at = CASE WHEN $3::boolean THEN GREATEST(renews_at, now()) ELSE now() END
+					+ interval '1 month'
+			WHERE user_id = $1
+		`, userID, tier, adds); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE users SET bamboo = bamboo + $2 WHERE id = $1
+		`, userID, bonus); err != nil {
+			return err
 		}
 	} else if productType == "coin_pack" {
 		coins, ok := packCoins[productID]

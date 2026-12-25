@@ -1,0 +1,37 @@
+# Makes the shared images a Flutter package: Flutter only bundles files that belong to a package.
+# Expo ignores this file. A new image needs a line below (new emojis are picked up by the folder).
+name: bamboo_assets
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.13.7
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  assets:
+    - android-icon-background.png
+    - android-icon-foreground.png
+    - android-icon-monochrome.png
+    - bamboo-border-tight.png
+    - bamboo-corner.png
+    - bamboo-currency.png
+    - bamboo-light-logo.png
+    - bamboo-logo.png
+    - best_offer.png
+    - coin-currency.png
+    - favicon.png
+    - flute.png
+    - hero.jpg
+    - icon.png
+    - lantern.png
+    - leaf.png
+    - promotion.png
+    - splash-icon.png
+    - sumi-backdrop-dark.png
+    - sumi-backdrop.png
+    - emojis/

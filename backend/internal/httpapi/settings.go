@@ -84,8 +84,9 @@ func validatePreferences(input discoveryPreferences) string {
 	if input.MaxDistanceKm != nil && *input.MaxDistanceKm < 0 {
 		return "Distance must be zero or more."
 	}
-	if len(input.Interests) < 3 || len(input.Interests) > 5 {
-		return "Pick 3 to 5 interests."
+	// A filter, not a profile: no interests means any.
+	if len(input.Interests) > 5 {
+		return "Pick at most 5 interests."
 	}
 	seen := make(map[string]struct{}, len(input.Interests))
 	for _, interest := range input.Interests {
@@ -149,6 +150,10 @@ func (s *Server) updatePreferences(w http.ResponseWriter, r *http.Request) {
 	var preferences discoveryPreferences
 	if !decodeSettingsJSON(w, r, &preferences) {
 		return
+	}
+	if preferences.Interests == nil {
+		// The column and the answer are lists, never null.
+		preferences.Interests = []string{}
 	}
 	if message := validatePreferences(preferences); message != "" {
 		writeError(w, http.StatusBadRequest, message)
@@ -326,7 +331,8 @@ func (s *Server) updateEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Enter a valid email.")
 		return
 	}
-	ctx := r.Context()
+	ctx, cancel := accountChangeContext(w, r)
+	defer cancel()
 	if err := s.ensureUser(ctx, userID, oldEmail); err != nil {
 		slog.Error("ensure account before email change failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "Could not change your email.")
@@ -348,6 +354,7 @@ func (s *Server) updateEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Could not change your email.")
 		return
 	}
+	changedAccounts.record(userID, accountChange{email: input.Email})
 	user, err := s.loadOrCreateUser(ctx, userID, input.Email)
 	if err != nil {
 		slog.Error("reload account after email change failed", "error", err)
@@ -358,7 +365,12 @@ func (s *Server) updateEmail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
-	userID, email, err := identity(r)
+	userID, _, err := identity(r)
+	if errors.Is(err, errAccountDeleted) {
+		// A retry after a lost answer. A new account with the same social login must stay.
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err != nil {
 		writeIdentityError(w, err)
 		return
@@ -367,12 +379,8 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "Account deletion is not configured.")
 		return
 	}
-	ctx := r.Context()
-	if err := s.ensureUser(ctx, userID, email); err != nil {
-		slog.Error("ensure account before deletion failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "Could not delete your account.")
-		return
-	}
+	ctx, cancel := accountChangeContext(w, r)
+	defer cancel()
 	rows, err := s.db.Query(ctx, `
 		SELECT storage_key
 		FROM photos
@@ -415,8 +423,11 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "Could not delete your account.")
 		return
 	}
+	changedAccounts.record(userID, accountChange{deleted: true})
 	if _, err := s.db.Exec(ctx, "DELETE FROM users WHERE id = $1", userID); err != nil {
 		slog.Error("delete Neon account failed", "error", err)
+		// Lets the retry through.
+		changedAccounts.forget(userID)
 		writeError(w, http.StatusInternalServerError, "Could not delete your account.")
 		return
 	}

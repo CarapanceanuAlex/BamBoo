@@ -74,6 +74,9 @@ Match and chat endpoints are `GET /api/v1/matches`,
 answer through Paralon and stores the reply; it needs `PARALON_API_KEY` (see
 `.env.example`), and without it bots don't reply.
 
+`GET /api/v1/gifs` searches GIFs through Klipy; it needs `KLIPY_API_KEY` (see
+`.env.example`), and without it the apps hide the GIF button.
+
 Subscription and payment endpoints are `GET /api/v1/me/subscription`,
 `POST /api/v1/me/boost`, `POST /api/v1/payments`, and
 `GET /api/v1/payments/{paymentID}`. Payment status is verified with Mollie and
@@ -101,6 +104,8 @@ and text need `database/migrations/0010_comment_gift_with_text.sql`.
 `database/migrations/0011_seed_bots.sql` adds five bot pandas (the app's p1, p2,
 p3, p4 and the red-panda impostor p9) with their Unsplash photos and Bamboon
 posts, so Discover, chats and the feed are not empty. It is safe to run twice.
+`0012_more_bots.sql` adds 50 more bots (profiles and photos, no posts), also safe to run
+twice.
 
 Notification endpoints are `GET /api/v1/me/notifications?after=<id>` and
 `POST /api/v1/me/push-tokens`. A like that makes a match, or a super-like,

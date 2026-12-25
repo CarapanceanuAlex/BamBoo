@@ -6,6 +6,7 @@ import { spokenText } from "../emojis";
 import { giftAmount } from "../gifts";
 import { isOwnAuthor } from "../moodPosts";
 import { authorName } from "../moodThreads";
+import { useMatches } from "../state/matches";
 import { isLocalComment } from "../state/mood";
 import { useSession } from "../state/session";
 import { timeAgoLabel } from "../time";
@@ -36,6 +37,7 @@ export function CommentRow({
 }) {
   const { colors, ui } = useAppTheme();
   const { user } = useSession();
+  const { blockedPandaIds } = useMatches();
   const mine = isOwnAuthor(comment.authorId);
   const panda = mine ? undefined : getPandaById(comment.authorId);
   const author = mine
@@ -46,7 +48,10 @@ export function CommentRow({
     : panda;
   if (!author) return null;
   const name = authorName(comment.authorId, true);
-  const targetId = comment.replyToAuthorId;
+  const targetId =
+    comment.replyToAuthorId && !blockedPandaIds.has(comment.replyToAuthorId)
+      ? comment.replyToAuthorId
+      : undefined;
   const targetName = targetId ? authorName(targetId) : null;
   const gif = comment.gif;
   const time = timeAgoLabel(comment.createdAt);

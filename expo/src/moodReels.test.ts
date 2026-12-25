@@ -1,4 +1,10 @@
-import { coverSize, isDoubleTap, isPageActive, pageIndex } from "./moodReels";
+import {
+  coverSize,
+  isDoubleTap,
+  isPageActive,
+  pageIndex,
+  pageAfterChange,
+} from "./moodReels";
 
 describe("pageIndex", () => {
   it("rounds to the nearest page", () => {
@@ -55,5 +61,20 @@ describe("coverSize", () => {
       expect(box.height).toBeGreaterThanOrEqual(h);
       expect(box.width / box.height).toBeCloseTo(16 / 9);
     }
+  });
+});
+
+describe("pageAfterChange", () => {
+  it("follows the post in view", () => {
+    expect(pageAfterChange(["a", "b", "c"], ["new", "a", "b", "c"], 2)).toBe(3);
+    expect(pageAfterChange(["a", "b", "c"], ["c"], 2)).toBe(0);
+    expect(pageAfterChange(["a", "b"], ["a", "b"], 1)).toBe(1);
+  });
+
+  it("stays near a post that is gone", () => {
+    expect(pageAfterChange(["a", "b", "c"], ["a", "c"], 1)).toBe(1);
+    expect(pageAfterChange(["a", "b", "c"], ["b"], 2)).toBe(0);
+    expect(pageAfterChange(["a"], [], 0)).toBe(0);
+    expect(pageAfterChange([], ["a"], 0)).toBe(0);
   });
 });

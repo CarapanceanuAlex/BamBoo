@@ -59,11 +59,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     authorize,
     getApiCredentials,
     clearSession,
-    clearCredentials,
+    clearAll,
     resetPassword,
   } = useAuth0();
   const sub = auth0User?.sub;
-  const email = auth0User?.email ?? "";
   const [reloadKey, setReloadKey] = useState(0);
   // The result of loading the profile for one sub (user is null when that failed).
   const [loaded, setLoaded] = useState<{
@@ -101,7 +100,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
             String(error),
           )
         ) {
-          clearCredentials().catch(() => {});
+          clearAll().catch(() => {});
         }
         return { sub, user: null };
       })
@@ -111,7 +110,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [getApiAccessToken, clearCredentials, sub, reloadKey]);
+  }, [getApiAccessToken, clearAll, sub, reloadKey]);
 
   // Only a sub change (log out, other account) clears the api user.
   useEffect(() => () => api.setApiUser(null), [sub]);
@@ -158,19 +157,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAccount = useCallback(async () => {
     await api.deleteAccount(await getApiAccessToken());
-    // The account is gone, so the local session must end even if the Auth0 browser logout fails or is cancelled.
+    // The account is gone, so the stored login goes first: an app closed in the Auth0 browser must not come back
+    // signed in. With the API tokens too, so a new sign-up with the same login never uses an old one.
+    await clearAll().catch((error) =>
+      console.warn("Could not drop the stored login", error),
+    );
     try {
       await clearSession({}, { customScheme });
     } catch (error) {
-      await clearCredentials().catch(() => {});
-      if (!isCancelled(error)) {
-        console.warn("Auth0 logout failed", error);
-        throw new api.ApiError(
-          "Your account was deleted, but signing out of Auth0 failed.",
-        );
-      }
+      if (!isCancelled(error)) console.warn("Auth0 logout failed", error);
     }
-  }, [clearSession, clearCredentials, getApiAccessToken]);
+  }, [clearSession, clearAll, getApiAccessToken]);
 
   const saveProfile = useCallback(
     async (profile: UserProfile) => {
@@ -229,7 +226,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [sub, getApiAccessToken],
   );
 
-  // Auth0's own address, not the profile email: an email change in the app only reaches Auth0 once the backend does it.
+  // The backend's address: it changes Auth0 and our data together, while the stored login keeps the old one until renewed.
+  const email = loaded?.user?.email ?? "";
   const requestPasswordReset = useCallback(async () => {
     const to = email;
     if (!to) return;

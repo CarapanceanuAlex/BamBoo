@@ -22,7 +22,7 @@ import { MoodReel } from "../../components/MoodReel";
 import { OwnPostMenu } from "../../components/OwnPostMenu";
 import { useBottomNavHeight } from "../../components/BottomNav";
 import { useSceneTop } from "../../components/PushedScene";
-import { isPageActive, pageIndex } from "../../moodReels";
+import { isPageActive, pageAfterChange, pageIndex } from "../../moodReels";
 import { useMood } from "../../state/mood";
 import { useAppTheme } from "../../theme";
 
@@ -51,12 +51,33 @@ export default function MoodScreen() {
   useEffect(() => {
     pager.current?.scrollTo({ y: 0, animated: false });
   }, [createdCount]);
+  // The feed was read again (an unlock, a plan change, a block): stay on the same post, wherever it is now.
+  const [seenPosts, setSeenPosts] = useState(posts);
+  const [moves, setMoves] = useState(0);
+  if (seenPosts !== posts) {
+    setSeenPosts(posts);
+    const ids = (list: typeof posts) => list.map((p) => p.id);
+    const page = pageAfterChange(ids(seenPosts), ids(posts), current);
+    if (seenCreated === createdCount && page !== current) {
+      setCurrent(page);
+      setMoves((n) => n + 1);
+    }
+  }
   // Page height = this view's height; the overlay's height keeps the state messages clear of it.
   const [pageHeight, setPageHeight] = useState(0);
   const [overlayHeight, setOverlayHeight] = useState(0);
+  // Again on focus: a hidden tab cannot scroll on the web.
+  useEffect(() => {
+    if (focused) {
+      pager.current?.scrollTo({ y: current * pageHeight, animated: false });
+    }
+    // The user's own scrolling changes `current` too, and must not be interrupted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moves, focused]);
   const active = Math.min(current, Math.max(posts.length - 1, 0));
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!focused) return;
     const index = pageIndex(
       e.nativeEvent.contentOffset.y,
       pageHeight,
@@ -69,7 +90,11 @@ export default function MoodScreen() {
     <View
       className="flex-1"
       style={{ marginBottom: navHeight }}
-      onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}
+      onLayout={(e) => {
+        // On the web a hidden tab measures 0; keeping the last height keeps the pager and its place.
+        const { height } = e.nativeEvent.layout;
+        if (height > 0) setPageHeight(height);
+      }}
     >
       {pageHeight === 0 ? null : status === "ready" && posts.length > 0 ? (
         <ScrollView

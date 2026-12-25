@@ -8,7 +8,7 @@ Expo + React Native app with Expo Router (file-based routing), NativeWind (Tailw
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Framework              | [Expo](https://expo.dev) SDK 57, React Native 0.86, React 19.2, TypeScript (strict)                                                                                                           |
 | Web                    | react-native-web (same code runs in the browser)                                                                                                                                              |
-| Routing                | Expo Router (file-based, typed routes, `Stack.Protected` guards) and its server API route for GIFs (`src/app/api/gifs+api.ts`)                                                                |
+| Routing                | Expo Router (file-based, typed routes, `Stack.Protected` guards)                                                                                                                              |
 | Styling                | NativeWind 4 + Tailwind CSS 3: theme colors are CSS variables (`src/theme.tsx`), named text sizes scale with the Text size / UI size settings                                                 |
 | Animation and gestures | Reanimated 4 + react-native-worklets, react-native-gesture-handler (patched in `patches/` for Firefox), expo-haptics                                                                          |
 | Navigation shell       | react-native-screens, react-native-safe-area-context, expo-status-bar, expo-system-ui, expo-splash-screen                                                                                     |
@@ -32,7 +32,6 @@ Expo + React Native app with Expo Router (file-based routing), NativeWind (Tailw
    - `EXPO_PUBLIC_AUTH0_DOMAIN`, `EXPO_PUBLIC_AUTH0_CLIENT_ID` — from your Auth0 **Native** application.
    - `EXPO_PUBLIC_AUTH0_DB_CONNECTION` — optional, the Auth0 database connection for password reset emails (default `Username-Password-Authentication`).
    - `EXPO_PUBLIC_AUTH0_AUDIENCE` — the backend's API identifier in Auth0, and `EXPO_PUBLIC_API_URL` — the backend's address (`http://localhost:8080` on this computer, `http://10.0.2.2:8080` from the Android emulator). The app needs both: there is no offline mode.
-   - `KLIPY_API_KEY` — reaction GIFs in Bamboon comments (Klipy app key from the [Partner Panel](https://partner.klipy.com/), server-only, read by `src/app/api/gifs+api.ts`). Without it the GIF button is hidden.
 3. In the Auth0 application settings add:
    - **Allowed Callback URLs** and **Allowed Logout URLs**:
      `bamboo://<your-domain>/ios/com.bamboo.app/callback`,
@@ -72,7 +71,7 @@ Add packages with `bunx expo install <pkg>` so versions match the Expo SDK.
 
 - `src/app/` — screens; each file is a route (no tests here: they would become routes)
 - `src/api/` — the calls to the Go backend; the only place that talks to it
-- `src/state/` — session (Auth0), matches and chats, settings, subscription, wallet, status, onboarding
+- `src/state/` — session (Auth0), matches and chats, settings, subscription, wallet, payments, status, onboarding
 - `src/components/` — shared UI (cards, modals, bamboo decor, settings rows)
 - `src/theme.tsx` — light/dark palette; also feeds the Tailwind colors
 - `../assets/` — images, shared with the Flutter app

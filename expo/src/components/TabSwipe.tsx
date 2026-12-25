@@ -209,7 +209,7 @@ export function TabSwipe({ children }: { children: React.ReactNode }) {
     pos.set(
       withTiming(
         to,
-        { duration: reduced ? 80 : 200, easing: Easing.out(Easing.cubic) },
+        { duration: reduced ? 0 : 200, easing: Easing.out(Easing.cubic) },
         (finished) => {
           if (finished) scheduleOnRN(scheduleEnd);
         },

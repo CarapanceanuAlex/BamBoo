@@ -27,6 +27,7 @@ import { LoadingState } from "../components/LoadingState";
 import { MatchesProvider } from "../state/matches";
 import { NotificationsProvider } from "../state/notifications";
 import { MoodProvider } from "../state/mood";
+import { PaymentsProvider } from "../state/payments";
 import { OnboardingProvider } from "../state/onboarding";
 import { SessionProvider, useEntry, useSession } from "../state/session";
 import { SettingsProvider } from "../state/settings";
@@ -113,17 +114,19 @@ export default function RootLayout() {
                   <SettingsProvider>
                     <WalletProvider>
                       <SubscriptionProvider>
-                        <MatchesProvider>
-                          <MoodProvider>
-                            <StatusProvider>
-                              <NotificationsProvider>
-                                <SwipeRequestProvider>
-                                  <AppShell />
-                                </SwipeRequestProvider>
-                              </NotificationsProvider>
-                            </StatusProvider>
-                          </MoodProvider>
-                        </MatchesProvider>
+                        <PaymentsProvider>
+                          <MatchesProvider>
+                            <MoodProvider>
+                              <StatusProvider>
+                                <NotificationsProvider>
+                                  <SwipeRequestProvider>
+                                    <AppShell />
+                                  </SwipeRequestProvider>
+                                </NotificationsProvider>
+                              </StatusProvider>
+                            </MoodProvider>
+                          </MatchesProvider>
+                        </PaymentsProvider>
                       </SubscriptionProvider>
                     </WalletProvider>
                   </SettingsProvider>

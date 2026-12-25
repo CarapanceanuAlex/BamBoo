@@ -11,6 +11,7 @@ import {
 
 import { fetchGifs } from "../api/gifs";
 import type { Gif } from "../gifsKlipy";
+import { useSession } from "../state/session";
 import { useAppTheme } from "../theme";
 import { LoadingState } from "./LoadingState";
 import { ErrorState } from "./ErrorState";
@@ -21,15 +22,14 @@ const SEARCH_DELAY_MS = 400;
 // Panel above a composer (chat or comments): search box and a grid of GIFs from Klipy (trending while the box is empty). Tap one to pick it.
 // Klipy asks for "Search KLIPY" as the search placeholder; "Powered by KLIPY" sits under the grid.
 export function GifPicker({
-  customer,
   onPick,
   onClose,
 }: {
-  customer: string;
   onPick: (gif: Gif) => void;
   onClose: () => void;
 }) {
   const { colors, ui } = useAppTheme();
+  const { getApiAccessToken } = useSession();
   const [query, setQuery] = useState("");
   const [retryKey, setRetryKey] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -48,7 +48,8 @@ export function GifPicker({
     const controller = new AbortController();
     const timer = setTimeout(
       () => {
-        fetchGifs(query, customer, controller.signal)
+        getApiAccessToken()
+          .then((token) => fetchGifs(query, token, controller.signal))
           .then((list) => setResult({ key, gifs: list }))
           .catch(
             () => !controller.signal.aborted && setResult({ key, gifs: null }),
@@ -60,7 +61,7 @@ export function GifPicker({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, query, customer]);
+  }, [key, query, getApiAccessToken]);
 
   return (
     <View

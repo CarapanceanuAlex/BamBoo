@@ -770,6 +770,41 @@ describe("verifyBackendSession", () => {
     expect(second.clientId).toBe(first.clientId);
   });
 
+  it("keeps the clientId of a spend without a clear answer for the next try", async () => {
+    process.env.EXPO_PUBLIC_API_URL = "http://localhost:8080";
+    const answer = (status: number, body: unknown) =>
+      ({ ok: status < 400, status, json: async () => body }) as Response;
+    const wallet = {
+      coins: 0,
+      bamboo: 5,
+      lanterns: 0,
+      flutes: 0,
+      likesUnlockedUntil: null,
+      extraSuperLikes: 0,
+      extraUndos: 1,
+      nextDailyClaimAt: null,
+    };
+    const fetchMock = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(answer(500, { error: "Wallet not reloaded." }))
+      .mockResolvedValueOnce(answer(200, wallet))
+      .mockResolvedValueOnce(answer(400, { error: "Not enough bamboo." }))
+      .mockResolvedValueOnce(answer(200, wallet));
+
+    await expect(buyItem("undo1", "test-access-token")).rejects.toThrow();
+    await buyItem("undo1", "test-access-token");
+    await expect(buyItem("undo1", "test-access-token")).rejects.toThrow();
+    await buyItem("undo1", "test-access-token");
+
+    const ids = fetchMock.mock.calls.map(
+      ([, init]) => JSON.parse(String(init?.body)).clientId,
+    );
+    // The unclear one is repeated; a success and a refusal are final.
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[1]);
+    expect(ids[3]).not.toBe(ids[2]);
+  });
+
   it("remembers the profile a live match carries", async () => {
     process.env.EXPO_PUBLIC_API_URL = "http://localhost:8080";
     const panda = {
