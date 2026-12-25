@@ -139,7 +139,7 @@ export default function MoodScreen() {
             <View className="flex-row items-center gap-3">
               <Text
                 accessibilityRole="header"
-                accessibilityLabel="BamBOOning"
+                accessibilityLabel="BamBOONing"
                 className="text-title font-extrabold text-ink"
               >
                 Bam<Text className="text-primary">BOO</Text>ning

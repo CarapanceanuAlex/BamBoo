@@ -95,6 +95,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       .then((me) => ({ sub, user: me }))
       .catch((error: unknown) => {
         console.warn("Could not load user data", error);
+        // A saved login that can no longer get an API token (no refresh token, expired session): sign in again.
+        if (
+          /missing_refresh_token|login_required|invalid_grant/.test(
+            String(error),
+          )
+        ) {
+          clearCredentials().catch(() => {});
+        }
         return { sub, user: null };
       })
       .then((result) => {
@@ -103,7 +111,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [getApiAccessToken, sub, reloadKey]);
+  }, [getApiAccessToken, clearCredentials, sub, reloadKey]);
 
   // Only a sub change (log out, other account) clears the api user.
   useEffect(() => () => api.setApiUser(null), [sub]);

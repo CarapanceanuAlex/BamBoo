@@ -49,7 +49,7 @@ type pushMessage struct {
 // Whether the user's plan or a playing flute shows who liked them (tiers.ts: whoLikedYou).
 const canSeeWhoLikedSQL = `(
 	COALESCE((SELECT tier FROM subscriptions WHERE user_id = u.id), 'free') IN ('plus', 'premium')
-	OR u.likes_unlocked_until > now()
+	OR COALESCE(u.likes_unlocked_until > now(), false)
 )`
 
 func validPushToken(token string) bool {

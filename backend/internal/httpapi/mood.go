@@ -256,6 +256,10 @@ func (s *Server) mediaFor(ctx context.Context, raw []byte, locked bool) (mediaRe
 		return result, nil
 	}
 	p := stored.Photo.photo
+	// The seeded bot posts store Unsplash photos without a source; the app accepts only "unsplash" or "user".
+	if p.Source == "" {
+		p.Source = "unsplash"
+	}
 	switch {
 	case locked:
 		p.URL, p.ThumbURL = "", ""

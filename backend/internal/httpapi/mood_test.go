@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -72,5 +73,13 @@ func TestValidateComment(t *testing.T) {
 		if validateComment(input) == "" {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+func TestMediaForMarksSeededPhotosUnsplash(t *testing.T) {
+	raw := []byte(`{"kind":"photo","photo":{"id":"x","url":"u","thumbUrl":"t","alt":"a","author":"A","authorUrl":"au","unsplashUrl":"uu"}}`)
+	media, err := (&Server{}).mediaFor(context.Background(), raw, true)
+	if err != nil || media.Photo == nil || media.Photo.Source != "unsplash" || media.Photo.URL != "" {
+		t.Fatalf("mediaFor = %+v, %v", media.Photo, err)
 	}
 }

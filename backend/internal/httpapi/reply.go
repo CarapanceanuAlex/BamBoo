@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -19,7 +20,7 @@ import (
 
 const (
 	defaultChatURL   = "https://ai.paraloncloud.com/v1/chat/completions"
-	defaultChatModel = "qwen3.8-27b"
+	defaultChatModel = "qwen4-35b-a3b"
 	maxChatHistory   = 20
 )
 
@@ -78,7 +79,8 @@ func (m *ChatModel) Reply(ctx context.Context, turns []chatTurn) (string, error)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("chat model returned %d", response.StatusCode)
+		detail, _ := io.ReadAll(io.LimitReader(response.Body, 300))
+		return "", fmt.Errorf("chat model returned %d: %s", response.StatusCode, detail)
 	}
 	var data struct {
 		Choices []struct {
