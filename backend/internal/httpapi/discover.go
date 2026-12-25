@@ -360,7 +360,10 @@ func (s *Server) likePanda(w http.ResponseWriter, r *http.Request) {
 				targetID,
 				superLikeByCurrent || reciprocalType == "superlike",
 			)
-		} else if !errors.Is(err, pgx.ErrNoRows) {
+		} else if errors.Is(err, pgx.ErrNoRows) {
+			// They have not liked back yet: the swipe is saved without a match.
+			err = nil
+		} else {
 			slog.Error("load reciprocal like failed", "error", err)
 			writeError(w, http.StatusInternalServerError, "Could not save your swipe.")
 			return

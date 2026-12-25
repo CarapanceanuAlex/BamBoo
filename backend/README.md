@@ -104,6 +104,8 @@ and text need `database/migrations/0010_comment_gift_with_text.sql`.
 `database/migrations/0011_seed_bots.sql` adds five bot pandas (the app's p1, p2,
 p3, p4 and the red-panda impostor p9) with their Unsplash photos and Bamboon
 posts, so Discover, chats and the feed are not empty. It is safe to run twice.
+`0012_more_bots.sql` adds 50 more bots (profiles and photos, no posts), also safe to run
+twice.
 
 Notification endpoints are `GET /api/v1/me/notifications?after=<id>` and
 `POST /api/v1/me/push-tokens`. A like that makes a match, or a super-like,
