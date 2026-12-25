@@ -71,6 +71,8 @@ export default function DiscoverScreen() {
   const [loadFailed, setLoadFailed] = useState(false);
   // Pandas whose like is still with the API: hidden so the card does not flash back.
   const [likingIds, setLikingIds] = useState<string[]>([]);
+  // Liked without a match yet (they have not liked back): no match hides them, so this does.
+  const [likedIds, setLikedIds] = useState<string[]>([]);
   const [likeError, setLikeError] = useState("");
   const [justMatched, setJustMatched] = useState<{
     match: Match;
@@ -134,7 +136,8 @@ export default function DiscoverScreen() {
     (p) =>
       !seenPandaIds.has(p.id) &&
       !passedIds.includes(p.id) &&
-      !likingIds.includes(p.id),
+      !likingIds.includes(p.id) &&
+      !likedIds.includes(p.id),
   );
   const deck = available
     .filter((p) => p.id === returnedId || matchesFilters(p, filters))
@@ -176,7 +179,10 @@ export default function DiscoverScreen() {
       setLikingIds((prev) => [...prev, panda.id]);
       addMatch(panda.id, { superLike: direction === "superlike" })
         .then((match) => {
-          if (!match) return;
+          if (!match) {
+            setLikedIds((prev) => [...prev, panda.id]);
+            return;
+          }
           setLastSwipe({
             pandaId: panda.id,
             matchId: match.id,
